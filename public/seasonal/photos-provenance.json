@@ -1,0 +1,62 @@
+[
+  {
+    "file": "web.jpg",
+    "source": "https://unsplash.com/photos/a-black-and-white-photo-of-a-spider-web-APnkhQEjqoM",
+    "creator": "Razvan Flore",
+    "license": "https://unsplash.com/license",
+    "sourceImage": "https://images.unsplash.com/photo-1734670045391-adf5e96f4499",
+    "sha256": "c82da7ccb655780cbd40761d37b2f0fb5569f6c1acf5228d5dc94e49619a8b12",
+    "verifiedOn": "2026-10-15",
+    "verification": "Official photo page identifies the creator and the free Unsplash License. Source image ID matches the local download."
+  },
+  {
+    "file": "christmas-room.jpg",
+    "source": "https://unsplash.com/photos/a-decorated-christmas-tree-next-to-a-fireplace-HVZ087hkOBA",
+    "creator": "Eugenia Pan'kiv",
+    "license": "https://unsplash.com/license",
+    "sourceImage": "https://images.unsplash.com/photo-1543934611-7ca617638904",
+    "sha256": "974751e724a1a15970fa87f241ff665188e2de6c0b67046f6936b51908e46062",
+    "verifiedOn": "2026-10-15",
+    "verification": "Official photo page identifies the creator and the free Unsplash License. Source image ID matches the local download."
+  },
+  {
+    "file": "winter.jpg",
+    "source": "https://unsplash.com/photos/snow-covered-trees-in-a-winter-forest-landscape-HuyV1y4uaQk",
+    "creator": "heino eisner",
+    "license": "https://unsplash.com/license",
+    "sourceImage": "https://images.unsplash.com/photo-1764712754927-87a039159aaf",
+    "sha256": "9e3b98b5bf3dc28ce6065cdeb1ffc602aaa79a25890935b2dbac27a77d4f1022",
+    "verifiedOn": "2026-10-15",
+    "verification": "Official photo page identifies the creator and the free Unsplash License. Source image ID matches the local download."
+  },
+  {
+    "file": "sky.jpg",
+    "source": "https://unsplash.com/photos/white-clouds-and-blue-sky-f7DRB6DKdDg",
+    "creator": "max fuchs",
+    "license": "https://unsplash.com/license",
+    "sourceImage": "https://images.unsplash.com/photo-1587979245915-65f8ea21c8db",
+    "sha256": "079875611c27e8181bf231b34098263ca84ef571766cf6a819ef39a0afc8cbfb",
+    "verifiedOn": "2026-10-15",
+    "verification": "Official photo page identifies the creator and the free Unsplash License. Source image ID matches the local download."
+  },
+  {
+    "file": "christmas-tree.jpg",
+    "source": "https://unsplash.com/photos/a-christmas-tree-with-presents-under-it-HQDhVniM0ys",
+    "creator": "Francesco Liotti",
+    "license": "https://unsplash.com/license",
+    "sourceImage": "https://images.unsplash.com/photo-1700997510377-0471d4f4cf19",
+    "sha256": "b79ea75eafb1659e3d46052de41f1cdcdc816001c199e72bffccbebfa21a79ee",
+    "verifiedOn": "2026-10-15",
+    "verification": "Official photo page identifies the creator and the free Unsplash License. Source image ID matches the local download."
+  },
+  {
+    "file": "christmas-gifts.jpg",
+    "source": "https://unsplash.com/photos/red-and-gold-gift-box-closeup-photography-JSK94ubivfs",
+    "creator": "Joshua Hoehne",
+    "license": "https://unsplash.com/license",
+    "sourceImage": "https://images.unsplash.com/photo-1513796430146-c91cf8e4d65c",
+    "sha256": "2375d66d5a79aba3373f54dedbb58fdee374ce2f892b482037e84d986f992bbc",
+    "verifiedOn": "2026-10-15",
+    "verification": "Official photo page identifies the creator and the free Unsplash License. Source image ID matches the local download."
+  }
+]

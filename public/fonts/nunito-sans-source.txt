@@ -1,0 +1,3 @@
+Nunito Sans 400–800, Google Fonts Latin subset. https://fonts.gstatic.com/s/nunitosans/v19/pe0TMImSLYBIv1o4X1M8ce2xCx3yop4tQpF_MeTm0lfGWVpNn64CL7U8upHZIbMV51Q42ptCp7t1R-s.woff2
+Source https://github.com/google/fonts/tree/main/ofl/nunitosans
+Downloaded 2026-10-15. Used unmodified. SIL OFL.

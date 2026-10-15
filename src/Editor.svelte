@@ -1,0 +1,302 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import Login from './lib/Login.svelte';
+  import Canvas from './lib/Canvas.svelte';
+  import Photos from './lib/Photos.svelte';
+  import Icon from './lib/Icon.svelte';
+  import WeatherSettings from './lib/WeatherSettings.svelte';
+  import { holidays, holidayTheme } from './lib/holidays';
+  import { editorPB as pb, photoUrls, errorMessage, type RecordModel } from './lib/pb';
+  import { initialLayout, newWidget, freePosition, overlaps, type Layout, type WidgetType } from './lib/layout';
+  let user = $state(pb.authStore.record);
+  let surfaces = $state<RecordModel[]>([]); let surfaceId = $state(''); let title = $state('');
+  let layout = $state<Layout>(initialLayout()); let selectedId = $state('');
+  let photos = $state<RecordModel[]>([]); let urls = $state<Record<string,string>>({});
+  let devices = $state<RecordModel[]>([]); let displayLink = $state('');
+  let tab = $state<'layout'|'photos'|'displays'|'integrations'>('layout');
+  let inspector = $state<'widget'|'theme'>('widget');
+  let busy = $state(false); let loading = $state(true); let message = $state(''); let error = $state('');
+  let saved = $state(''); let published = $state(''); let loadedUser = '';
+  const selected = $derived(layout.widgets.find(w=>w.id===selectedId));
+  const fingerprint = $derived(JSON.stringify({title,layout}));
+  const dirty = $derived(Boolean(user)&&!loading&&fingerprint!==saved);
+  const hasUnpublished = $derived(JSON.stringify(layout)!==published);
+  const catalog: {type:WidgetType;title:string;description:string}[] = [
+    {type:'clock',title:'Clock & date',description:'Your time, your timezone.'},
+    {type:'photos',title:'Photo slideshow',description:'A rotating view of your favorites.'},
+    {type:'note',title:'Note',description:'A reminder, a quote, a little hello.'},
+    {type:'countdown',title:'Countdown',description:'Something worth looking forward to.'},
+    {type:'weather',title:'Weather',description:'Your location. A three-day outlook.'},
+  ];
+  async function loadPhotos(){photos=await pb.collection('photos').getFullList();urls=await photoUrls(pb,photos);}
+  async function openSurface(id:string){
+    if(dirty&&!confirm('Discard unsaved changes to this surface?'))return;
+    loading=true;error='';displayLink='';
+    try{
+      const record=await pb.collection('dashboards').getOne(id);
+      surfaceId=id;title=record.title;layout=structuredClone(record.draft);selectedId='';
+      saved=JSON.stringify({title,layout});published='';
+      const publications=await pb.collection('publications').getList(1,1,{filter:pb.filter('dashboard = {:id}',{id})});
+      published=publications.items.length?JSON.stringify(publications.items[0].layout):'';
+      devices=await pb.collection('devices').getFullList({filter:pb.filter('dashboard = {:id}',{id})});
+    }catch(e){error=errorMessage(e);}finally{loading=false;}
+  }
+  async function initialize(){
+    if(!user||loadedUser===user.id)return;loadedUser=user.id;loading=true;
+    try{
+      surfaces=await pb.collection('dashboards').getFullList();
+      await loadPhotos();
+      if(surfaces.length)await openSurface(surfaces[0].id);
+      else{surfaceId='';title='My first surface';layout=initialLayout();saved='';published='';}
+    }catch(e){error=errorMessage(e);}finally{loading=false;}
+  }
+  onMount(()=>{
+    const remove=pb.authStore.onChange(()=>{user=pb.authStore.record;if(user)void initialize();else{loadedUser='';surfaces=[];surfaceId='';saved='';}});
+    if(pb.authStore.isValid){void pb.collection('users').authRefresh().then(initialize).catch(e=>{if(e.status===401||e.status===403)pb.authStore.clear();else{loading=false;error='Could not connect to the server. Reload to retry.';}});}
+    else{pb.authStore.clear();loading=false;}
+    const refresh=setInterval(()=>{if(user)void loadPhotos().catch(()=>{});},60000);
+    return()=>{remove();clearInterval(refresh);};
+  });
+  async function save(){
+    if(!title.trim())throw new Error('Give this surface a name first.');
+    const data={title:title.trim(),draft:JSON.parse(JSON.stringify(layout)),owner:user!.id};
+    const record=surfaceId?await pb.collection('dashboards').update(surfaceId,data):await pb.collection('dashboards').create(data);
+    surfaceId=record.id;title=record.title;saved=JSON.stringify({title,layout});
+    surfaces=await pb.collection('dashboards').getFullList();
+    return record;
+  }
+  async function saveDraft(){busy=true;error='';message='';try{await save();message='Draft saved. Your displays are unchanged.';}catch(e){error=errorMessage(e);}finally{busy=false;}}
+  async function publish(){
+    busy=true;error='';message='';
+    try{await save();const result=await pb.send(`/api/frame/publish/${surfaceId}`,{method:'POST'});published=JSON.stringify(layout);message=`Published revision ${result.revision}. Connected displays will update.`;}
+    catch(e){error=errorMessage(e);}finally{busy=false;}
+  }
+  function add(type:WidgetType){
+    const height=type==='weather'?4:2;
+    const position=freePosition(layout.widgets,4,height);
+    if(!position){message=`No 4 × ${height} space available. Resize or remove a widget first.`;return;}
+    const widget=newWidget(type,position.x,position.y);layout.widgets.push(widget);selectedId=widget.id;inspector='widget';
+  }
+  function removeSelected(){layout.widgets=layout.widgets.filter(w=>w.id!==selectedId);selectedId='';}
+  function resize(key:'x'|'y'|'w'|'h',event:Event){
+    if(!selected)return;const input=event.currentTarget as HTMLInputElement;const value=Number(input.value)-(key==='x'||key==='y'?1:0);
+    const next={...selected,[key]:value};
+    if(!Number.isInteger(value)||next.x<0||next.y<0||next.w<1||next.h<1||next.x+next.w>12||next.y+next.h>8||overlaps(next,layout.widgets)){message='That position overlaps another widget or extends beyond the surface.';input.value=String(selected[key]+(key==='x'||key==='y'?1:0));return;}
+    selected[key]=value;
+  }
+  function newSurface(){
+    if(dirty&&!confirm('Discard unsaved changes?'))return;
+    surfaceId='';title=`Surface ${surfaces.length+1}`;layout=initialLayout();selectedId='';saved='';published='';devices=[];displayLink='';tab='layout';message='A new surface, ready to make yours.';
+  }
+  async function createDisplay(){
+    busy=true;error='';
+    try{if(dirty||!surfaceId)await save();const result=await pb.send(`/api/frame/devices/${surfaceId}`,{method:'POST'});displayLink=`${location.origin}/display#${new URLSearchParams({email:result.email,password:result.password})}`;devices=await pb.collection('devices').getFullList({filter:pb.filter('dashboard = {:id}',{id:surfaceId})});}
+    catch(e){error=errorMessage(e);}finally{busy=false;}
+  }
+  async function revoke(device:RecordModel){
+    if(!confirm('Revoke this display? It will need a new display link to reconnect.'))return;
+    try{await pb.collection('devices').delete(device.id);devices=devices.filter(d=>d.id!==device.id);displayLink='';message='Display access revoked.';}catch(e){error=errorMessage(e);}
+  }
+  async function copyLink(){try{await navigator.clipboard.writeText(displayLink);message='Display link copied. Keep it private.';}catch{message='Copy the link from the text field.';}}
+  function logout(){if(dirty&&!confirm('Sign out and discard unsaved changes?'))return;pb.authStore.clear();}
+  function beforeUnload(event:BeforeUnloadEvent){if(dirty){event.preventDefault();event.returnValue='';}}
+</script>
+
+<svelte:head><title>Frame Dashboard · Editor</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
+<svelte:window onbeforeunload={beforeUnload} />
+{#if !user}<Login />{:else}
+<div class="editor-shell">
+  <header class="topbar"><a href="/editor" class="brand" onclick={e=>{e.preventDefault();tab='layout';}}><span class="brand-mark"><Icon name="frame" size={23} /></span><span class="brand-wordmark">Frame<span>Dashboard</span></span></a><div class="surface-picker"><label class="sr-only" for="surface-picker">Choose surface</label><select id="surface-picker" value={surfaceId} onchange={async e=>{const select=e.currentTarget;await openSurface(select.value);select.value=surfaceId;}} disabled={busy||loading}>{#if !surfaceId}<option value="">New surface</option>{/if}{#each surfaces as surface}<option value={surface.id}>{surface.title}</option>{/each}</select><button class="quiet" onclick={newSurface} disabled={busy||loading} aria-label="Create surface"><Icon name="plus" size={15} /> New</button></div><span class="save-state" class:unsaved={dirty} class:published={!dirty&&!hasUnpublished}>{dirty?'Unsaved changes':hasUnpublished?'Draft · not published':'Published'}</span><div class="top-actions"><button onclick={saveDraft} disabled={busy||loading}><Icon name="save" size={16} />{busy?'Working…':'Save draft'}</button><button class="primary" onclick={publish} disabled={busy||loading}><Icon name="publish" size={16} />Publish surface</button><button class="quiet signout" onclick={logout}>Sign out</button></div></header>
+  <nav class="tabs" aria-label="Workspace"><div>{#each [['layout','Layout'],['photos','Photos'],['displays','Displays'],['integrations','Integrations']] as [value,label]}<button class:active={tab===value} aria-current={tab===value?'page':undefined} onclick={()=>tab=value as typeof tab}><Icon name={value as 'layout'|'photos'|'displays'|'integrations'} size={16} />{label}</button>{/each}</div><span>{surfaces.length} surface{surfaces.length===1?'':'s'} · 1920 × 1080 preview</span></nav>
+  {#if error}<div class="banner error" role="alert">{error}<button class="quiet" onclick={()=>error=''} aria-label="Dismiss error">Dismiss</button></div>{/if}
+  {#if message}<div class="banner" role="status">{message}<button class="quiet" onclick={()=>message=''} aria-label="Dismiss message">Dismiss</button></div>{/if}
+  {#if loading}<div class="loading" role="status">Opening your workspace…</div>
+  {:else if tab==='photos'}<Photos onchanged={loadPhotos} />
+  {:else if tab==='displays'}
+    <section class="settings-page"><h1>A surface. Any screen.</h1><p>Pair a browser or photo frame with <strong>{title}</strong>. Displays can read its published layout, never your drafts or editor settings.</p><button class="primary" onclick={createDisplay} disabled={busy}>Create private display link</button>
+    {#if displayLink}<div class="link-panel"><label>Open this link on the display<input readonly value={displayLink} onclick={e=>e.currentTarget.select()} /></label><div><button onclick={copyLink}>Copy link</button><a class="button" href={displayLink} target="_blank" rel="noreferrer">Open display</a></div><p>Shown only now. Anyone with this link can pair a screen. Revoke it below if shared accidentally.</p></div>{/if}
+    <h2>Paired displays</h2>{#each devices as device}<div class="device-row"><div><strong>{device.label}</strong><span>{device.id}</span></div><button onclick={()=>revoke(device)}>Revoke access</button></div>{:else}<p>No displays paired yet. Create a link to get started.</p>{/each}
+    <p class="hint">The frame still runs the original demo. We won’t change its saved URL without your approval.</p>
+  </section>
+  {:else if tab==='integrations'}
+    <section class="settings-page"><h1>The useful things, together.</h1><p>Clocks, notes, countdowns, uploaded photos and configurable weather are available. Calendar and doorbell integrations are not connected yet.</p><dl class="integration-list"><div><dt>Google Calendar</dt><dd>Next · read-only calendars, agenda and week views.</dd></div><div><dt>Weather</dt><dd>Available · add a Weather widget, choose a place and temperature units. Powered by Open-Meteo; no API key required for personal use.</dd></div><div><dt>Eufy doorbell</dt><dd>Planned · Windows bridge for your T8213, events and available snapshots. Live video is experimental.</dd></div></dl>
+  </section>
+  {:else}
+    <div class="workspace">
+      <aside class="widget-library"><h2>Make room.</h2><p class="muted">Add something useful.</p><div class="widget-list">{#each catalog as item}<button onclick={()=>add(item.type)}><span class="widget-icon" class:clock={item.type==='clock'} class:photos={item.type==='photos'} class:note={item.type==='note'} class:countdown={item.type==='countdown'} class:weather={item.type==='weather'}><Icon name={item.type} size={21} /></span><span class="widget-copy"><span>{item.title}</span><small>{item.description}</small></span><span class="add-symbol"><Icon name="plus" size={15} /></span></button>{/each}</div><div class="library-bottom"><Icon name="pointer" size={22} /><strong>A canvas for everyday.</strong><p>Drag widgets to move them. Drag the edges or corner to resize.</p><p>Use the inspector for precise sizes, or focus a resize handle and use the arrow keys.</p></div></aside>
+      <main class="canvas-workspace"><div class="canvas-heading"><div><label class="sr-only" for="surface-title">Surface name</label><input id="surface-title" class="title-input" maxlength="100" bind:value={title} /><p>{hasUnpublished?'Your draft. Publish when it feels right.':'This is the published layout for this surface.'}</p></div><button class="quiet" class:pressed={inspector==='theme'} onclick={()=>inspector=inspector==='theme'?'widget':'theme'}><Icon name="style" size={16} />Surface style</button></div><Canvas bind:layout bind:selected={selectedId} {urls} onmessage={m=>message=m} /><div class="canvas-footer"><span>12 columns × 8 rows</span>{#if surfaceId&&!dirty}<a href={`/preview?surface=${encodeURIComponent(surfaceId)}`} target="_blank" rel="noreferrer">Open full-screen preview</a>{:else}<span>Save draft for full-screen preview</span>{/if}</div><div class="publish-note"><span class="status-dot" aria-hidden="true"></span><p>{hasUnpublished?'Changes stay here until you publish.':'Published layout · ready for paired displays.'}</p></div></main>
+      <aside class="inspector"><div class="inspector-heading"><h2>{inspector==='theme'?'Surface style':'Widget settings'}</h2>{#if selected&&inspector==='widget'}<span>{selected.type}</span>{/if}</div>
+        {#if inspector==='theme'}
+          <p class="muted">One device-widget design, shared by editor, preview and display.</p>
+          <label>Surface holiday<select aria-label="Surface holiday" value={layout.theme.holiday || 'none'} onchange={e=>layout.theme.holiday=e.currentTarget.value as Layout['theme']['holiday']}><option value="none">None</option><option value="auto">Automatic · next holiday within 30 days</option>{#each holidays as holiday}<option value={holiday.id}>{holiday.name}</option>{/each}</select></label>
+          <p class="hint">Automatic uses the device's local date. Seasonal palettes override the base colors while active.</p>
+          <fieldset><legend>Screen effects</legend><label>Intensity<select aria-label="Effects intensity" value={layout.theme.effects?.level || 'off'} onchange={e=>layout.theme.effects={...layout.theme.effects,level:e.currentTarget.value as 'off'|'subtle'|'standard'}}><option value="off">Off</option><option value="subtle">Subtle</option><option value="standard">Standard</option></select></label>{#each [{key:'bats',label:'Bats'},{key:'spider',label:'Spider'},{key:'webs',label:'Corner webs'},{key:'snow',label:'Snow'}] as effect}<label class="checkbox"><input type="checkbox" checked={layout.theme.effects?.[effect.key as 'bats'|'spider'|'webs'|'snow'] !== false} onchange={e=>layout.theme.effects={...layout.theme.effects,level:layout.theme.effects?.level || 'off',[effect.key]:e.currentTarget.checked}}/>{effect.label}</label>{/each}<p class="hint">Halloween: bats, spider and webs. Christmas: snow. Motion is occasional and honors reduced-motion settings. Save, then open full-screen preview to test it.</p></fieldset>
+          <div class="color-fields">{#each [['background','Background'],['surface','Widget background'],['foreground','Text'],['accent','Accent']] as [key,label]}<label>{label}<input type="color" aria-label={label} bind:value={layout.theme[key as 'background'|'surface'|'foreground'|'accent']} /></label>{/each}</div><label>Spacing<select bind:value={layout.theme.gap}>{#each [0,8,16,24,32] as value}<option {value}>{value} px</option>{/each}</select></label><button onclick={()=>{layout.theme=initialLayout().theme;}}>Reset style</button>
+        {:else if selected}
+          <fieldset class="holiday-settings"><legend>Holiday theme</legend><label>Celebration<select aria-label="Holiday theme" value={selected.settings.holiday || 'surface'} onchange={e=>{if(e.currentTarget.value==='surface')delete selected.settings.holiday;else selected.settings.holiday=e.currentTarget.value === 'auto' ? 'auto' : holidayTheme(e.currentTarget.value)?.id || 'none';}}><option value="surface">Follow surface holiday</option><option value="none">None</option><option value="auto">Automatic · next holiday within 30 days</option>{#each holidays as holiday}<option value={holiday.id}>{holiday.name}</option>{/each}</select></label>{#if selected.settings.holiday === 'auto'}<p class="hint">Uses this device’s local date and a US holiday calendar. The nearest upcoming holiday wins, up to 30 days ahead. Otherwise, your original style shows.</p><details><summary>Automatic calendar</summary><p class="hint">New Year, Valentine’s Day, St. Patrick’s Day, Gregorian Easter, Earth Day, Mother’s Day, Memorial Day, Juneteenth, Father’s Day, Independence Day, Labor Day, Halloween, Veterans Day, Thanksgiving, and Christmas. Other celebrations remain manually selectable.</p></details>{/if}{#if selected.type === 'photos'}<label class="checkbox"><input type="checkbox" checked={selected.settings.holidayArtwork !== false} onchange={e=>{selected.settings.holidayArtwork=e.currentTarget.checked;}} /> Seasonal photo surround</label>{/if}<button onclick={()=>{if(!selected)return;layout.theme.holiday=selected.settings.holiday || layout.theme.holiday || 'none';for(const widget of layout.widgets){delete widget.settings.holiday;}}}>Apply to all widgets</button><p class="hint">Choose None, Automatic, or a fixed holiday. Save and publish when ready.</p></fieldset>
+          <label>Title<input maxlength="100" bind:value={selected.settings.title} /></label><fieldset><legend>Position & size</legend><div class="dimensions">{#each [['x','Column',12],['y','Row',8],['w','Width',12],['h','Height',8]] as [key,label,max]}<label>{label}<input type="number" min="1" {max} value={selected[key as 'x'|'y'|'w'|'h']+(key==='x'||key==='y'?1:0)} onchange={e=>resize(key as 'x'|'y'|'w'|'h',e)} /></label>{/each}</div></fieldset>
+          {#if selected.type==='clock'}<label>Timezone<input placeholder="America/New_York" bind:value={selected.settings.timezone} /></label><p class="hint">Use an IANA timezone, such as Europe/London.</p><label>Time format<select bind:value={selected.settings.format}><option value="12">12 hour</option><option value="24">24 hour</option></select></label>
+          {:else if selected.type==='note'}<label>Event date (optional)<input type="date" bind:value={selected.settings.date}/></label><label>Message<textarea rows="7" maxlength="4000" bind:value={selected.settings.text}></textarea></label>
+          {:else if selected.type==='weather'}{#key selected.id}<WeatherSettings bind:settings={selected.settings}/>{/key}
+          {:else if selected.type==='countdown'}<label>Count down to<input type="date" bind:value={selected.settings.target} /></label>
+          {:else if selected.type==='photos'}<label>Seasonal photo treatment<select aria-label="Seasonal photo treatment" value={selected.settings.photoTreatment || ''} onchange={e=>{selected.settings.photoTreatment=e.currentTarget.value as NonNullable<typeof selected.settings.photoTreatment> || undefined;}}><option value="">Follow holiday</option><option value="frame">Haunted picture frame</option><option value="filmstrip">Horror filmstrip</option><option value="window">House-window photograph</option><option value="mantel">Christmas mantel frame</option><option value="wrapped">Wrapped photograph</option><option value="tree">Photos on the tree</option></select></label><label>Photo presentation<select aria-label="Photo presentation" value={selected.settings.photoStyle || 'full-bleed'} onchange={e=>{selected.settings.photoStyle=e.currentTarget.value as 'full-bleed'|'polaroid';}}><option value="full-bleed">Full bleed</option><option value="polaroid">Polaroid</option></select></label><label>Change photo every<select bind:value={selected.settings.interval}>{#each [5,10,15,30,60,300] as value}<option {value}>{value<60?`${value} seconds`:`${value/60} minute${value===60?'':'s'}`}</option>{/each}</select></label><label>Image fit<select bind:value={selected.settings.fit}><option value="cover">Fill & crop</option><option value="contain">Fit whole photo</option></select></label><label class="checkbox"><input type="checkbox" bind:checked={selected.settings.shuffle} /> Shuffle photos</label><fieldset class="photo-selection"><legend>Slideshow photos · {selected.settings.photoIds?.length||0}</legend>{#each photos as photo}<label><input type="checkbox" value={photo.id} bind:group={selected.settings.photoIds} /><img src={urls[photo.id]} alt="" /><span>{photo.caption||'Untitled photo'}</span></label>{:else}<p class="hint">Upload your first photos in the Photos tab.</p>{/each}</fieldset>
+          {/if}<button class="danger remove-widget" onclick={removeSelected}><Icon name="trash" size={15} />Remove widget</button>
+        {:else}<div class="inspector-empty"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m5 3 14 9-7 1-3 7z"/></svg><h3>Pick a little detail.</h3><p>Select a widget on the canvas to change its content, size and position.</p><button onclick={()=>inspector='theme'}>Customize surface style</button></div>{/if}
+      </aside>
+    </div>
+  {/if}
+</div>
+{/if}
+
+<style>
+  .editor-shell { min-height:100vh; }
+  .topbar { min-height:80px; display:flex; align-items:center; gap:24px; padding:16px 28px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .brand { display:flex; align-items:center; gap:10px; color:var(--ink); text-decoration:none; white-space:nowrap; }
+  .brand-mark { display:grid; place-items:center; width:38px; height:42px; border-radius:10px; background:var(--accent); color:#fff; }
+  .brand-wordmark { font-size:21px; font-weight:700; line-height:1.15; letter-spacing:-.04em; }
+  .brand-wordmark > span { display:block; font-size:10px; line-height:1.6; letter-spacing:.025em; color:var(--muted); font-weight:500; }
+  .surface-picker { display:flex; align-items:center; gap:7px; padding-left:24px; border-left:1px solid var(--line); }
+  .surface-picker select { max-width:220px; min-width:165px; background:var(--field); }
+  .surface-picker .quiet { color:var(--muted); }
+  .top-actions { display:flex; align-items:center; gap:8px; margin-left:auto; }
+  .signout { margin-left:6px; color:var(--muted); }
+  .save-state { display:flex; align-items:center; gap:7px; font-size:11px; color:var(--muted); white-space:nowrap; }
+  .save-state::before { content:''; width:6px; height:6px; border-radius:50%; background:#8b9f9c; }
+  .save-state.unsaved::before { background:#b48034; }
+  .save-state.published::before { background:var(--accent); }
+  .tabs { min-height:55px; display:flex; justify-content:space-between; align-items:center; padding:0 28px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .tabs > div { display:flex; height:55px; gap:6px; }
+  .tabs button { position:relative; padding:0 16px; border:0; background:none; border-radius:0; color:var(--muted); gap:8px; }
+  .tabs button::after { content:''; position:absolute; left:16px; right:16px; bottom:-1px; height:2px; background:transparent; }
+  .tabs button:hover { color:var(--ink); background:var(--field); }
+  .tabs button.active { color:var(--accent); font-weight:650; }
+  .tabs button.active::after { background:var(--accent); }
+  .tabs > span { font-size:11px; color:var(--muted); }
+  .banner { margin:0; padding:10px 24px; background:#e5f2ef; display:flex; justify-content:space-between; gap:16px; align-items:center; font-size:13px; }
+  .banner.error { background:#fff0eb; }
+  .workspace { display:grid; grid-template-columns:224px minmax(300px,1fr) 288px; min-height:calc(100vh - 135px); }
+  .widget-library { background:var(--panel); border-right:1px solid var(--line); padding:30px 16px; display:flex; flex-direction:column; }
+  h2 { margin:0; font-size:20px; font-weight:600; letter-spacing:-.025em; }
+  .widget-library > h2 { padding:0 6px; font-size:18px; }
+  .muted { color:var(--muted); font-size:12px; line-height:1.7; }
+  .widget-library > .muted { padding:0 6px; margin:8px 0 0; }
+  .widget-list { margin-top:25px; display:grid; gap:8px; }
+  .widget-list button { display:flex; align-items:center; justify-content:start; position:relative; padding:14px 10px; gap:11px; text-align:left; background:var(--field); border-color:transparent; border-radius:10px; min-height:86px; }
+  .widget-list button:hover { background:var(--accent-soft); border-color:#b9d7ce; }
+  .widget-icon { display:grid; place-items:center; width:34px; height:38px; border-radius:9px; flex:none; }
+  .widget-icon.clock { background:var(--clock-tint); color:var(--clock-ink); }
+  .widget-icon.photos { background:var(--photo-tint); color:var(--photo-ink); }
+  .widget-icon.note { background:var(--note-tint); color:var(--note-ink); }
+  .widget-icon.weather { background:var(--countdown-tint); color:var(--countdown-ink); }
+  .widget-icon.countdown { background:var(--countdown-tint); color:var(--countdown-ink); }
+  .widget-copy { min-width:0; padding-right:8px; }
+  .widget-copy > span { display:block; font-size:12px; font-weight:600; margin-bottom:5px; line-height:1.4; }
+  .widget-list small { display:block; color:var(--muted); font-size:10px; line-height:1.6; font-weight:400; }
+  .add-symbol { position:absolute; top:12px; right:6px; color:var(--muted); }
+  .library-bottom { margin-top:auto; padding:30px 6px 0; }
+  .library-bottom > :global(svg) { display:block; margin-bottom:12px; color:var(--accent); }
+  .library-bottom strong { font-size:12px; font-weight:600; }
+  .library-bottom p { font-size:11px; line-height:1.8; color:var(--muted); }
+  .canvas-workspace { padding:38px clamp(24px,3vw,52px); min-width:0; background:var(--workspace); }
+  .canvas-heading { display:flex; justify-content:space-between; align-items:center; gap:20px; margin-bottom:32px; }
+  .title-input { background:transparent; padding:0 0 2px; font-size:28px; line-height:1.3; letter-spacing:-.035em; border:1px solid transparent; border-radius:0; max-width:100%; width:100%; font-weight:650; min-height:38px; }
+  .title-input:hover { background:transparent; border-color:transparent; border-bottom-color:#a1bab5; }
+  .title-input:focus { background:transparent; }
+  .canvas-heading > div { min-width:0; flex:1; }
+  .canvas-heading p { margin:7px 0 0; font-size:12px; color:var(--muted); line-height:1.7; }
+  .canvas-heading button { white-space:nowrap; background:var(--panel); border-color:var(--control-line); box-shadow:0 1px 2px #17374605; font-size:12px; }
+  .canvas-heading button:hover,.canvas-heading button.pressed { background:var(--accent-soft); border-color:#91b3b0; color:var(--accent); }
+  .canvas-footer { display:flex; justify-content:space-between; gap:12px; margin-top:18px; color:var(--muted); font-size:11px; }
+  .publish-note { margin-top:30px; display:flex; align-items:center; gap:9px; font-size:11px; color:var(--muted); }
+  .status-dot { width:6px; height:6px; background:var(--accent); border-radius:50%; flex:none; }
+  .inspector { padding:30px 22px; background:var(--panel); border-left:1px solid var(--line); }
+  .inspector-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-bottom:22px; border-bottom:1px solid var(--line); margin-bottom:24px; }
+  .inspector-heading h2 { font-size:15px; font-weight:650; letter-spacing:-.015em; }
+  .inspector-heading span { font-size:10px; color:var(--muted); text-transform:capitalize; padding:5px 8px; border-radius:6px; background:var(--workspace); }
+  .inspector > label { display:grid; gap:9px; margin:22px 0; font-size:12px; font-weight:500; }
+  .inspector input:not([type=checkbox]):not([type=color]),.inspector select,.inspector textarea { width:100%; min-width:0; }
+  fieldset { border:0; padding:0; margin:26px 0; min-width:0; }
+  legend { font-size:12px; font-weight:600; padding:0; margin-bottom:14px; }
+  .dimensions { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .dimensions label { display:grid; gap:8px; font-size:11px; color:var(--muted); }
+  .dimensions input { font-variant-numeric:tabular-nums; }
+  .inspector .checkbox { display:flex; align-items:center; gap:8px; }
+  .photo-selection { max-height:320px; overflow:auto; }
+  .photo-selection label { display:flex; gap:8px; align-items:center; margin:8px 0; font-size:11px; }
+  .photo-selection img { width:42px; height:32px; object-fit:cover; border-radius:3px; }
+  .photo-selection span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .color-fields label { display:flex; align-items:center; justify-content:space-between; font-size:12px; margin:18px 0; }
+  input[type=color] { width:44px; height:32px; padding:3px; cursor:pointer; }
+  .remove-widget { margin-top:20px; width:100%; background:transparent; border-color:transparent; font-size:12px; }
+  .inspector-empty { padding-top:42px; text-align:center; }
+  .inspector-empty svg { color:var(--accent); padding:18px; width:76px; height:76px; border-radius:50%; background:var(--accent-soft); }
+  .inspector-empty h3 { font-size:18px; font-weight:550; letter-spacing:-.025em; margin:20px 0 10px; }
+  .inspector-empty p { font-size:12px; color:var(--muted); line-height:1.8; margin:0 0 24px; }
+  .inspector-empty button { font-size:12px; }
+  .settings-page { max-width:900px; margin:0 auto; padding:48px 32px; }
+  .settings-page h1 { font-size:36px; font-weight:600; letter-spacing:-.035em; margin:0 0 16px; }
+  .settings-page > p { color:var(--muted); line-height:1.8; max-width:70ch; margin-bottom:24px; }
+  .settings-page h2 { margin:42px 0 20px; }
+  .link-panel { margin-top:28px; padding:24px; border:1px solid var(--line); border-radius:12px; background:var(--panel); }
+  .link-panel label { display:grid; gap:10px; font-size:13px; }
+  .link-panel input { width:100%; font-size:12px; }
+  .link-panel > div { display:flex; gap:10px; margin-top:12px; }
+  .link-panel p { font-size:12px; line-height:1.7; color:var(--muted); }
+  .device-row { border-top:1px solid var(--line); padding:18px 0; display:flex; justify-content:space-between; align-items:center; gap:16px; }
+  .device-row strong { font-size:14px; font-weight:550; }
+  .device-row span { display:block; margin-top:6px; font-size:12px; color:var(--muted); }
+  .integration-list { margin-top:40px; }
+  .integration-list > div { padding:24px 0; border-top:1px solid var(--line); }
+  dt { font-size:20px; font-weight:550; }
+  dd { color:var(--muted); margin:10px 0 0; line-height:1.7; }
+  .loading { min-height:400px; display:grid; place-items:center; color:var(--muted); }
+  @media(max-width:1150px) {
+    .workspace { grid-template-columns:190px minmax(250px,1fr) 250px; }
+    .topbar { gap:14px; padding:16px 20px; } .surface-picker { padding-left:16px; }
+    .save-state { display:none; } .canvas-workspace { padding:30px 22px; }
+    .title-input { font-size:24px; } .canvas-heading { align-items:start; flex-direction:column; gap:16px; }
+    .canvas-heading > div { width:100%; } .widget-library { padding:26px 12px; }
+    .widget-list button { padding-left:8px; gap:8px; } .widget-icon { width:29px; height:34px; }
+    .widget-copy > span { font-size:11px; } .widget-copy { padding-right:7px; }
+    .widget-list small { font-size:10px; } .inspector { padding:26px 18px; }
+  }
+  @media(max-width:850px) {
+    .topbar { flex-wrap:wrap; padding:14px 20px; gap:14px; } .brand-mark { width:34px; height:38px; }
+    .top-actions { gap:6px; } .top-actions button { font-size:12px; padding:10px 12px; }
+    .surface-picker { margin-left:auto; padding-left:0; border:0; }
+    .workspace { grid-template-columns:1fr 260px; }
+    .widget-library { grid-column:1/-1; border-right:0; border-bottom:1px solid var(--line); padding:14px 20px; }
+    .widget-library h2,.widget-library>.muted,.library-bottom { display:none; }
+    .widget-list { display:flex; gap:8px; margin:0; }
+    .widget-list button { flex:1; min-height:50px; padding:8px 20px 8px 10px; gap:9px; }
+    .widget-icon { width:28px; height:30px; border-radius:7px; }
+    .widget-copy { padding:0; } .widget-copy > span { margin:0; font-size:11px; }
+    .widget-list small { display:none; } .add-symbol { top:50%; transform:translateY(-50%); right:6px; }
+    .tabs > span { display:none; }
+  }
+  @media(max-width:600px) {
+    .topbar { gap:14px; padding:16px; } .brand { gap:8px; } .brand-wordmark { font-size:20px; }
+    .surface-picker { gap:0; } .surface-picker select { max-width:130px; min-width:90px; font-size:12px; }
+    .surface-picker .quiet { gap:3px; padding:9px 8px; font-size:12px; }
+    .top-actions { width:100%; margin:0; gap:8px; } .top-actions button { flex:1; padding:10px; }
+    .top-actions .signout { flex:0 0 auto; margin-left:0; }
+    .tabs { padding:0 10px; } .tabs > div { width:100%; justify-content:space-between; gap:0; }
+    .tabs button { padding:0 8px; font-size:12px; gap:6px; }
+    .tabs button::after { left:8px; right:8px; }
+    .workspace { display:flex; flex-direction:column; } .widget-library { padding:14px 16px; }
+    .widget-list { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .widget-list button { min-height:48px; } .widget-copy > span { font-size:12px; }
+    .canvas-workspace { padding:26px 16px 22px; } .canvas-heading { flex-direction:row; gap:12px; margin-bottom:24px; align-items:center; }
+    .canvas-heading p { font-size:11px; } .canvas-heading button { padding:9px 10px; font-size:11px; gap:6px; }
+    .title-input { font-size:23px; } .canvas-footer { font-size:10px; gap:8px; margin-top:14px; }
+    .publish-note { margin-top:20px; font-size:11px; }
+    .inspector { border-left:0; border-top:1px solid var(--line); padding:26px 22px; }
+    .inspector-empty { padding:12px 0 8px; } .inspector-empty svg { width:60px; height:60px; padding:14px; }
+    .settings-page { padding:32px 22px; } .settings-page h1 { font-size:28px; }
+    .banner { padding:10px 16px; } .device-row { align-items:start; flex-direction:column; }
+  }
+  @media(max-width:360px) {
+    .top-actions button { padding:10px 7px; gap:5px; font-size:11px; white-space:nowrap; }
+    .tabs button { font-size:11px; gap:4px; padding:0 6px; }
+  }
+</style>

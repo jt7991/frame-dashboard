@@ -1,0 +1,12 @@
+{
+  "bat.png": {
+    "title": "Brown long eared bat (silhouette)",
+    "source": "https://freesvg.org/brown-long-eared-bat-silhouette",
+    "download": "https://freesvg.org/img/BrownLongEaredBatSilhouette.png",
+    "publisher": "OpenClipart via FreeSVG",
+    "license": "CC0-1.0 (item labeled Public Domain)",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "retrieved": "2026-10-15",
+    "changes": "Trimmed transparent margins from 600x600 to 600x218; added source metadata. Original animation authored separately in CSS and GSAP."
+  }
+}

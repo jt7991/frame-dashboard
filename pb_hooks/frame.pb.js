@@ -1,0 +1,64 @@
+routerAdd('POST', '/api/frame/publish/{id}', (e) => {
+  const validate = require(__hooks + '/lib/layout.js').validateLayout;
+  const dashboard = e.app.findRecordById('dashboards', e.request.pathValue('id'));
+  if (dashboard.getString('owner') !== e.auth.id) throw new ForbiddenError('This dashboard belongs to another account.');
+  let revision = 0;
+  e.app.runInTransaction((app) => {
+    const current = app.findRecordById('dashboards', dashboard.id);
+    const layout = JSON.parse(current.getString('draft'));
+    let ids;
+    try { ids = validate(layout); } catch (err) { throw new BadRequestError(String(err.message)); }
+    for (const id of ids) {
+      const photo = app.findRecordById('photos', id);
+      if (photo.getString('owner') !== e.auth.id) throw new ForbiddenError('A selected photo is not yours.');
+    }
+    const previous = app.findRecordsByFilter('publications', 'dashboard = {:id}', '', 1, 0, { id: dashboard.id });
+    const publication = previous.length ? previous[0] : new Record(app.findCollectionByNameOrId('publications'));
+    revision = publication.getInt('revision') + 1;
+    publication.set('owner', e.auth.id);
+    publication.set('dashboard', dashboard.id);
+    publication.set('layout', layout);
+    publication.set('revision', revision);
+    publication.set('photos', ids);
+    publication.set('publishedAt', new Date().toISOString());
+    app.save(publication);
+  });
+  return e.json(200, { revision });
+}, $apis.requireAuth('users'));
+
+routerAdd('POST', '/api/frame/devices/{dashboard}', (e) => {
+  const dashboard = e.app.findRecordById('dashboards', e.request.pathValue('dashboard'));
+  if (dashboard.getString('owner') !== e.auth.id) throw new ForbiddenError();
+  const password = $security.randomString(48);
+  const device = new Record(e.app.findCollectionByNameOrId('devices'));
+  device.set('email', $security.randomString(24).toLowerCase() + '@devices.invalid');
+  device.set('password', password);
+  device.set('passwordConfirm', password);
+  device.set('owner', e.auth.id);
+  device.set('dashboard', dashboard.id);
+  device.set('label', dashboard.getString('title') + ' display');
+  e.app.save(device);
+  return e.json(201, { id: device.id, email: device.getString('email'), password });
+}, $apis.requireAuth('users'));
+
+onRecordCreateRequest((e) => {
+  if (e.record.getString('album')) {
+    const album = e.app.findRecordById('albums', e.record.getString('album'));
+    if (album.getString('owner') !== e.auth.id) throw new ForbiddenError('Choose one of your own albums.');
+  }
+  return e.next();
+}, 'photos');
+
+onRecordUpdateRequest((e) => {
+  if (e.record.getString('album')) {
+    const album = e.app.findRecordById('albums', e.record.getString('album'));
+    if (album.getString('owner') !== e.auth.id) throw new ForbiddenError('Choose one of your own albums.');
+  }
+  return e.next();
+}, 'photos');
+
+onRecordDeleteRequest((e) => {
+  const publications = e.app.findRecordsByFilter('publications', 'photos.id ?= {:id}', '', 1, 0, { id: e.record.id });
+  if (publications.length) throw new BadRequestError('This photo is published. Remove it from the layout and publish again before deleting.');
+  return e.next();
+}, 'photos');

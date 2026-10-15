@@ -1,0 +1,32 @@
+{
+  "name": "frame-dashboard",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:backend": ".tools/pocketbase serve --http=127.0.0.1:8090 --dir=.local/pb_data --hooksDir=pb_hooks --migrationsDir=pb_migrations --hooksPool=4",
+    "test": "node --test tests/*.test.mjs",
+    "create-editor": "node scripts/create-editor.mjs",
+    "tools:install": "node scripts/install-pocketbase.mjs",
+    "test:browser": "npm run build && node scripts/device-integration-check.mjs",
+    "test:resize": "node scripts/resize-check.mjs",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.0",
+    "@tsconfig/svelte": "^5.0.8",
+    "@types/node": "^24.13.3",
+    "svelte": "^5.57.0",
+    "svelte-check": "^4.7.6",
+    "typescript": "~6.0.2",
+    "vite": "^8.3.0"
+  },
+  "dependencies": {
+    "gsap": "3.13.0",
+    "pocketbase": "^0.28.1"
+  }
+}

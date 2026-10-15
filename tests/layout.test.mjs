@@ -1,0 +1,15 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import validator from '../pb_hooks/lib/layout.js';
+const base=()=>({version:1,theme:{background:'#102d3b',foreground:'#f5fafb',surface:'#173d4d',accent:'#80d9cb',gap:16,radius:16,font:'system'},widgets:[{id:'clock-1',type:'clock',x:0,y:0,w:4,h:3,settings:{title:'Time',timezone:'UTC',format:'24'}}]});
+test('valid legacy layout passes without an appearance',()=>assert.deepEqual(validator.validateLayout(base()),[]));
+test('photo-first appearance and rounded font pass',()=>{const l=base();l.theme.appearance='photo-first';l.theme.font='rounded';assert.deepEqual(validator.validateLayout(l),[]);});
+test('unknown appearance rejected',()=>{const l=base();l.theme.appearance='url(https://evil.invalid)';assert.throws(()=>validator.validateLayout(l),/appearance/);});
+test('unknown font rejected',()=>{const l=base();l.theme.font='external-font';assert.throws(()=>validator.validateLayout(l),/font/);});
+test('outside grid rejected',()=>{const l=base();l.widgets[0].x=11;assert.throws(()=>validator.validateLayout(l),/fit/);});
+test('overlap rejected',()=>{const l=base();l.widgets.push({...l.widgets[0],id:'clock-2'});assert.throws(()=>validator.validateLayout(l),/overlap/);});
+test('unknown widget types rejected',()=>{const l=base();l.widgets[0].type='html';assert.throws(()=>validator.validateLayout(l),/Unsupported/);});
+test('CSS injection rejected',()=>{const l=base();l.theme.background='url(https://evil.invalid)';assert.throws(()=>validator.validateLayout(l),/hex/);});
+test('photo IDs collected uniquely',()=>{const l=base();l.widgets=[{id:'photos',type:'photos',x:0,y:0,w:12,h:8,settings:{title:'Photos',photoIds:['abcdefghijklmno','abcdefghijklmno'],fit:'contain',interval:15}}];assert.deepEqual(validator.validateLayout(l),['abcdefghijklmno']);});
+test('arbitrary photo URLs rejected',()=>{const l=base();l.widgets=[{id:'photos',type:'photos',x:0,y:0,w:12,h:8,settings:{title:'Photos',photoIds:['https://evil.invalid'],fit:'cover',interval:15}}];assert.throws(()=>validator.validateLayout(l),/photo selection/);});
+test('duplicate widget IDs rejected',()=>{const l=base();l.widgets.push({...l.widgets[0],x:4});assert.throws(()=>validator.validateLayout(l),/unique/);});

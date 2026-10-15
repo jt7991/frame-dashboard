@@ -1,0 +1,142 @@
+// Disposable PocketBase database only. Never reads or changes preview/production credentials or data.
+import { chromium } from '@playwright/test';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtemp, rm, readFile, mkdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
+import { randomBytes } from 'node:crypto';
+import assert from 'node:assert/strict';
+import PocketBase from 'pocketbase';
+import { initialLayout } from '../src/lib/layout.ts';
+const dir=await mkdtemp(resolve(tmpdir(),'frame-device-integration-'));
+const output=resolve('.impeccable/review/device-integration');await mkdir(output,{recursive:true});
+const binary=resolve('.tools/pocketbase'),origin='http://127.0.0.1:18091';
+const options=['--dir='+dir,'--migrationsDir='+resolve('pb_migrations'),'--hooksDir='+resolve('pb_hooks')];
+const password=randomBytes(24).toString('hex');
+const init=spawnSync(binary,['superuser','create','admin@example.test',password,...options],{encoding:'utf8'});
+assert.equal(init.status,0,'Could not initialize disposable database');
+const server=spawn(binary,['serve','--http=127.0.0.1:18091','--publicDir='+resolve('dist'),'--hooksWatch=false',...options],{stdio:'ignore'});
+let browser;
+const errors=[],failed=[],external=[],checks=[];
+try {
+ for(let i=0;i<100;i++){try{if((await fetch(origin+'/api/health')).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
+ const admin=new PocketBase(origin);await admin.collection('_superusers').authWithPassword('admin@example.test',password);
+ const user=await admin.collection('users').create({email:'owner@example.test',password,passwordConfirm:password});
+ const api=new PocketBase(origin);await api.collection('users').authWithPassword(user.email,password);
+ const ids=[];
+ for(const name of ['sky','winter','christmas-tree']){
+  const body=new FormData();body.set('owner',user.id);body.set('caption','Integration fixture');body.set('image',new Blob([await readFile(`public/seasonal/${name}.jpg`)],{type:'image/jpeg'}),name+'.jpg');
+  ids.push((await api.collection('photos').create(body)).id);
+ }
+ const layout=initialLayout();layout.theme.holiday='halloween';layout.theme.effects.spider=false;
+ layout.widgets.find(w=>w.type==='photos').settings.photoIds=ids;
+ Object.assign(layout.widgets.find(w=>w.type==='clock').settings,{timezone:'America/New_York',format:'12'});
+ Object.assign(layout.widgets.find(w=>w.type==='note').settings,{title:'Movie night',date:'2026-10-31',text:'7:30 PM\nBring your favorite scary movie.'});
+ Object.assign(layout.widgets.find(w=>w.type==='countdown').settings,{title:'Halloween',target:'2026-10-31'});
+ Object.assign(layout.widgets.find(w=>w.type==='weather').settings,{latitude:51.5074,longitude:-.1278,location:'London',unit:'celsius'});
+ await admin.collection('weather_cache').create({key:'forecast:51.5074:-0.1278:celsius',payload:{temperature:18,feelsLike:17,code:2,isDay:true,wind:10,observedAt:Date.now(),timezone:'Europe/London',days:[0,1,2].map(i=>({time:Math.floor(Date.now()/1000)+i*86400,code:2,high:19+i,low:11+i,rain:10}))},fetchedAt:Date.now(),retryAt:0,touchedAt:Date.now()});
+ const surface=await api.collection('dashboards').create({owner:user.id,title:'Integration fixture',draft:layout});
+ await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
+ const pairing=await api.send('/api/frame/devices/'+surface.id,{method:'POST'});
+ browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+ const context=await browser.newContext({viewport:{width:1920,height:1080},timezoneId:'UTC'});
+ await context.route('**/*',route=>{if(!route.request().url().startsWith(origin)){external.push(new URL(route.request().url()).origin);return route.abort();}return route.continue();});
+ context.on('page',page=>{page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.status()>=400)failed.push({path:new URL(r.url()).pathname,status:r.status()});});});
+ const display=await context.newPage();await display.clock.install({time:new Date('2026-10-15T14:42:00Z')});
+ await display.goto(origin+'/display#'+new URLSearchParams({email:pairing.email,password:pairing.password}));
+ await display.getByRole('main',{name:'Published dashboard'}).waitFor();
+ await display.locator('.temperature strong').filter({hasText:'18'}).waitFor();
+ await display.waitForFunction(()=>[...document.querySelectorAll('.photo-mat img')].every(i=>i.naturalWidth>0));
+ assert.equal(await display.evaluate(()=>location.hash),'');assert.equal(await display.locator('.device-widget').count(),5);
+ await display.screenshot({path:output+'/halloween.png'});checks.push('paired publication uses real photo IDs, clock, countdown, note date and backend weather');
+ await display.waitForFunction(()=>document.querySelectorAll('.bat').length===17);await display.clock.runFor(1800);
+ await display.screenshot({path:output+'/bats.png'});
+ await display.waitForFunction(()=>document.querySelectorAll('.bat').length===0,{},{timeout:12000});checks.push('bat pass finishes and removes all actors');
+ const pairedId=await display.evaluate(()=>JSON.parse(localStorage.getItem('frame-display') || '{}').record?.id);assert.ok(pairedId);
+ await display.emulateMedia({reducedMotion:'reduce'});
+ assert.equal(await display.locator('.seasonal-webs svg').count(),2);checks.push('reduced motion retains only static webs');
+ const editor=await context.newPage();await editor.clock.install({time:new Date('2026-10-15T14:42:00Z')});
+ await editor.addInitScript(data=>localStorage.setItem('frame-editor',JSON.stringify(data)),{token:api.authStore.token,record:api.authStore.record});
+ await editor.goto(origin+'/editor');await editor.getByLabel('Surface name',{exact:true}).waitFor();
+ assert.equal(await editor.locator('.canvas .device-widget').count(),5);assert.equal(await editor.getByLabel('Display style',{exact:true}).count(),0);
+ await editor.screenshot({path:output+'/editor.png',fullPage:true});
+ const preview=await context.newPage();await preview.clock.install({time:new Date('2026-10-15T14:42:00Z')});
+ await preview.goto(origin+'/preview?surface='+surface.id);await preview.locator('.display .device-widget').first().waitFor();
+ await preview.locator('.temperature strong').filter({hasText:'18'}).waitFor();
+ for(const selector of ['.clock-face time','.calendar-day','.device-countdown strong','.note-copy','.temperature strong']){
+  assert.equal(await display.locator(selector).innerText(),await preview.locator(selector).innerText());assert.equal(await display.locator(selector).innerText(),await editor.locator(selector).innerText());
+ }
+ const photoGeometry=()=>{const widget=document.querySelector('[data-type=photos]').getBoundingClientRect(),image=document.querySelector('.photo-mat img').getBoundingClientRect();return {w:image.width/widget.width,h:image.height/widget.height};};
+ const fullGeometry=await display.evaluate(photoGeometry),smallGeometry=await editor.evaluate(photoGeometry);
+ assert.ok(Math.abs(fullGeometry.w-smallGeometry.w)<.03 && Math.abs(fullGeometry.h-smallGeometry.h)<.03,'editor photo framing must scale with its widget, not the viewport');
+ checks.push('editor, saved-draft preview and display share useful content, renderer and proportional photo framing');
+ await preview.close();
+ await editor.getByRole('button',{name:'Select Time & date',exact:true}).click();
+ const handle=editor.getByRole('button',{name:'Resize Time & date width',exact:true});await handle.focus();await handle.press('ArrowLeft');
+ assert.match(await editor.locator('.canvas-widget.selected').getAttribute('style'),/span 4/);await handle.press('ArrowRight');
+ assert.match(await editor.locator('.canvas-widget.selected').getAttribute('style'),/span 5/);checks.push('shared renderer retains keyboard grid resizing');
+ const clock=layout.widgets.find(w=>w.type==='clock'),countdown=layout.widgets.find(w=>w.type==='countdown');
+ clock.settings.format='24';clock.settings.timezone='UTC';countdown.settings.target='2027-10-08';
+ await api.collection('dashboards').update(surface.id,{draft:layout});await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
+ await display.clock.setSystemTime(new Date('2026-10-15T00:03:00Z'));await display.clock.runFor(10000);
+ await display.waitForFunction(()=>document.querySelector('.device-countdown strong')?.textContent==='358');
+ assert.equal(await display.locator('.clock-face time>span').first().innerText(),'00');assert.equal(await display.locator('.clock-period').count(),0);
+ countdown.settings.target='2026-10-15';await api.collection('dashboards').update(surface.id,{draft:layout});await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
+ await display.waitForFunction(()=>document.querySelector('.device-countdown strong')?.textContent==='00');
+ clock.settings.format='12';clock.settings.timezone='America/New_York';countdown.settings.target='2026-10-31';
+ await display.clock.setSystemTime(new Date('2026-10-15T14:42:00Z'));await display.clock.runFor(10000);
+ checks.push('24-hour midnight, three-digit and zero-day countdowns');
+ for(const treatment of ['frame','filmstrip','window','mantel','wrapped','tree']){
+  layout.theme.holiday=['mantel','wrapped','tree'].includes(treatment)?'christmas':'halloween';layout.widgets[0].settings.photoTreatment=treatment;
+  await api.collection('dashboards').update(surface.id,{draft:layout});await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
+  await display.waitForFunction(t=>document.querySelector('[data-type=photos]')?.getAttribute('data-treatment')===t,treatment);
+  await display.screenshot({path:output+`/photo-${treatment}.png`});
+  assert.equal(await display.locator('.photo-mat img').count(),treatment==='filmstrip'?3:treatment==='tree'?2:1);
+ }
+ checks.push('all six approved photo treatments render published user photos');
+ async function publish(){await api.collection('dashboards').update(surface.id,{draft:layout});await api.send('/api/frame/publish/'+surface.id,{method:'POST'});}
+ delete layout.widgets[0].settings.photoTreatment;
+ await display.emulateMedia({reducedMotion:'no-preference'});
+ layout.theme.holiday='halloween';layout.theme.effects={level:'subtle',bats:true,spider:false,webs:true,snow:true};await publish();
+ await display.waitForFunction(()=>document.querySelectorAll('.bat').length===7);
+ await display.evaluate(()=>{Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));});
+ assert.equal(await display.locator('.bat').count(),0);
+ await display.evaluate(()=>{Object.defineProperty(document,'hidden',{value:false,configurable:true});document.dispatchEvent(new Event('visibilitychange'));});
+ await display.clock.runFor(2000);assert.equal(await display.locator('.bat').count(),0);checks.push('Subtle uses seven bats; hidden tabs cancel and resume with a quiet interval');
+ layout.theme.effects={level:'standard',bats:false,spider:true,webs:true,snow:true};await publish();
+ await display.waitForFunction(()=>document.querySelectorAll('.spider-rig').length===1);
+ await display.clock.runFor(4500);await display.screenshot({path:output+'/spider.png'});await display.clock.runFor(7500);
+ assert.equal(await display.locator('.spider-rig').count(),0);checks.push('spider retracts and cleans up');
+ layout.theme.holiday='christmas';await publish();
+ await display.waitForFunction(()=>document.querySelector('[data-type=photos]')?.getAttribute('data-treatment')==='mantel');
+ await display.clock.runFor(8000);await display.screenshot({path:output+'/christmas.png'});
+ const hasSnow=()=>{const data=document.querySelector('canvas').getContext('2d').getImageData(0,0,1920,1080).data;for(let i=3;i<data.length;i+=4)if(data[i])return true;return false;};
+ assert.equal(await display.evaluate(hasSnow),true);await display.clock.runFor(24000);assert.equal(await display.evaluate(hasSnow),false);checks.push('snow ends after its bounded burst and clears its canvas');
+ layout.theme.holiday='halloween';layout.theme.effects.level='off';await publish();
+ await display.waitForFunction(()=>document.querySelectorAll('.seasonal-webs svg').length===0);
+ assert.equal(await display.locator('.bat,.spider-rig').count(),0);checks.push('Off disables static and moving effects; live publication updates preserve pairing');
+ assert.equal(await display.evaluate(()=>JSON.parse(localStorage.getItem('frame-display') || '{}').record?.id),pairedId);
+ await editor.setViewportSize({width:390,height:844});
+ assert.equal(await editor.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ await editor.screenshot({path:output+'/editor-mobile.png',fullPage:true});
+ const phoneGeometry=await editor.evaluate(photoGeometry);assert.ok(Math.abs(fullGeometry.h-phoneGeometry.h)<.04,'phone preview keeps the full-size photo proportions');
+ checks.push('mobile editor has no horizontal overflow and keeps photo proportions');
+ // A real second Vite build exercises the production manifest, asset checks and automatic navigation.
+ await editor.getByLabel('Surface name',{exact:true}).fill('Unsaved work must survive an update');
+ const beforeBuild=(await (await fetch(origin+'/version.json')).json()).id;
+ const build=spawnSync('npm',['run','build'],{encoding:'utf8'});assert.equal(build.status,0,'Second production build failed');
+ const nextBuild=(await (await fetch(origin+'/version.json')).json()).id;assert.notEqual(beforeBuild,nextBuild);
+ await display.evaluate(()=>window.dispatchEvent(new Event('online')));await editor.evaluate(()=>window.dispatchEvent(new Event('online')));
+ await new Promise(r=>setTimeout(r,500));await display.clock.runFor(6000);await editor.clock.runFor(6000);
+ await display.waitForURL(url=>url.searchParams.get('release')===nextBuild,{timeout:20000});
+ await display.getByRole('main',{name:'Published dashboard'}).waitFor();
+ await editor.locator('.release-notice').waitFor();
+ assert.equal(await editor.getByLabel('Surface name',{exact:true}).inputValue(),'Unsaved work must survive an update');
+ assert.equal(await display.evaluate(()=>JSON.parse(localStorage.getItem('frame-display') || '{}').record?.id),pairedId);
+ checks.push('real deployment automatically refreshes the frame, preserves pairing and does not reload an unsaved editor');
+ assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);assert.deepEqual(external,[]);
+ await writeFile(output+'/checks.json',JSON.stringify({passed:true,checks,errors,failed,external},null,2));
+ console.log('Device renderer integration passed:',checks.join('; '));
+} finally {
+ await browser?.close();server.kill('SIGTERM');await new Promise(r=>server.once('exit',r));await rm(dir,{recursive:true,force:true});
+}

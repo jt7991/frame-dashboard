@@ -1,0 +1,55 @@
+// Shared server-side contract. No arbitrary HTML, scripts, CSS, or external media URLs.
+function validateLayout(layout) {
+  const fail = (message) => { throw new Error(message); };
+  if (!layout || layout.version !== 1 || !Array.isArray(layout.widgets) || layout.widgets.length > 32) fail('A layout must have version 1 and at most 32 widgets.');
+  if (!layout.theme || !['background', 'foreground', 'accent', 'surface'].every(k => /^#[0-9a-f]{6}$/i.test(layout.theme[k] || ''))) fail('Theme colors must be six-digit hex colors.');
+  if (![0, 8, 16, 24, 32].includes(layout.theme.gap) || ![0, 8, 16, 24].includes(layout.theme.radius)) fail('Invalid spacing or corner size.');
+  if (!['system', 'serif', 'rounded'].includes(layout.theme.font)) fail('Invalid font.');
+  if (layout.theme.appearance !== undefined && !['classic', 'photo-first', 'device'].includes(layout.theme.appearance)) fail('Invalid display appearance.');
+  const seasons = ['none','auto','halloween','christmas','new-year','valentine','lunar-new-year','st-patrick','easter','passover','ramadan','eid','holi','diwali','hanukkah','thanksgiving','independence-us','memorial-us','veterans-us','labor-us','juneteenth','mothers-day','fathers-day','earth-day','pride','birthday','anniversary'];
+  if (layout.theme.holiday !== undefined && !seasons.includes(layout.theme.holiday)) fail('Choose a valid surface holiday.');
+  if (layout.theme.effects !== undefined) {
+    const fx = layout.theme.effects;
+    if (!fx || typeof fx !== 'object' || Array.isArray(fx) || !['off','subtle','standard'].includes(fx.level)) fail('Choose a valid effects level.');
+    for (const key of ['bats','spider','webs','snow']) if (fx[key] !== undefined && typeof fx[key] !== 'boolean') fail('Effect switches must be on or off.');
+  }
+  const ids = {};
+  const photoIds = [];
+  for (const w of layout.widgets) {
+    if (!/^[a-zA-Z0-9_-]{1,50}$/.test(w.id) || ids[w.id]) fail('Widget identifiers must be unique.');
+    ids[w.id] = true;
+    if (!['clock', 'photos', 'note', 'countdown', 'weather'].includes(w.type)) fail('Unsupported widget type.');
+    for (const k of ['x', 'y', 'w', 'h']) if (!Number.isInteger(w[k])) fail('Widget positions must be whole grid cells.');
+    if (w.x < 0 || w.y < 0 || w.w < 1 || w.h < 1 || w.x + w.w > 12 || w.y + w.h > 8) fail('Widgets must fit the 12 by 8 grid.');
+    const s = w.settings;
+    if (!s || typeof s !== 'object') fail('Missing widget settings.');
+    if (s.holiday !== undefined && !['none','auto','halloween','christmas','new-year','valentine','lunar-new-year','st-patrick','easter','passover','ramadan','eid','holi','diwali','hanukkah','thanksgiving','independence-us','memorial-us','veterans-us','labor-us','juneteenth','mothers-day','fathers-day','earth-day','pride','birthday','anniversary'].includes(s.holiday)) fail('Choose a valid holiday theme.');
+    if (s.holidayArtwork !== undefined && typeof s.holidayArtwork !== 'boolean') fail('Holiday artwork must be on or off.');
+    if (typeof s.title !== 'string' || s.title.length > 100) fail('Widget titles must be under 100 characters.');
+    if (w.type === 'clock') {
+      if (typeof s.timezone !== 'string' || s.timezone.length > 80) fail('Invalid timezone.');
+      if (!['12', '24'].includes(s.format)) fail('Choose 12 or 24 hour time.');
+    }
+    if(w.type==='weather') {
+      if(!['celsius','fahrenheit'].includes(s.unit))fail('Choose Celsius or Fahrenheit.');
+      const hasLocation=s.latitude!==undefined||s.longitude!==undefined||Boolean(s.location);
+      if(hasLocation && !(typeof s.latitude==='number'&&Number.isFinite(s.latitude)&&Math.abs(s.latitude)<=90&&typeof s.longitude==='number'&&Number.isFinite(s.longitude)&&Math.abs(s.longitude)<=180&&typeof s.location==='string'&&s.location.trim().length>0&&s.location.length<=160))fail('Choose a valid weather location.');
+    }
+    if (w.type === 'note' && (typeof s.text !== 'string' || s.text.length > 4000)) fail('Notes must be under 4000 characters.');
+    if (s.date !== undefined && s.date !== '' && (typeof s.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s.date) || !Number.isFinite(Date.parse(s.date)) || new Date(s.date).toISOString().slice(0,10) !== s.date)) fail('Choose a valid note date.');
+    if (w.type === 'countdown' && (typeof s.target !== 'string' || !Number.isFinite(Date.parse(s.target)))) fail('Choose a valid countdown date.');
+    if (w.type === 'photos') {
+      if(s.photoTreatment!==undefined&&!['frame','filmstrip','window','mantel','wrapped','tree'].includes(s.photoTreatment))fail('Choose a valid seasonal photo treatment.');
+      if(s.photoStyle!==undefined&&!['full-bleed','polaroid'].includes(s.photoStyle))fail('Choose a valid photo presentation.');
+      if (!Array.isArray(s.photoIds) || s.photoIds.length > 200 || !s.photoIds.every(id => /^[a-z0-9]{15}$/.test(id))) fail('Invalid photo selection.');
+      if (!Number.isInteger(s.interval) || s.interval < 5 || s.interval > 3600 || !['cover', 'contain'].includes(s.fit)) fail('Invalid slideshow settings.');
+      for (const id of s.photoIds) if (!photoIds.includes(id)) photoIds.push(id);
+    }
+  }
+  for (let i = 0; i < layout.widgets.length; i++) for (let j = i + 1; j < layout.widgets.length; j++) {
+    const a = layout.widgets[i], b = layout.widgets[j];
+    if (a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y) fail('Widgets overlap. Move or resize them before publishing.');
+  }
+  return photoIds;
+}
+module.exports = { validateLayout };

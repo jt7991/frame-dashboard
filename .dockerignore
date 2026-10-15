@@ -1,0 +1,16 @@
+.git
+.gitignore
+node_modules
+dist
+.local
+.tools
+.impeccable
+.env*
+tests
+scripts
+docs
+design-studies
+*.log
+*.md
+pb_data
+backups

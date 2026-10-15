@@ -1,0 +1,6 @@
+Nunito Sans, Latin subset, variable weights 400–700.
+Copyright The Nunito Sans Project Authors. SIL Open Font License 1.1; see OFL-NunitoSans.txt.
+Source CSS: https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;500;600;700&display=swap
+Font source: https://fonts.gstatic.com/s/nunitosans/v19/pe0TMImSLYBIv1o4X1M8ce2xCx3yop4tQpF_MeTm0lfGWVpNn64CL7U8upHZIbMV51Q42ptCp7t1R-s.woff2
+Project: https://github.com/google/fonts/tree/main/ofl/nunitosans
+Self-hosted: no Google Fonts request is made by the application.

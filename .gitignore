@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.local/
+.tools/
+pb_data/
+.env
+.env.*
+!.env.example
+*.log
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/config.local.json
+playwright-report/
+test-results/
+
+# Machine-local design history, review state, and editor preferences.
+.impeccable/
+.vscode/
+design-studies/archive/

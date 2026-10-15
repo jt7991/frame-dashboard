@@ -1,0 +1,15 @@
+import { mkdir, writeFile, chmod } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+const version='0.40.5';
+const builds={x64:{arch:'amd64',sha:'1dbea1b01eb3dfe64953513859d01e759c96650c4e3264fa4eecd54b769382e4'},arm64:{arch:'arm64',sha:'570baa1c45d2fb92fc0073582b945ca0ece03cbf9837ccabf49a222f99dd02e3'}};
+if(process.platform!=='linux'||!builds[process.arch])throw new Error('This helper supports Linux x64/arm64. For other development hosts, download the official matching PocketBase release and verify its checksum.');
+const build=builds[process.arch];
+const response=await fetch(`https://github.com/pocketbase/pocketbase/releases/download/v${version}/pocketbase_${version}_linux_${build.arch}.zip`);
+if(!response.ok)throw new Error(`Download failed: ${response.status}`);
+const bytes=Buffer.from(await response.arrayBuffer());
+if(createHash('sha256').update(bytes).digest('hex')!==build.sha)throw new Error('PocketBase checksum mismatch. Download rejected.');
+await mkdir('.tools',{recursive:true});await writeFile('.tools/pocketbase.zip',bytes);
+execFileSync('unzip',['-o','.tools/pocketbase.zip','pocketbase','LICENSE.md','-d','.tools'],{stdio:'inherit'});
+await chmod('.tools/pocketbase',0o755);
+console.log(`PocketBase ${version} installed and verified.`);

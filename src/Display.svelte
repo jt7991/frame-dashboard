@@ -1,0 +1,75 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import Surface from './lib/Surface.svelte';
+  import { displayPB as pb, photoUrls, errorMessage } from './lib/pb';
+  import type { Layout } from './lib/layout';
+  let layout = $state<Layout | null>(null);
+  let urls = $state<Record<string,string>>({});
+  let message = $state('Connecting to your surface…');
+  let stale = $state(false);
+  let revoked = false;
+  onMount(() => {
+    let disposed = false;
+    let unsubscribe: (() => void) | undefined;
+    let loading = false;
+    const cacheKey = () => `frame-layout-${pb.authStore.record?.id || 'none'}`;
+    async function load() {
+      if (loading || disposed || revoked || !pb.authStore.record) return;
+      loading = true;
+      try {
+        await pb.collection('devices').authRefresh();
+        const publication = await pb.collection('publications').getFirstListItem(pb.filter('dashboard = {:id}', { id: pb.authStore.record!.dashboard }));
+        const ids = publication.photos as string[];
+        const photos = ids.length ? await pb.collection('photos').getFullList({ filter: ids.map(id => pb.filter('id = {:id}', { id })).join(' || ') }) : [];
+        const nextUrls = await photoUrls(pb, photos);
+        if (disposed) return;
+        layout = publication.layout as Layout; urls = nextUrls; stale = false; message = '';
+        localStorage.setItem(cacheKey(), JSON.stringify(layout));
+      } catch (error) {
+        const status = (error as { status?: number }).status;
+        if (status === 401 || status === 403) {
+          localStorage.removeItem(cacheKey()); pb.authStore.clear(); layout = null; urls = {}; revoked = true;
+          message = 'Display access expired or was revoked. Create a new display link in the editor.';
+        } else {
+          stale = Boolean(layout);
+          message = status === 404 ? 'Nothing published yet. Open this surface in the editor and press Publish.' : 'Unable to connect. Retrying automatically.';
+        }
+      } finally { loading = false; }
+    }
+    async function start() {
+      const params = new URLSearchParams(location.hash.slice(1));
+      const email = params.get('email'), password = params.get('password');
+      if (email || password) history.replaceState(null, '', location.pathname);
+      try {
+        if (email && password) { pb.authStore.clear(); await pb.collection('devices').authWithPassword(email, password); }
+        if (!pb.authStore.record || pb.authStore.record.collectionName !== 'devices') {
+          message = 'Open a display link from the editor to pair this screen with a surface.'; return;
+        }
+        try { const cached = localStorage.getItem(cacheKey()); if (cached) layout = JSON.parse(cached); } catch { /* A bad local cache must not prevent connecting. */ }
+        await load();
+        if (disposed || revoked) return;
+        unsubscribe = await pb.collection('publications').subscribe('*', () => void load());
+      } catch (error) { if (!disposed) message = errorMessage(error); }
+    }
+    void start();
+    const timer = setInterval(() => void load(), 60000);
+    return () => { disposed = true; clearInterval(timer); unsubscribe?.(); };
+  });
+</script>
+
+<svelte:head><title>Frame Dashboard · Display</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
+{#if layout}
+  <Surface {layout} {urls} />
+  {#if stale}<div class="connection" role="status">Offline · showing last saved layout</div>{/if}
+{:else}
+  <main class="waiting"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8m-4-4v4"/></svg><h1>Your surface lives here.</h1><p role="status">{message}</p><a href="/editor">Open editor</a></main>
+{/if}
+
+<style>
+  .waiting { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:32px; background:#102d3b; color:#f5fafb; }
+  .waiting svg { color:#80d9cb; margin-bottom:16px; }
+  h1 { font-size:32px; font-weight:500; margin:0; }
+  p { max-width:46ch; line-height:1.6; color:#d6e3e8; }
+  a { color:#80d9cb; margin-top:16px; }
+  .connection { position:fixed; bottom:12px; right:12px; background:#fff; color:#173746; padding:8px 14px; border-radius:6px; font-size:13px; }
+</style>
