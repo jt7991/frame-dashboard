@@ -49,9 +49,12 @@ try {
  await display.waitForFunction(()=>[...document.querySelectorAll('.photo-mat img')].every(i=>i.naturalWidth>0));
  assert.equal(await display.evaluate(()=>location.hash),'');assert.equal(await display.locator('.device-widget').count(),5);
  await display.screenshot({path:output+'/halloween.png'});checks.push('paired publication uses real photo IDs, clock, countdown, note date and backend weather');
- await display.waitForFunction(()=>document.querySelectorAll('.bat').length===17);await display.clock.runFor(1800);
+ await display.waitForFunction(()=>document.querySelectorAll('.bat').length===30);await display.clock.runFor(1800);
  await display.screenshot({path:output+'/bats.png'});
- await display.waitForFunction(()=>document.querySelectorAll('.bat').length===0,{},{timeout:12000});checks.push('bat pass finishes and removes all actors');
+ await display.waitForFunction(()=>document.querySelectorAll('.bat').length===0,{},{timeout:12000});checks.push('30-bat pass finishes and removes all actors');
+ await display.clock.runFor(19000);assert.equal(await display.locator('.bat').count(),0,'at least 20 seconds of quiet');
+ await display.waitForFunction(()=>document.querySelectorAll('.bat').length===30,{},{timeout:20000});
+ checks.push('bat-only mode starts another flock within the 20–35-second quiet window');
  const pairedId=await display.evaluate(()=>JSON.parse(localStorage.getItem('frame-display') || '{}').record?.id);assert.ok(pairedId);
  await display.emulateMedia({reducedMotion:'reduce'});
  assert.equal(await display.locator('.seasonal-webs svg').count(),2);checks.push('reduced motion retains only static webs');
@@ -98,11 +101,11 @@ try {
  delete layout.widgets[0].settings.photoTreatment;
  await display.emulateMedia({reducedMotion:'no-preference'});
  layout.theme.holiday='halloween';layout.theme.effects={level:'subtle',bats:true,spider:false,webs:true,snow:true};await publish();
- await display.waitForFunction(()=>document.querySelectorAll('.bat').length===7);
+ await display.waitForFunction(()=>document.querySelectorAll('.bat').length===12);
  await display.evaluate(()=>{Object.defineProperty(document,'hidden',{value:true,configurable:true});document.dispatchEvent(new Event('visibilitychange'));});
  assert.equal(await display.locator('.bat').count(),0);
  await display.evaluate(()=>{Object.defineProperty(document,'hidden',{value:false,configurable:true});document.dispatchEvent(new Event('visibilitychange'));});
- await display.clock.runFor(2000);assert.equal(await display.locator('.bat').count(),0);checks.push('Subtle uses seven bats; hidden tabs cancel and resume with a quiet interval');
+ await display.clock.runFor(2000);assert.equal(await display.locator('.bat').count(),0);checks.push('Subtle uses twelve bats; hidden tabs cancel and resume with a quiet interval');
  layout.theme.effects={level:'standard',bats:false,spider:true,webs:true,snow:true};await publish();
  await display.waitForFunction(()=>document.querySelectorAll('.spider-rig').length===1);
  await display.clock.runFor(4500);await display.screenshot({path:output+'/spider.png'});await display.clock.runFor(7500);

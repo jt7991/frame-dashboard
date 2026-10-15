@@ -21,10 +21,11 @@ export function mountEffects(root: HTMLElement, options: EffectOptions) {
     state.timer=0; state.raf=0; state.timeline=null; state.busy=false;
     actors.replaceChildren(); ctx?.clearRect(0,0,1920,1080);
   }
-  function schedule(delay=random(55000,95000)) {
+  function schedule(delay=options.holiday === 'halloween' && options.bats !== false ? random(20000,35000) : random(55000,95000)) {
     clearTimeout(state.timer);
     if (!active() || state.busy) return;
-    const choices = (['bats','spider','snow'] as const).filter(permitted);
+    // Favor grouped bat passes 3:1 over the spider without overlapping actors.
+    const choices = (['bats','bats','bats','spider','snow'] as const).filter(permitted);
     if (!choices.length) return;
     state.timer=setTimeout(()=>{
       if (!active()) return;
@@ -37,7 +38,7 @@ export function mountEffects(root: HTMLElement, options: EffectOptions) {
   function flyBats() {
     const timeline = gsap.timeline({ onComplete: finish });
     state.timeline = timeline;
-    const count = subtle() ? 7 : 17;
+    const count = subtle() ? 12 : 30;
     const reverse = Math.random() < .45;
     const direction = reverse ? -1 : 1;
     // Shared sweeping corridor, not independent random wandering. Foreground followers
@@ -56,7 +57,8 @@ export function mountEffects(root: HTMLElement, options: EffectOptions) {
       const offset = random(-135, 135);
       const x = reverse ? 2120 : -200;
       gsap.set(bat, { x, y: 820 + offset, rotation: direction * -15, scale: .65 });
-      const at = i * .105 + random(0, .14);
+      // A denser flock, not a longer continuous stream: cap the entrance window.
+      const at = i * (subtle() ? .105 : .065) + random(0, .14);
       const duration = near ? random(3, 3.6) : random(3.8, 4.8);
       const point = (x: number, y: number) => ({ x: reverse ? 1920 - x : x, y });
       timeline.set(bat, { visibility: 'visible' }, at);
