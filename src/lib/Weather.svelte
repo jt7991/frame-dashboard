@@ -39,7 +39,7 @@
       <div class="current-symbol"><WeatherSymbol code={data.code} isDay={data.isDay}/></div>
     </div>
     <div class="forecast">{#each data.days.slice(1,3) as day,i (day.time ?? i)}<div><span class="day">{weatherDay(day.time,data.timezone,i+1)}</span><span class="daily-symbol"><WeatherSymbol code={day.code}/></span><span class="range">{degrees(day.high)} <span>{degrees(day.low)}</span></span>{#if day.rain!==null}<span class="rain">{day.rain}% precip.</span>{/if}</div>{/each}</div>
-    <p class="source" class:stale>{stale?'Saved forecast · update unavailable':'Forecast'} · {#if mode==='display'}<a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>{:else}<span>Open-Meteo</span>{/if}</p>
+    <p class="source" class:stale>{stale?'Saved forecast · update unavailable':'Forecast'} · <span>Open-Meteo</span></p>
   {:else}
     <div class="empty" role="status"><span class="empty-symbol"><WeatherSymbol code={2}/></span><h3>{!configured?'Your weather, wherever home is.':loading?'Getting the forecast…':'Weather unavailable'}</h3><p>{!configured?'Choose a location in the widget settings.':error||'Current conditions and a three-day outlook.'}</p></div>
   {/if}
@@ -66,7 +66,6 @@
   .range>span,.rain { color:var(--screen-muted,var(--screen-fg));font-weight:400; }
   .rain { grid-column:1/-1;font-size:calc(var(--wu)*.65);line-height:1.3; }
   .source { margin:calc(var(--wu)*.4) 0 0;color:var(--screen-muted,var(--screen-fg));font-size:calc(var(--wu)*.6);line-height:1.3; }
-  .source a { color:inherit;text-underline-offset:2px; }
   .source.stale { font-weight:600; }
   .compact { padding:var(--wu); }
   .compact .forecast,.compact .feels { display:none; }

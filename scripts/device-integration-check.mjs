@@ -42,6 +42,10 @@ try {
  const context=await browser.newContext({viewport:{width:1920,height:1080},timezoneId:'UTC'});
  await context.route('**/*',route=>{if(!route.request().url().startsWith(origin)){external.push(new URL(route.request().url()).origin);return route.abort();}return route.continue();});
  context.on('page',page=>{page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.status()>=400)failed.push({path:new URL(r.url()).pathname,status:r.status()});});});
+ const waiting=await context.newPage();await waiting.goto(origin+'/display');
+ await waiting.getByText('Pair this frame using Displays in the editor on your phone or computer.').waitFor();
+ assert.equal(await waiting.locator('a[href="/editor"]').count(),0);assert.equal(new URL(waiting.url()).pathname,'/display');
+ await waiting.screenshot({path:output+'/unpaired-display.png'});await waiting.close();checks.push('unpaired frame stays on display without an editor link');
  const display=await context.newPage();await display.clock.install({time:new Date('2026-10-15T14:42:00Z')});
  await display.goto(origin+'/display#'+new URLSearchParams({email:pairing.email,password:pairing.password}));
  await display.getByRole('main',{name:'Published dashboard'}).waitFor();
@@ -49,6 +53,14 @@ try {
  await display.waitForFunction(()=>[...document.querySelectorAll('.photo-mat img')].every(i=>i.naturalWidth>0));
  assert.equal(await display.evaluate(()=>location.hash),'');assert.equal(await display.locator('.device-widget').count(),5);
  await display.screenshot({path:output+'/halloween.png'});checks.push('paired publication uses real photo IDs, clock, countdown, note date and backend weather');
+ assert.equal(await display.locator('a[href],area[href]').count(),0,'published frame has no navigation links');
+ await display.evaluate(()=>{const link=document.createElement('a');link.id='kiosk-link-probe';link.href='/editor';link.textContent='Navigation regression probe';link.style.cssText='position:fixed;top:0;left:0;z-index:9999';document.body.append(link);});
+ const linkProbe=display.locator('#kiosk-link-probe');
+ await linkProbe.click();assert.equal(new URL(display.url()).pathname,'/display');
+ await linkProbe.focus();await linkProbe.press('Enter');assert.equal(new URL(display.url()).pathname,'/display');
+ await linkProbe.evaluate(link=>link.href='https://open-meteo.com/');await linkProbe.click();
+ assert.equal(new URL(display.url()).pathname,'/display');
+ await linkProbe.evaluate(link=>link.remove());checks.push('kiosk guard blocks internal/external links and keyboard activation');
  const canvasHasInk=()=>{const canvas=document.querySelector('canvas');const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;for(let i=3;i<pixels.length;i+=4)if(pixels[i])return true;return false;};
  await display.waitForFunction(()=>document.querySelector('canvas[data-effect=bats]')?.getAttribute('data-count')==='30');await display.clock.runFor(1800);
  assert.equal(await display.evaluate(canvasHasInk),true);assert.equal(await display.locator('.bat').count(),0,'bat rendering must not allocate DOM actors');

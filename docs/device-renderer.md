@@ -6,6 +6,10 @@
 
 The new-surface composition is photo-dominant with stacked digital time/separate calendar, photographic live weather, an uninterrupted countdown and a note with an optional user-entered event date. Existing grid positions and content remain unchanged. All type uses local Nunito Sans. No analogue clocks, sample weather, invented event dates or decorative slogans are inserted.
 
+## Read-only kiosk navigation
+
+The display renders no editor link or clickable weather-provider link; Open-Meteo attribution remains visible as plain text. Pairing instructions direct the owner to a phone/computer. A display-scoped capture guard prevents anchor activation by pointer, keyboard, auxiliary click or link context menu, including accidentally introduced links. The guard is removed on teardown and does not affect the editor. Programmatic same-route deployment reloads and native Android recovery gestures remain available. This is navigation protection, not a browser security sandbox.
+
 ## Seasonal configuration
 
 Surface style offers None, manual holidays and opt-in Automatic. Automatic retains the local-civil-date, nearest-supported-holiday, 30-day-inclusive rule; otherwise None. New surfaces default to None. Individual widgets can follow the surface or override it, including explicit None. Applying a widget holiday to all sets the surface holiday and removes individual overrides.

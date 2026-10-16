@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Surface from './lib/Surface.svelte';
+  import { guardKioskLinks } from './lib/kiosk-links';
   import { displayPB as pb, photoUrls, errorMessage } from './lib/pb';
   import type { Layout } from './lib/layout';
   let layout = $state<Layout | null>(null);
@@ -9,6 +10,7 @@
   let stale = $state(false);
   let revoked = false;
   onMount(() => {
+    const removeLinkGuard = guardKioskLinks(document);
     let disposed = false;
     let unsubscribe: (() => void) | undefined;
     let loading = false;
@@ -43,7 +45,7 @@
       try {
         if (email && password) { pb.authStore.clear(); await pb.collection('devices').authWithPassword(email, password); }
         if (!pb.authStore.record || pb.authStore.record.collectionName !== 'devices') {
-          message = 'Open a display link from the editor to pair this screen with a surface.'; return;
+          message = 'Pair this frame using Displays in the editor on your phone or computer.'; return;
         }
         try { const cached = localStorage.getItem(cacheKey()); if (cached) layout = JSON.parse(cached); } catch { /* A bad local cache must not prevent connecting. */ }
         await load();
@@ -53,7 +55,7 @@
     }
     void start();
     const timer = setInterval(() => void load(), 60000);
-    return () => { disposed = true; clearInterval(timer); unsubscribe?.(); };
+    return () => { disposed = true; clearInterval(timer); unsubscribe?.(); removeLinkGuard(); };
   });
 </script>
 
@@ -62,7 +64,7 @@
   <Surface {layout} {urls} />
   {#if stale}<div class="connection" role="status">Offline · showing last saved layout</div>{/if}
 {:else}
-  <main class="waiting"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8m-4-4v4"/></svg><h1>Your surface lives here.</h1><p role="status">{message}</p><a href="/editor">Open editor</a></main>
+  <main class="waiting"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8m-4-4v4"/></svg><h1>Your surface lives here.</h1><p role="status">{message}</p></main>
 {/if}
 
 <style>
@@ -70,6 +72,5 @@
   .waiting svg { color:#80d9cb; margin-bottom:16px; }
   h1 { font-size:32px; font-weight:500; margin:0; }
   p { max-width:46ch; line-height:1.6; color:#d6e3e8; }
-  a { color:#80d9cb; margin-top:16px; }
   .connection { position:fixed; bottom:12px; right:12px; background:#fff; color:#173746; padding:8px 14px; border-radius:6px; font-size:13px; }
 </style>
