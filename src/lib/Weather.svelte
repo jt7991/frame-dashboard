@@ -3,7 +3,7 @@
   import type {Widget} from './layout';
   import {conditions,weatherDay,degrees,type WeatherData} from './weather';
   import WeatherSymbol from './WeatherSymbol.svelte';
-  let {widget,mode='display'}:{widget:Widget;mode?:'editor'|'display'}=$props();
+  let {widget,mode='display',eink=false}:{widget:Widget;mode?:'editor'|'display';eink?:boolean}=$props();
   let data=$state<WeatherData|null>(null),loading=$state(false),error=$state('');
   const configured=$derived(Number.isFinite(widget.settings.latitude)&&Number.isFinite(widget.settings.longitude)&&Boolean(widget.settings.location));
   const requestSettings=$derived(JSON.stringify({latitude:widget.settings.latitude,longitude:widget.settings.longitude,location:widget.settings.location,unit:widget.settings.unit,id:widget.id,mode}));
@@ -36,12 +36,12 @@
         <p class="summary">{conditions(data.code).label}</p>
         <p class="feels">Feels like {degrees(data.feelsLike)}{#if data.wind!==null}<span> · Wind {Math.round(data.wind)} {data.unit==='fahrenheit'?'mph':'km/h'}</span>{/if}</p>
       </div>
-      <div class="current-symbol"><WeatherSymbol code={data.code} isDay={data.isDay}/></div>
+      <div class="current-symbol"><WeatherSymbol code={data.code} isDay={data.isDay} {eink}/></div>
     </div>
-    <div class="forecast">{#each data.days.slice(1,3) as day,i (day.time ?? i)}<div><span class="day">{weatherDay(day.time,data.timezone,i+1)}</span><span class="daily-symbol"><WeatherSymbol code={day.code}/></span><span class="range">{degrees(day.high)} <span>{degrees(day.low)}</span></span>{#if day.rain!==null}<span class="rain">{day.rain}% precip.</span>{/if}</div>{/each}</div>
+    <div class="forecast">{#each data.days.slice(1,3) as day,i (day.time ?? i)}<div><span class="day">{weatherDay(day.time,data.timezone,i+1)}</span><span class="daily-symbol"><WeatherSymbol code={day.code} {eink}/></span><span class="range">{degrees(day.high)} <span>{degrees(day.low)}</span></span>{#if day.rain!==null}<span class="rain">{day.rain}% precip.</span>{/if}</div>{/each}</div>
     <p class="source" class:stale>{stale?'Saved forecast · update unavailable':'Forecast'} · <span>Open-Meteo</span></p>
   {:else}
-    <div class="empty" role="status"><span class="empty-symbol"><WeatherSymbol code={2}/></span><h3>{!configured?'Your weather, wherever home is.':loading?'Getting the forecast…':'Weather unavailable'}</h3><p>{!configured?'Choose a location in the widget settings.':error||'Current conditions and a three-day outlook.'}</p></div>
+    <div class="empty" role="status"><span class="empty-symbol"><WeatherSymbol code={2} {eink}/></span><h3>{!configured?'Your weather, wherever home is.':loading?'Getting the forecast…':'Weather unavailable'}</h3><p>{!configured?'Choose a location in the widget settings.':error||'Current conditions and a three-day outlook.'}</p></div>
   {/if}
 </div>
 <style>

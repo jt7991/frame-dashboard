@@ -19,7 +19,7 @@ See the archive's `README.md` for locations and firmware checksum verification. 
 - Select a widget to reveal its resize handles; drag its right edge, bottom edge, or bottom-right corner. Focus a handle and use arrow keys to resize one grid cell at a time.
 - Clock/timezone/date, notes, countdowns, configurable weather and photo slideshow widgets.
 - Per-slideshow **Photo presentation → Full bleed / Polaroid**. Polaroid adds white paper borders, a deeper caption margin, a subtle tilt and shadow; existing photo-fit and slideshow settings still apply. A custom slideshow title appears on the paper border.
-- Weather: select a city or US ZIP code and Celsius/Fahrenheit, then publish. Real current conditions and the following two forecast days; no invented/default location. Smaller widgets use compact views.
+- Weather: select a city or US ZIP code and Celsius/Fahrenheit, then publish. Real current conditions and the following two forecast days; no invented/default location. Smaller widgets use compact views. Icons are static [Meteocons](https://github.com/basmilius/meteocons) SVGs by Bas Milius (MIT). Only the Open-Meteo codes this app draws are bundled; see `src/lib/meteocons/LICENSE`.
 - One approved device-inspired renderer for every surface: stacked digital time/separate date, photographic weather, uninterrupted countdown, optional dated note and photo-first composition. Existing content and grid positions are preserved; legacy appearance branches are retired.
 - Surface style controls holidays and Off/Subtle/Standard screen effects, with independent bats, spider, corner webs and snow switches. Automatic holidays remain opt-in. Photos offer all six approved seasonal treatments.
 - Save draft, then use **Open full-screen preview** to inspect the same renderer and motion without publishing. Preview requires the editor account; devices cannot access drafts.
@@ -44,7 +44,7 @@ https://frame.jakey.fyi/display?mode=eink
 
 The stage is fixed at 800×480, a common 7.5-inch panel size. Another size uses integer `w` and `h` pixels, for example `?mode=eink&w=600&h=448`. Values outside 240–4096 are ignored and the 800×480 default is used. A saved-draft preview accepts the same parameter (`/preview?surface=…&mode=eink`) and hides the preview toolbar. The editor canvas does not.
 
-E-ink mode keeps the published widgets and their data. It uses black and white only: no color, gradients, shadows, holiday palettes, seasonal motion, or photo-treatment surrounds. Photos are high-contrast grayscale, and type is heavier. The clock shows hours and minutes and updates when the minute changes. A slideshow stays on the first selected photo instead of advancing on a timer. Nothing here changes a display opened without `mode=eink`.
+E-ink mode keeps the published widgets and their data. It uses black and white only: no color, gradients, shadows, holiday palettes, seasonal motion, or photo-treatment surrounds. Photos are high-contrast grayscale, and type is heavier. Weather icons use the Meteocons monochrome set so they stay black on white. The clock shows hours and minutes and updates when the minute changes. A slideshow stays on the first selected photo instead of advancing on a timer. Nothing here changes a display opened without `mode=eink`.
 
 No device protocol is built in. A panel that screenshots a URL, including a TRMNL private plugin, can point at `/display?mode=eink` and capture 800×480. Confirm that device's refresh interval and whether it dithers the page itself.
 
