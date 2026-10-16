@@ -114,6 +114,12 @@ Controls have gently rounded corners, fields slightly tighter corners, and displ
 
 ## Components
 
+### Read-only frame navigation and movable photo overlays
+
+Weather is a large click/tap target on Dashboard and Photo clock, opening Forecast temporarily. An explicit Back control and a five-minute inactivity timer return to the prior view, not a hardcoded default. The underlying view stays mounted but inert/hidden; rotation is paused while covered. Navigation never publishes layout changes. Back uses a high-contrast outlined button and remains above repositioned weather content.
+
+Clock and weather positions in photo presets are independently editable, without introducing dashboard widgets. `FloatingRegion.svelte` renders percentage-of-frame offsets in editor, preview and display. Editor-only dashed outlines support mouse/touch drag and keyboard arrows; drag labels appear on hover/focus so miniature clock digits remain unobscured. Cancellation discards movement, pointer release commits it, and a Reset overlay positions action restores the current preset. Frame viewers see no drag controls. Editor rotation previews are pinned to the view being configured. Dashboard grid geometry remains separate.
+
 ### Weather iconography
 
 All weather views use the **Meteocons fill** set by Bas Milius, vendored unmodified from `@meteocons/svg-static@0.1.0`. Thirteen local SVG assets cover sun/moon, partly cloudy day/night, overcast, drizzle, rain, freezing precipitation, snow, fog, thunderstorms and unknown data. The upstream MIT license and provenance live in `public/weather-icons/`. Use the shared `WeatherSymbol.svelte` renderer and WMO mapping in `weather.ts`; do not redraw weather symbols or load icons from a CDN. Assets are static and decorative, with condition text supplied by the surrounding weather UI.

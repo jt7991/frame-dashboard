@@ -9,7 +9,10 @@ export interface Widget {
     photoIds?: string[]; interval?: number; fit?: 'cover' | 'contain'; shuffle?: boolean; target?: string; latitude?: number; longitude?: number; location?: string; unit?: 'celsius' | 'fahrenheit'; photoStyle?: 'full-bleed' | 'polaroid'; photoTreatment?: 'frame' | 'filmstrip' | 'window' | 'mantel' | 'wrapped' | 'tree' };
 }
 export type PresetView = 'everyday' | 'forecast';
+export interface OverlayPosition { x:number; y:number }
+export type OverlayRegion = 'clock' | 'weather';
 export interface PresetSettings {
+  positions?: Partial<Record<OverlayRegion, OverlayPosition>>;
   clock: Widget['settings'];
   photos: Widget['settings'];
   weather: Widget['settings'];

@@ -4,7 +4,7 @@
   import {conditions,weatherDay,degrees,type WeatherData} from './weather';
   import WeatherSymbol from './WeatherSymbol.svelte';
   import HorizonWeather from './HorizonWeather.svelte';
-  let {widget,mode='display',horizonView,preset}:{widget:Widget;mode?:'editor'|'display';horizonView?:'everyday'|'forecast';preset?:'everyday'|'forecast'}=$props();
+  let {widget,mode='display',horizonView,preset,onforecast}:{widget:Widget;mode?:'editor'|'display';horizonView?:'everyday'|'forecast';preset?:'everyday'|'forecast';onforecast?:()=>void}=$props();
   let data=$state<WeatherData|null>(null),loading=$state(false),error=$state('');
   const configured=$derived(Number.isFinite(widget.settings.latitude)&&Number.isFinite(widget.settings.longitude)&&Boolean(widget.settings.location));
   const requestSettings=$derived(JSON.stringify({latitude:widget.settings.latitude,longitude:widget.settings.longitude,location:widget.settings.location,unit:widget.settings.unit,id:widget.id,mode,preset}));
@@ -28,6 +28,7 @@
   });
   const stale=$derived(Boolean(data?.stale||error));
 </script>
+<div class="weather-interaction">
 {#if horizonView}
   {#if data}
     <HorizonWeather {data} view={horizonView} {stale} location={widget.settings.location || ''}/>
@@ -53,7 +54,13 @@
   {/if}
 </div>
 {/if}
+{#if onforecast}<button type="button" class="forecast-link" aria-label="Open forecast" title="Open forecast" data-open-forecast onclick={onforecast}></button>{/if}
+</div>
 <style>
+  .weather-interaction { position:relative;width:100%;height:100%; }
+  .forecast-link { position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:inherit;background:transparent;box-shadow:none;cursor:pointer; }
+  .forecast-link:hover { background:#ffffff08; }
+  .forecast-link:focus-visible { outline:3px solid #80d9cb;outline-offset:3px; }
   .horizon-status { font-size:calc(var(--hu)*3);line-height:1.4;max-width:24ch; }
   /* One unit keeps the editor miniature and full-screen frame in proportion. */
   .weather { --wu:1vw;width:100%;padding:calc(var(--wu)*1.3);font-family:var(--screen-font);color:var(--screen-fg); }

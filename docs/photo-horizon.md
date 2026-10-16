@@ -16,6 +16,16 @@ Photo clock and Forecast are independent views, not arrangements of dashboard wi
 
 New views start with no selected photos/weather location. Existing photo presets are migrated once: their former photos/weather are copied into independent settings; clocks start with device-local time. No dashboard widgets change, and the two copies do not share references. The migration increments publication revisions so devices receive the new data. Subsequent edits never read from dashboard widgets.
 
+## On-frame navigation and overlay positions
+
+Tap/click weather on Dashboard or Photo clock to open the independent Forecast view temporarily. **Back** restores the view that was underneath, without changing any draft, publication or saved preset. Five minutes without a pointer press or key press does the same. Interaction restarts that timer. The original view remains mounted and inaccessible while covered, and automatic view rotation pauses until Back/timeout, so return preserves the prior view instead of always jumping to Photo clock. A changed published preset cancels the temporary visit. Navigation remains read-only and uses buttons rather than kiosk-blocked links.
+
+In the editor, clock and weather regions have draggable outlines. Mouse/touch dragging commits on release; Escape, pointer cancellation or lost capture discards the gesture. Focus a Move control and use arrow keys for 1% frame steps (Shift for 5%). Movement clamps the region to the canvas. **Reset overlay positions** restores this view's defaults. The rotation editor pins its preview to **Settings for** so the view cannot switch while positioning.
+
+Each preset's optional `positions.clock` / `positions.weather` stores x/y offsets as percentages of the whole frame. Values are finite and bounded to -100..100 server-side. No dashboard geometry is changed. The displayed frame and saved-draft preview use the same positioning renderer but never offer drag handles. Save/publish still controls when new positions reach the frame.
+
+This change does not add hourly rain timing or additional forecast days: those remain separate weather-data work. The current forecast is still three future days with daily precipitation probabilities.
+
 ## Storage and access
 
 `theme.presentation`: optional `grid` or `horizon`.

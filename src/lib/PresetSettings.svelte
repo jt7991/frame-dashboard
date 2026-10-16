@@ -5,6 +5,8 @@
 </script>
 <div class="preset-settings">
   <p class="hint">Only this view changes. Dashboard widgets and the other view stay untouched.</p>
+  <button type="button" onclick={()=>settings.positions={}}>Reset overlay positions</button>
+  <p class="hint">Drag overlays in the preview, or focus a Move control and use arrow keys. Positions are saved only for this view.</p>
   <fieldset><legend>Clock</legend>
     <label>Timezone<input aria-label="View timezone" placeholder="Frame local time" bind:value={settings.clock.timezone}/></label>
     <p class="hint">Leave blank to use the frame’s local time. Preview uses this browser’s local time. Or enter an IANA zone, such as America/New_York.</p>

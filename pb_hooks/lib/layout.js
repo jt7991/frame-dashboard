@@ -56,7 +56,13 @@ function validateLayout(layout) {
     if (!layout.presets || typeof layout.presets !== 'object' || Array.isArray(layout.presets) || Object.keys(layout.presets).some(key=>!['everyday','forecast'].includes(key))) fail('Invalid preset views.');
     for (const view of Object.keys(layout.presets)) {
       const preset=layout.presets[view];
-      if (!preset || typeof preset !== 'object' || Array.isArray(preset) || Object.keys(preset).some(key=>!['clock','photos','weather'].includes(key))) fail('Invalid preset settings.');
+      if (!preset || typeof preset !== 'object' || Array.isArray(preset) || Object.keys(preset).some(key=>!['clock','photos','weather','positions'].includes(key))) fail('Invalid preset settings.');
+      if(preset.positions!==undefined){
+        if(!preset.positions || typeof preset.positions!=='object' || Array.isArray(preset.positions) || Object.keys(preset.positions).some(key=>!['clock','weather'].includes(key)))fail('Invalid overlay positions.');
+        for(const position of Object.values(preset.positions)){
+          if(!position || typeof position!=='object' || Array.isArray(position) || Object.keys(position).some(key=>!['x','y'].includes(key)) || !['x','y'].every(key=>typeof position[key]==='number'&&Number.isFinite(position[key])&&Math.abs(position[key])<=100))fail('Invalid overlay position.');
+        }
+      }
       const widgets=['clock','photos','weather'].map((type,index)=>({id:'preset-'+type,type,x:index*4,y:0,w:4,h:4,settings:preset[type]}));
       const presetIds=validateLayout({version:1,theme:layout.theme,widgets});
       for (const id of presetIds) if (!photoIds.includes(id)) photoIds.push(id);
