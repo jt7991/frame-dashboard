@@ -49,7 +49,7 @@
   <div class="shade"></div>
   <div class="content">
     <header><div class="clock-area"><FloatingRegion position={settings.positions?.clock} label="clock" editable={Boolean(onposition)} onmove={position=>onposition?.(view,'clock',position)}><time datetime={now.toISOString()} aria-label={formatter.format(now)}>{time}<span>{period || ''}</span></time></FloatingRegion></div>{#if view === 'forecast'}<div class="forecast-heading">{#if onback}<button class="back-button" onclick={onback} aria-label="Back to previous view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg>Back</button>{/if}<h1>Next three days</h1></div>{/if}</header>
-    <div class="weather-area"><FloatingRegion position={settings.positions?.weather} label="weather" editable={Boolean(onposition)} onmove={position=>onposition?.(view,'weather',position)}>
+    <div class="weather-area"><FloatingRegion position={settings.positions?.weather} label="weather" defaultAlign={view==='forecast'?'left':'right'} contentWidth={view==='forecast'?width*.9:undefined} anchorRight={view==='everyday'} anchorBottom editable={Boolean(onposition)} onmove={position=>onposition?.(view,'weather',position)}>
       <Weather widget={weather} {mode} horizonView={view} preset={view} onforecast={view==='everyday'?onforecast:undefined}/>
     </FloatingRegion></div>
     {#if preview && (!image || image === failed)}<p class="photo-hint">{image === failed && image ? 'Photo unavailable' : 'Choose background photos in this view’s settings.'}</p>{/if}
@@ -62,16 +62,15 @@
   .backdrop,.shade { position:absolute;inset:0;width:100%;height:100%; }
   .backdrop { display:block; }
   .shade { background:linear-gradient(180deg,rgba(var(--horizon-shade,9,22,31),.64) 0%,rgba(var(--horizon-shade,9,22,31),.32) 35%,rgba(var(--horizon-shade,9,22,31),.78) 65%,rgba(var(--horizon-shade,9,22,31),.91) 100%); }
-  .content { position:relative;box-sizing:border-box;height:100%;padding:calc(var(--hu)*3.6) calc(var(--hu)*5);display:flex;flex-direction:column;justify-content:space-between; }
-  header { display:flex;align-items:center;justify-content:space-between;gap:calc(var(--hu)*3); }
-  time { display:block;font-size:calc(var(--hu)*17);line-height:1;font-weight:700;letter-spacing:-.04em;white-space:nowrap; }
+  .content { position:relative;box-sizing:border-box;height:100%;padding:calc(var(--hu)*3.6) calc(var(--hu)*5);display:block; }
+  header { display:flex;align-items:flex-start;justify-content:space-between;gap:calc(var(--hu)*3); }
+  time { display:block;text-align:var(--overlay-align,left);font-size:calc(var(--hu)*17);line-height:1;font-weight:700;letter-spacing:-.04em;white-space:nowrap; }
   time span { font-size:calc(var(--hu)*3);letter-spacing:0;margin-left:calc(var(--hu)*1); }
   h1 { font-size:calc(var(--hu)*3);font-weight:600;margin:0; }
   .forecast time { font-size:calc(var(--hu)*9); }
-  .clock-area { width:calc(var(--hu)*55);flex:none; }
-  .forecast .clock-area { width:calc(var(--hu)*31); }
-  .weather-area { position:relative;width:calc(var(--hu)*45);align-self:flex-end; }
-  .forecast .weather-area { width:100%; }
+  .clock-area { width:max-content;flex:none; }
+  .weather-area { position:absolute;right:calc(var(--hu)*5);bottom:calc(var(--hu)*3.6);width:max-content; }
+  .forecast .weather-area { left:calc(var(--hu)*5);right:auto; }
   .forecast-heading { position:relative;z-index:20;display:flex;flex-direction:column;align-items:flex-end;gap:calc(var(--hu)*.8); }
   .back-button { display:flex;align-items:center;gap:calc(var(--hu)*.7);font:inherit;font-size:calc(var(--hu)*2);color:white;background:#102d3bd9;border:1px solid #ffffff80;border-radius:8px;padding:calc(var(--hu)*.6) calc(var(--hu)*1);min-height:44px;cursor:pointer; }
   .back-button svg { width:calc(var(--hu)*2);height:calc(var(--hu)*2); }
@@ -81,6 +80,5 @@
   .horizon[data-holiday='halloween'] header { padding-left:calc(var(--hu)*6);padding-right:calc(var(--hu)*3); }
   .horizon :global(.seasonal-webs svg) { width:200px;height:165px; }
   .horizon :global(.seasonal-webs svg+svg) { width:140px;height:116px; }
-  .forecast .weather-area { margin-top:auto; }
   .photo-hint { position:absolute;bottom:calc(var(--hu)*1);left:calc(var(--hu)*5);font-size:calc(var(--hu)*1);margin:0;color:#e0e8eb; }
 </style>

@@ -60,7 +60,9 @@ function validateLayout(layout) {
       if(preset.positions!==undefined){
         if(!preset.positions || typeof preset.positions!=='object' || Array.isArray(preset.positions) || Object.keys(preset.positions).some(key=>!['clock','weather'].includes(key)))fail('Invalid overlay positions.');
         for(const position of Object.values(preset.positions)){
-          if(!position || typeof position!=='object' || Array.isArray(position) || Object.keys(position).some(key=>!['x','y'].includes(key)) || !['x','y'].every(key=>typeof position[key]==='number'&&Number.isFinite(position[key])&&Math.abs(position[key])<=100))fail('Invalid overlay position.');
+          if(!position || typeof position!=='object' || Array.isArray(position) || Object.keys(position).some(key=>!['x','y','scale','align'].includes(key)) || !['x','y'].every(key=>typeof position[key]==='number'&&Number.isFinite(position[key])&&Math.abs(position[key])<=100))fail('Invalid overlay position.');
+          if(position.scale!==undefined && (typeof position.scale!=='number'||!Number.isFinite(position.scale)||position.scale<.35||position.scale>2))fail('Invalid overlay scale.');
+          if(position.align!==undefined && !['left','right'].includes(position.align))fail('Invalid overlay alignment.');
         }
       }
       const widgets=['clock','photos','weather'].map((type,index)=>({id:'preset-'+type,type,x:index*4,y:0,w:4,h:4,settings:preset[type]}));

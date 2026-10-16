@@ -1,12 +1,19 @@
 <script lang="ts">
   import WeatherSettings from './WeatherSettings.svelte';
-  import type { PresetSettings } from './layout';
-  let { settings=$bindable(), photos, urls }: { settings:PresetSettings;photos:{id:string;caption?:string}[];urls:Record<string,string> }=$props();
+  import type { PresetSettings, PresetView, OverlayRegion } from './layout';
+  let { settings=$bindable(), photos, urls, view='everyday' }: { settings:PresetSettings;view?:PresetView;photos:{id:string;caption?:string}[];urls:Record<string,string> }=$props();
+  function align(region:OverlayRegion,value:'left'|'right'){
+    settings.positions??={};
+    settings.positions[region]={x:0,y:0,...settings.positions[region],align:value};
+  }
 </script>
 <div class="preset-settings">
   <p class="hint">Only this view changes. Dashboard widgets and the other view stay untouched.</p>
-  <button type="button" onclick={()=>settings.positions={}}>Reset overlay positions</button>
-  <p class="hint">Drag overlays in the preview, or focus a Move control and use arrow keys. Positions are saved only for this view.</p>
+  <fieldset><legend>Overlay layout</legend>
+    <p class="hint">Drag to move. Drag a corner handle to resize the text and icons together. Arrow keys work on both controls.</p>
+    {#each ['clock','weather'] as region (region)}{@const key=region as OverlayRegion}<label>{region==='clock'?'Clock alignment':'Weather alignment'}<select aria-label={region==='clock'?'Clock alignment':'Weather alignment'} value={settings.positions?.[key]?.align || (key==='weather'&&view==='everyday'?'right':'left')} onchange={event=>align(key,event.currentTarget.value as 'left'|'right')}><option value="left">Left justified</option><option value="right">Right justified</option></select></label><p class="hint">{region==='clock'?'Clock':'Weather'} size: {Math.round((settings.positions?.[key]?.scale ?? 1)*100)}%</p>{/each}
+    <button type="button" onclick={()=>settings.positions={}}>Reset overlay layout</button>
+  </fieldset>
   <fieldset><legend>Clock</legend>
     <label>Timezone<input aria-label="View timezone" placeholder="Frame local time" bind:value={settings.clock.timezone}/></label>
     <p class="hint">Leave blank to use the frame’s local time. Preview uses this browser’s local time. Or enter an IANA zone, such as America/New_York.</p>
