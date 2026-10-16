@@ -1,6 +1,6 @@
 import { gsap } from 'gsap';
 import { prepareBatAtlas, startBatFlock } from './bat-canvas';
-const web = `<svg viewBox="0 0 330 280" fill="none" xmlns="http://www.w3.org/2000/svg"><g stroke="currentColor" stroke-width="1.2"><path d="M0 0L325 29M0 0L306 110M0 0L260 189M0 0L177 246M0 0L69 279M0 0L8 260"/><path d="M38 3Q32 9 36 13Q28 16 31 23Q19 23 21 30Q8 27 9 37Q4 29 1 32M78 7Q68 18 74 27Q57 31 62 45Q42 48 43 60Q21 59 17 73Q8 60 2 65M126 11Q111 30 120 43Q91 51 101 73Q70 78 70 97Q34 95 28 116Q13 97 3 104M176 16Q152 40 166 60Q131 70 143 104Q96 106 96 134Q47 132 38 157Q18 138 5 147M231 21Q202 55 218 78Q172 94 189 137Q128 143 127 177Q61 175 50 204Q26 176 6 192M287 26Q252 68 271 97Q211 117 233 170Q159 177 159 222Q77 217 62 252Q32 220 7 239"/><path opacity=".55" d="M33 10L55 3M148 52L187 4M68 140L29 181M183 90L255 81M109 182L145 240M24 87L3 122"/></g></svg>`;
+import { cornerWeb as web } from './corner-web';
 
 export interface EffectOptions { holiday?: string; level: 'off' | 'subtle' | 'standard'; motion?: boolean; bats?: boolean; spider?: boolean; snow?: boolean; webs?: boolean }
 export function mountEffects(root: HTMLElement, options: EffectOptions) {
