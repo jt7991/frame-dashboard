@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import Login from './lib/Login.svelte';
   import Canvas from './lib/Canvas.svelte';
   import Horizon from './lib/Horizon.svelte';
@@ -72,11 +72,25 @@
     try{await save();const result=await pb.send(`/api/frame/publish/${surfaceId}`,{method:'POST'});published=JSON.stringify(layout);message=`Published revision ${result.revision}. Connected displays will update.`;}
     catch(e){error=errorMessage(e);}finally{busy=false;}
   }
+  async function selectWidget(id:string){
+    selectedId=id;inspector='widget';
+    await tick();
+    document.querySelector('.inspector')?.scrollIntoView({block:'nearest',behavior:'instant'});
+  }
   function add(type:WidgetType){
     const height=type==='weather'?4:2;
     const position=freePosition(layout.widgets,4,height);
-    if(!position){message=`No 4 × ${height} space available. Resize or remove a widget first.`;return;}
-    const widget=newWidget(type,position.x,position.y);layout.widgets.push(widget);selectedId=widget.id;inspector='widget';
+    const existing=layout.widgets.find(widget=>widget.type===type);
+    if(existing && (layout.theme.presentation==='horizon' || !position)){
+      message=`Opened your existing ${type} settings. No duplicate added.`;
+      void selectWidget(existing.id);return;
+    }
+    if(!position){
+      message=`No 4 × ${height} space available. Switch to Dashboard and resize or remove a widget first.`;
+      window.scrollTo({top:0,behavior:'instant'});return;
+    }
+    const widget=newWidget(type,position.x,position.y);layout.widgets.push(widget);
+    void selectWidget(widget.id);
   }
   function removeSelected(){layout.widgets=layout.widgets.filter(w=>w.id!==selectedId);selectedId='';}
   function resize(key:'x'|'y'|'w'|'h',event:Event){
@@ -125,7 +139,7 @@
   {:else}
     <div class="workspace">
       <aside class="widget-library"><h2>Make room.</h2><p class="muted">Add something useful.</p><div class="widget-list">{#each catalog as item}<button onclick={()=>add(item.type)}><span class="widget-icon" class:clock={item.type==='clock'} class:photos={item.type==='photos'} class:note={item.type==='note'} class:countdown={item.type==='countdown'} class:weather={item.type==='weather'}><Icon name={item.type} size={21} /></span><span class="widget-copy"><span>{item.title}</span><small>{item.description}</small></span><span class="add-symbol"><Icon name="plus" size={15} /></span></button>{/each}</div><div class="library-bottom"><Icon name="pointer" size={22} /><strong>A canvas for everyday.</strong><p>Drag widgets to move them. Drag the edges or corner to resize.</p><p>Use the inspector for precise sizes, or focus a resize handle and use the arrow keys.</p></div></aside>
-      <main class="canvas-workspace"><div class="canvas-heading"><div><label class="sr-only" for="surface-title">Surface name</label><input id="surface-title" class="title-input" maxlength="100" bind:value={title} /><p>{hasUnpublished?'Your draft. Publish when it feels right.':'This is the published layout for this surface.'}</p></div><button class="quiet" class:pressed={inspector==='theme'} onclick={()=>inspector=inspector==='theme'?'widget':'theme'}><Icon name="style" size={16} />Surface style</button></div><div class="preset-picker"><label>Preset view<select aria-label="Preset view" value={layout.theme.presentation === 'horizon' ? layout.theme.horizonView || 'everyday' : 'grid'} onchange={e=>{const value=e.currentTarget.value;layout.theme.presentation=value==='grid'?'grid':'horizon';if(value!=='grid')layout.theme.horizonView=value as 'everyday'|'forecast'|'rotate';}}><option value="grid">Dashboard · widget layout</option><option value="everyday">Photo clock · today’s weather</option><option value="forecast">Forecast · next three days</option><option value="rotate">Rotate · photo clock + forecast</option></select></label><p class="hint">Save and publish to switch the frame. Rotation changes view every minute.</p></div>{#if layout.theme.presentation === 'horizon'}<Horizon {layout} {urls} mode="editor" preview/><div class="preset-sources">{#each ['clock','photos','weather'] as type}{@const widget=layout.widgets.find(w=>w.type===type)}{#if widget}<button class:pressed={selectedId===widget.id} onclick={()=>{selectedId=widget.id;inspector='widget';}}>Edit {type==='photos'?'background photos':type}</button>{:else}<button onclick={()=>add(type as WidgetType)}>Add {type}</button>{/if}{/each}</div><p class="hint">Uses the first clock, photo slideshow and weather widget. Your other widgets and dashboard positions are kept. Photo presets use a fixed high-contrast style without seasonal effects.</p>{:else}<Canvas bind:layout bind:selected={selectedId} {urls} onmessage={m=>message=m} />{/if}<div class="canvas-footer"><span>{layout.theme.presentation === 'horizon' ? 'Photo horizon · distance-reading preset' : '12 columns × 8 rows'}</span>{#if surfaceId&&!dirty}<a href={`/preview?surface=${encodeURIComponent(surfaceId)}`} target="_blank" rel="noreferrer">Open full-screen preview</a>{:else}<span>Save draft for full-screen preview</span>{/if}</div><div class="publish-note"><span class="status-dot" aria-hidden="true"></span><p>{hasUnpublished?'Changes stay here until you publish.':'Published layout · ready for paired displays.'}</p></div></main>
+      <main class="canvas-workspace"><div class="canvas-heading"><div><label class="sr-only" for="surface-title">Surface name</label><input id="surface-title" class="title-input" maxlength="100" bind:value={title} /><p>{hasUnpublished?'Your draft. Publish when it feels right.':'This is the published layout for this surface.'}</p></div><button class="quiet" class:pressed={inspector==='theme'} onclick={()=>inspector=inspector==='theme'?'widget':'theme'}><Icon name="style" size={16} />Surface style</button></div><div class="preset-picker"><label>Preset view<select aria-label="Preset view" value={layout.theme.presentation === 'horizon' ? layout.theme.horizonView || 'everyday' : 'grid'} onchange={e=>{const value=e.currentTarget.value;layout.theme.presentation=value==='grid'?'grid':'horizon';if(value!=='grid')layout.theme.horizonView=value as 'everyday'|'forecast'|'rotate';}}><option value="grid">Dashboard · widget layout</option><option value="everyday">Photo clock · today’s weather</option><option value="forecast">Forecast · next three days</option><option value="rotate">Rotate · photo clock + forecast</option></select></label><p class="hint">Save and publish to switch the frame. Rotation changes view every minute.</p></div>{#if layout.theme.presentation === 'horizon'}<Horizon {layout} {urls} mode="editor" preview/><div class="preset-sources">{#each ['clock','photos','weather'] as type}{@const widget=layout.widgets.find(w=>w.type===type)}{#if widget}<button class:pressed={selectedId===widget.id} onclick={()=>selectWidget(widget.id)}>Edit {type==='photos'?'background photos':type}</button>{:else}<button onclick={()=>add(type as WidgetType)}>Add {type}</button>{/if}{/each}</div><p class="hint">Uses the first clock, photo slideshow and weather widget. Your other widgets and dashboard positions are kept. Photo presets use a fixed high-contrast style without seasonal effects.</p>{:else}<Canvas bind:layout bind:selected={selectedId} {urls} onmessage={m=>message=m} />{/if}<div class="canvas-footer"><span>{layout.theme.presentation === 'horizon' ? 'Photo horizon · distance-reading preset' : '12 columns × 8 rows'}</span>{#if surfaceId&&!dirty}<a href={`/preview?surface=${encodeURIComponent(surfaceId)}`} target="_blank" rel="noreferrer">Open full-screen preview</a>{:else}<span>Save draft for full-screen preview</span>{/if}</div><div class="publish-note"><span class="status-dot" aria-hidden="true"></span><p>{hasUnpublished?'Changes stay here until you publish.':'Published layout · ready for paired displays.'}</p></div></main>
       <aside class="inspector"><div class="inspector-heading"><h2>{inspector==='theme'?'Surface style':'Widget settings'}</h2>{#if selected&&inspector==='widget'}<span>{selected.type}</span>{/if}</div>
         {#if inspector==='theme'}
           <p class="muted">One device-widget design, shared by editor, preview and display.</p>

@@ -35,9 +35,14 @@ try {
  const errors=[];context.on('page',page=>page.on('pageerror',e=>errors.push(e.message)));
  await context.addInitScript(data=>{if(location.protocol==='http:')localStorage.setItem('frame-editor',JSON.stringify(data));},{token:api.authStore.token,record:api.authStore.record});
  const editor=await context.newPage();await editor.goto(origin+'/editor');await editor.getByLabel('Preset view').waitFor();
+ await editor.locator('.widget-list button').filter({hasText:'Weather'}).click();
+ await editor.getByText('Opened your existing weather settings. No duplicate added.').waitFor();
+ assert.equal(await editor.locator('.inspector-heading span').textContent(),'weather');
  const device=await context.newPage();await device.goto(origin+'/display#'+new URLSearchParams({email:pairing.email,password:pairing.password}));await device.locator('.device-widget').first().waitFor();
  await editor.getByLabel('Preset view').selectOption('forecast');
  await editor.locator('.days section').first().waitFor();
+ await editor.locator('.widget-list button').filter({hasText:'Weather'}).click();
+ assert.equal(await editor.locator('.inspector-heading span').textContent(),'weather');
  assert.equal(await editor.locator('.days section').count(),3);
  await editor.getByRole('button',{name:'Save draft',exact:true}).click();await editor.getByText('Draft saved. Your displays are unchanged.').waitFor();
  assert.equal(await device.locator('.horizon').count(),0,'draft must not leak to frame');
