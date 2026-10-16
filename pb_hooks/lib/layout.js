@@ -52,6 +52,16 @@ function validateLayout(layout) {
     const a = layout.widgets[i], b = layout.widgets[j];
     if (a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y) fail('Widgets overlap. Move or resize them before publishing.');
   }
+  if (layout.presets !== undefined) {
+    if (!layout.presets || typeof layout.presets !== 'object' || Array.isArray(layout.presets) || Object.keys(layout.presets).some(key=>!['everyday','forecast'].includes(key))) fail('Invalid preset views.');
+    for (const view of Object.keys(layout.presets)) {
+      const preset=layout.presets[view];
+      if (!preset || typeof preset !== 'object' || Array.isArray(preset) || Object.keys(preset).some(key=>!['clock','photos','weather'].includes(key))) fail('Invalid preset settings.');
+      const widgets=['clock','photos','weather'].map((type,index)=>({id:'preset-'+type,type,x:index*4,y:0,w:4,h:4,settings:preset[type]}));
+      const presetIds=validateLayout({version:1,theme:layout.theme,widgets});
+      for (const id of presetIds) if (!photoIds.includes(id)) photoIds.push(id);
+    }
+  }
   return photoIds;
 }
 module.exports = { validateLayout };

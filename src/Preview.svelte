@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import Surface from './lib/Surface.svelte';
   import { editorPB as pb, photoUrls, errorMessage } from './lib/pb';
-  import type { Layout } from './lib/layout';
+  import { layoutPhotoIds, type Layout } from './lib/layout';
   let layout = $state<Layout | null>(null);
   let urls = $state<Record<string,string>>({});
   let message = $state('Opening your saved draft…');
@@ -16,7 +16,7 @@
         if (!id) { message='Choose a surface in the editor first.'; return; }
         const record = await pb.collection('dashboards').getOne(id);
         const nextLayout = record.draft as Layout;
-        const ids = [...new Set(nextLayout.widgets.flatMap(w=>w.settings.photoIds || []))];
+        const ids = layoutPhotoIds(nextLayout);
         const photos = ids.length ? await pb.collection('photos').getFullList({filter:ids.map(id=>pb.filter('id = {:id}',{id})).join(' || ')}) : [];
         const nextUrls = await photoUrls(pb,photos);
         if (!disposed) { layout=nextLayout; urls=nextUrls; }

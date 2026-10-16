@@ -1,15 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { Layout } from './layout';
+  import { newPresetSettings, type Layout, type Widget } from './layout';
   import Weather from './Weather.svelte';
   let { layout, urls, mode = 'display', preview = false }: { layout: Layout; urls: Record<string,string>; mode?: 'editor'|'display'; preview?: boolean } = $props();
   let width = $state(1920), now = $state(new Date()), index = $state(0), rotated = $state(false), failed = $state('');
-  const photos = $derived(layout.widgets.find(w => w.type === 'photos'));
-  const clock = $derived(layout.widgets.find(w => w.type === 'clock'));
-  const weather = $derived(layout.widgets.find(w => w.type === 'weather'));
+  const view = $derived(layout.theme.horizonView === 'forecast' || (layout.theme.horizonView === 'rotate' && rotated) ? 'forecast' : 'everyday');
+  const settings = $derived(layout.presets?.[view] || newPresetSettings());
+  const photos = $derived({settings:settings.photos});
+  const clock = $derived({settings:settings.clock});
+  const weather: Widget = $derived({id:`preset-${view}`,type:'weather',x:0,y:0,w:12,h:8,settings:settings.weather});
   const ids = $derived(photos?.settings.photoIds || []);
   const image = $derived(urls[ids[index % Math.max(1, ids.length)]]);
-  const view = $derived(layout.theme.horizonView === 'forecast' || (layout.theme.horizonView === 'rotate' && rotated) ? 'forecast' : 'everyday');
   const formatter = $derived.by(() => {
     const options: Intl.DateTimeFormatOptions = {hour:'numeric',minute:'2-digit', ...(clock?.settings.format === '24' ? {hourCycle:'h23' as const} : {hour12:true})};
     try { return new Intl.DateTimeFormat('en-US', {...options,timeZone:clock?.settings.timezone || undefined}); }
@@ -39,9 +40,9 @@
   <div class="content">
     <header><time datetime={now.toISOString()} aria-label={formatter.format(now)}>{time}<span>{period || ''}</span></time>{#if view === 'forecast'}<h1>Next three days</h1>{/if}</header>
     <div class="weather-area">
-      {#if weather}<Weather widget={weather} {mode} horizonView={view}/>{:else}<p class="empty">Add a Weather widget to see your forecast.</p>{/if}
+      <Weather widget={weather} {mode} horizonView={view} preset={view}/>
     </div>
-    {#if preview && (!image || image === failed)}<p class="photo-hint">{image === failed && image ? 'Photo unavailable' : 'Select photos in your Photo slideshow widget.'}</p>{/if}
+    {#if preview && (!image || image === failed)}<p class="photo-hint">{image === failed && image ? 'Photo unavailable' : 'Choose background photos in this view’s settings.'}</p>{/if}
   </div>
 </div>
 <style>
@@ -57,6 +58,5 @@
   h1 { font-size:calc(var(--hu)*3);font-weight:600;margin:0; }
   .forecast time { font-size:calc(var(--hu)*9); }
   .forecast .weather-area { margin-top:auto; }
-  .empty { font-size:calc(var(--hu)*3); }
   .photo-hint { position:absolute;bottom:calc(var(--hu)*1);left:calc(var(--hu)*5);font-size:calc(var(--hu)*1);margin:0;color:#e0e8eb; }
 </style>

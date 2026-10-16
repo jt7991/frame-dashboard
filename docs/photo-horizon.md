@@ -1,36 +1,41 @@
-# Photo horizon presets
+# Independent photo presets
 
-Approved direction: full-screen personal photos with a dark readability gradient, large clock and weather, rather than more small widgets. Intended for a 15.6-inch landscape frame viewed from approximately 20 feet. Physical readability is still to be checked by the owner.
+Photo clock and Forecast are independent views, not arrangements of dashboard widgets. All three views live in one saved/published surface so the same frame can switch between them.
 
-## Controls
+## Editor
 
-In the editor, **Preset view** offers:
+**Preset view** offers Dashboard, Photo clock, Forecast and Rotate. Rotation alternates Photo clock and Forecast every minute. The clock remains visible in both.
 
-- Dashboard: original editable widget grid.
-- Photo clock: large time, current temperature, today's high/low and rain probability.
-- Forecast: clock and the next three days, each with icon, high/low and rain probability.
-- Rotate: Photo clock and Forecast alternate every 60 seconds.
+- Dashboard retains its grid, widgets and settings.
+- Photo clock owns its clock, weather location/units and background slideshow settings.
+- Forecast owns a separate clock, weather location/units and background slideshow settings.
+- Each photo view has a **View settings** panel. There are no add/resize widgets in these views. During rotation, **Settings for** chooses which view to edit.
+- The photo library is shared, but each view's selected photos, fit, interval and shuffle are independent.
+- Clock timezone defaults to blank: use the frame's local timezone. Browser previews use that browser's timezone. An explicit IANA zone and 12/24-hour format can be selected per view. This cannot repair an incorrectly configured Android system timezone automatically.
+- Save draft, preview, then publish to apply changes. Switching remains publication-based, not an instant remote-control channel.
 
-Save draft and open full-screen preview to review. Publish surface applies the selected view to paired displays using the existing publication refresh. This is not an instantaneous remote-control channel and deliberately does not bypass draft/publish isolation. No deployment or changes to the actual frame are performed by the feature's tests.
+New views start with no selected photos/weather location. Existing photo presets are migrated once: their former photos/weather are copied into independent settings; clocks start with device-local time. No dashboard widgets change, and the two copies do not share references. The migration increments publication revisions so devices receive the new data. Subsequent edits never read from dashboard widgets.
 
-**Edit clock**, **Edit background photos** and **Edit weather** target the first widget of each type. All other widgets and grid geometry survive switching. Missing widgets can be added from the normal shelf (subject to available grid space). Additional weather/photo widgets are not rendered by these presets. Photos use their selected IDs, fit, shuffle and interval (minimum 15 seconds here). Decorative photo treatments, widget colors and seasonal effects apply only to Dashboard.
+## Storage and access
 
-## Data and behavior
+`theme.presentation`: optional `grid` or `horizon`.
+`theme.horizonView`: optional `everyday`, `forecast` or `rotate`.
+`presets.everyday` and `presets.forecast`: each contains `clock`, `weather` and `photos` settings objects, not grid widgets. Missing entries render unconfigured defaults, not widget fallbacks.
 
-`theme.presentation`: optional `grid` or `horizon`; absence preserves Dashboard.
-`theme.horizonView`: optional `everyday`, `forecast` or `rotate`; absence means Photo clock.
-Both fields are validated server-side.
+Server validation applies the established settings contracts to every preset, regardless of which view is active. Preset photo IDs join publication photo ownership checks and protected-media authorization. Saved-draft previews also load preset photos. The device-only `/api/frame/preset-weather/{view}` endpoint resolves settings solely from the paired device's publication. Editor preview weather uses the existing authenticated preview endpoint; a draft cannot change live preset weather.
 
-The weather provider requests four daily entries: today plus three future days. Cache keys use `forecast-v2:` so old three-day cache entries cannot truncate the new view. Existing dashboard weather retains its prior two-future-day presentation. Rain values come from Open-Meteo's maximum daily precipitation probability (which can include snow), not rainfall amount or hourly timing. Missing values are shown as unavailable/dashes. Stale forecasts are labelled, bounded to the existing six-hour maximum; no rain timing is inferred.
+## Display
 
-Fallbacks: no photo uses a solid background; an unavailable image falls back until a different URL/slide is shown; missing location provides an editor configuration instruction; unavailable weather retries through the existing shared loader. Clock timezone/format follow the first clock widget, otherwise device local time and 12-hour format. All timers clean up on preset/component disposal.
+Full-screen photos, a dark contrast gradient and large white type. No cards, seasonal effects or decorative animation. Photo clock shows current temperature, today's high/low and rain chance. Forecast shows the next three days, each with icon, high/low and rain chance. The provider supplies today plus three future days; `forecast-v2:` cache keys distinguish the four-day payload. Rain values are maximum daily precipitation probabilities (including snow), not amounts or hourly timing.
+
+Missing values show dashes; missing photos use a solid background. Weather errors retry automatically and bounded stale data is labelled. Slideshow changes are at least 15 seconds apart; all timers clean up on disposal. View dimensions scale from measured width, including editor miniatures.
 
 ## Verification
 
 - `npm run check`
-- `npm test` (including preset validation and four-day normalization)
+- `npm test` (including independent settings, validation, photo collection and legacy migration)
 - `npm run build && node scripts/horizon-check.mjs`
 
-The browser check creates an isolated temporary PocketBase database, uploads an existing repository photo as a fixture, seeds explicitly synthetic weather, and removes its database afterward. Checks cover desktop rendering, mobile editor overflow, preset switching, widget preservation, draft isolation, publication and timed rotation. Captures are in `.impeccable/review/horizon/`. They are fixture screenshots, not the owner's live weather or personal photos.
+The browser check uses a disposable temporary PocketBase database and synthetic weather/photo fixtures. It checks mobile editor overflow, draft isolation, publishing, rotation, dashboard preservation, separate view settings, device-local clock behavior and the publication-only preset-weather endpoint. Captures are in `.impeccable/review/horizon/`.
 
-Not verified: actual WebView 106 rendering or viewing at 20 feet. Do not replace the frame URL or publish an owner's surface without approval.
+Actual WebView 106 rendering and readability at approximately 20 feet still require owner testing. Nothing in these tests publishes an owner's surface or changes the frame URL.

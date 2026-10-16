@@ -4,20 +4,20 @@
   import {conditions,weatherDay,degrees,type WeatherData} from './weather';
   import WeatherSymbol from './WeatherSymbol.svelte';
   import HorizonWeather from './HorizonWeather.svelte';
-  let {widget,mode='display',horizonView}:{widget:Widget;mode?:'editor'|'display';horizonView?:'everyday'|'forecast'}=$props();
+  let {widget,mode='display',horizonView,preset}:{widget:Widget;mode?:'editor'|'display';horizonView?:'everyday'|'forecast';preset?:'everyday'|'forecast'}=$props();
   let data=$state<WeatherData|null>(null),loading=$state(false),error=$state('');
   const configured=$derived(Number.isFinite(widget.settings.latitude)&&Number.isFinite(widget.settings.longitude)&&Boolean(widget.settings.location));
-  const requestSettings=$derived(JSON.stringify({latitude:widget.settings.latitude,longitude:widget.settings.longitude,location:widget.settings.location,unit:widget.settings.unit,id:widget.id,mode}));
+  const requestSettings=$derived(JSON.stringify({latitude:widget.settings.latitude,longitude:widget.settings.longitude,location:widget.settings.location,unit:widget.settings.unit,id:widget.id,mode,preset}));
   $effect(()=>{
-    const {latitude,longitude,location,unit,id,mode:requestMode}=JSON.parse(requestSettings) as Pick<Widget['settings'],'latitude'|'longitude'|'location'|'unit'> & {id:string;mode:'editor'|'display'};
-    const client=requestMode==='editor'?editorPB:displayPB,key=`weather:${requestMode}:${id}`;
+    const {latitude,longitude,location,unit,id,mode:requestMode,preset:requestPreset}=JSON.parse(requestSettings) as Pick<Widget['settings'],'latitude'|'longitude'|'location'|'unit'> & {id:string;mode:'editor'|'display';preset?:'everyday'|'forecast'};
+    const client=requestMode==='editor'?editorPB:displayPB,key=`weather:${requestMode}:${requestPreset || 'widget'}:${id}`;
     let disposed=false,timer:ReturnType<typeof setTimeout>;
     data=null;error='';
     if(!configured){loading=false;return;}
     async function refresh(){
       loading=true;
       try{
-        const next=await client.send<WeatherData>(requestMode==='editor'?'/api/frame/weather-preview':`/api/frame/weather/${encodeURIComponent(id)}`,{method:requestMode==='editor'?'POST':'GET',...(requestMode==='editor'?{body:{latitude,longitude,location,unit}}:{}),requestKey:key});
+        const next=await client.send<WeatherData>(requestMode==='editor'?'/api/frame/weather-preview':requestPreset?`/api/frame/preset-weather/${requestPreset}`:`/api/frame/weather/${encodeURIComponent(id)}`,{method:requestMode==='editor'?'POST':'GET',...(requestMode==='editor'?{body:{latitude,longitude,location,unit}}:{}),requestKey:key});
         if(!disposed){data=next;error='';}
       }catch{
         if(!disposed){error='Weather unavailable. Retrying automatically.';if(data&&Date.now()-data.fetchedAt>6*60*60*1000)data=null;}

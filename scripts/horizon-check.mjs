@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import assert from 'node:assert/strict';
 import PocketBase from 'pocketbase';
-import { initialLayout } from '../src/lib/layout.ts';
+import { initialLayout, newPresetSettings } from '../src/lib/layout.ts';
 const dir=await mkdtemp(resolve(tmpdir(),'frame-horizon-'));
 const output=resolve('.impeccable/review/horizon');await mkdir(output,{recursive:true});
 const binary=resolve('.tools/pocketbase'),origin='http://127.0.0.1:18092';
@@ -27,11 +27,18 @@ try {
  Object.assign(layout.widgets.find(w=>w.type==='clock').settings,{timezone:'UTC',format:'12'});
  Object.assign(layout.widgets.find(w=>w.type==='weather').settings,{latitude:51.5074,longitude:-.1278,location:'London',unit:'fahrenheit'});
  await admin.collection('weather_cache').create({key:'forecast-v2:51.5074:-0.1278:fahrenheit',payload:{temperature:72,feelsLike:71,code:2,isDay:true,wind:10,observedAt:Date.now(),timezone:'UTC',days:[0,1,2,3].map(i=>({time:1792065600+i*86400,code:[2,0,3,61][i],high:[75,78,69,65][i],low:[58,61,55,52][i],rain:[10,0,20,80][i]}))},fetchedAt:Date.now(),retryAt:0,touchedAt:Date.now()});
+ layout.presets={everyday:newPresetSettings(),forecast:newPresetSettings()};
+ for(const preset of Object.values(layout.presets)){
+   preset.photos.photoIds=[photo.id];
+   preset.weather={...layout.widgets.find(w=>w.type==='weather').settings};
+ }
+ // Photo belongs only to presets: verify it remains authorized on the published frame.
+ layout.widgets.find(w=>w.type==='photos').settings.photoIds=[];
  const surface=await api.collection('dashboards').create({owner:user.id,title:'Horizon test fixture',draft:layout});
  await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
  const pairing=await api.send('/api/frame/devices/'+surface.id,{method:'POST'});
  browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
- const context=await browser.newContext({viewport:{width:1920,height:1080}});
+ const context=await browser.newContext({viewport:{width:1920,height:1080},timezoneId:'America/New_York'});
  const errors=[];context.on('page',page=>page.on('pageerror',e=>errors.push(e.message)));
  await context.addInitScript(data=>{if(location.protocol==='http:')localStorage.setItem('frame-editor',JSON.stringify(data));},{token:api.authStore.token,record:api.authStore.record});
  const editor=await context.newPage();await editor.goto(origin+'/editor');await editor.getByLabel('Preset view').waitFor();
@@ -41,22 +48,27 @@ try {
  const device=await context.newPage();await device.goto(origin+'/display#'+new URLSearchParams({email:pairing.email,password:pairing.password}));await device.locator('.device-widget').first().waitFor();
  await editor.getByLabel('Preset view').selectOption('forecast');
  await editor.locator('.days section').first().waitFor();
- await editor.locator('.widget-list button').filter({hasText:'Weather'}).click();
- assert.equal(await editor.locator('.inspector-heading span').textContent(),'weather');
+ assert.equal(await editor.locator('.widget-list').count(),0);
+ await editor.getByLabel('View time format').selectOption('24');
+ assert.equal(await editor.getByLabel('View timezone').inputValue(),'');
  assert.equal(await editor.locator('.days section').count(),3);
  await editor.getByRole('button',{name:'Save draft',exact:true}).click();await editor.getByText('Draft saved. Your displays are unchanged.').waitFor();
  assert.equal(await device.locator('.horizon').count(),0,'draft must not leak to frame');
  const preview=await context.newPage();await preview.clock.install({time:new Date('2026-10-15T14:42:00Z')});
  await preview.goto(origin+'/preview?surface='+surface.id);await preview.locator('.days section').first().waitFor();
  await preview.waitForFunction(()=>document.querySelector('.backdrop')?.naturalWidth>0);
+ assert.match(await preview.locator('.horizon time').innerText(),/10:42/,'preset clock uses frame-local timezone, not dashboard UTC');
  await preview.screenshot({path:output+'/forecast.png'});
  const overflow=await preview.locator('.horizon').evaluate(el=>el.scrollWidth>el.clientWidth||el.scrollHeight>el.clientHeight);assert.equal(overflow,false);
  await editor.getByRole('button',{name:'Publish surface',exact:true}).click();
  await device.locator('.days section').first().waitFor({timeout:40000});
  assert.equal(await device.locator('.days section').count(),3);
+ await device.waitForFunction(()=>document.querySelector('.backdrop')?.naturalWidth>0);
  await editor.setViewportSize({width:390,height:844});await editor.screenshot({path:output+'/editor-mobile.png',fullPage:true});
  assert.equal(await editor.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'mobile editor must not overflow');
- await editor.getByLabel('Preset view').selectOption('everyday');await editor.getByRole('button',{name:'Save draft',exact:true}).click();await editor.getByText('Draft saved. Your displays are unchanged.').waitFor();
+ await editor.getByLabel('Preset view').selectOption('everyday');
+ assert.equal(await editor.getByLabel('View time format').inputValue(),'12','forecast settings must not change Photo clock');
+ await editor.getByRole('button',{name:'Save draft',exact:true}).click();await editor.getByText('Draft saved. Your displays are unchanged.').waitFor();
  await preview.reload();await preview.locator('.current strong').waitFor();await preview.waitForFunction(()=>document.querySelector('.backdrop')?.naturalWidth>0);
  await preview.screenshot({path:output+'/photo-clock.png'});
  assert.match(await preview.locator('.today').innerText(),/High 75°.*Low 58°/);
@@ -66,6 +78,14 @@ try {
  await preview.clock.fastForward(60000);await preview.locator('.current strong').waitFor();
  await editor.getByLabel('Preset view').selectOption('grid');assert.equal(await editor.locator('.canvas .device-widget').count(),5);
  assert.deepEqual((await api.collection('dashboards').getOne(surface.id)).draft.widgets,layout.widgets);
+ const paired=new PocketBase(origin);await paired.collection('devices').authWithPassword(pairing.email,pairing.password);
+ assert.equal((await paired.send('/api/frame/preset-weather/forecast',{})).temperature,72);
+ const savedDraft=(await api.collection('dashboards').getOne(surface.id)).draft;
+ savedDraft.presets.forecast.weather.latitude=1;
+ await api.collection('dashboards').update(surface.id,{draft:savedDraft});
+ assert.equal((await paired.send('/api/frame/preset-weather/forecast',{})).temperature,72,'preset weather must use publication, never changed draft');
+ await assert.rejects(()=>api.send('/api/frame/preset-weather/forecast',{}),'editor credentials must not access device endpoint');
+ await assert.rejects(()=>paired.send('/api/frame/preset-weather/unknown',{}));
  assert.deepEqual(errors,[]);
  console.log('PASS: presets, three future days, photo backdrop, mobile editor, draft isolation, publishing, rotation and widget preservation.');
 } finally {await browser?.close();server.kill();await new Promise(r=>server.once('exit',r));await rm(dir,{recursive:true,force:true});}

@@ -8,8 +8,26 @@ export interface Widget {
   settings: { holiday?: HolidayId | 'none' | 'auto'; holidayArtwork?: boolean; title: string; date?: string; timezone?: string; format?: '12' | '24'; text?: string;
     photoIds?: string[]; interval?: number; fit?: 'cover' | 'contain'; shuffle?: boolean; target?: string; latitude?: number; longitude?: number; location?: string; unit?: 'celsius' | 'fahrenheit'; photoStyle?: 'full-bleed' | 'polaroid'; photoTreatment?: 'frame' | 'filmstrip' | 'window' | 'mantel' | 'wrapped' | 'tree' };
 }
+export type PresetView = 'everyday' | 'forecast';
+export interface PresetSettings {
+  clock: Widget['settings'];
+  photos: Widget['settings'];
+  weather: Widget['settings'];
+}
+export function newPresetSettings(): PresetSettings {
+  return {
+    clock: { title:'Time', timezone:'', format:'12' },
+    photos: { title:'Background photos', photoIds:[], interval:30, fit:'cover', shuffle:false },
+    weather: { title:'Weather', unit:'celsius' },
+  };
+}
+export function layoutPhotoIds(layout: Layout): string[] {
+  return [...new Set([...layout.widgets.flatMap(w=>w.settings.photoIds || []),
+    ...Object.values(layout.presets || {}).flatMap(p=>p.photos.photoIds || [])])];
+}
 export interface Layout {
   version: 1;
+  presets?: Partial<Record<PresetView, PresetSettings>>;
   theme: { presentation?: 'grid' | 'horizon'; horizonView?: 'everyday' | 'forecast' | 'rotate'; background: string; foreground: string; surface: string; accent: string; gap: number; radius: number; font: 'system' | 'serif' | 'rounded'; appearance?: Appearance; holiday?: HolidayId | 'none' | 'auto'; effects?: { level: 'off' | 'subtle' | 'standard'; bats?: boolean; spider?: boolean; webs?: boolean; snow?: boolean } };
   widgets: Widget[];
 }

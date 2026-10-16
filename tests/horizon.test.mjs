@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import validator from '../pb_hooks/lib/layout.js';
 import weather from '../pb_hooks/lib/weather.js';
-import {initialLayout} from '../src/lib/layout.ts';
+import {initialLayout,newPresetSettings,layoutPhotoIds} from '../src/lib/layout.ts';
 test('presets validate without changing widget content or legacy defaults',()=>{
   const layout=initialLayout(),widgets=JSON.stringify(layout.widgets);
   assert.equal(layout.theme.presentation,undefined);
@@ -12,6 +12,26 @@ test('presets validate without changing widget content or legacy defaults',()=>{
   }
   layout.theme.presentation='unknown';assert.throws(()=>validator.validateLayout(layout),/presentation/);
   layout.theme.presentation='horizon';layout.theme.horizonView='unknown';assert.throws(()=>validator.validateLayout(layout),/horizon view/);
+});
+test('preset settings are independent, local-time by default, and include protected photos',()=>{
+  const layout=initialLayout(),original=JSON.stringify(layout.widgets);
+  layout.presets={everyday:newPresetSettings(),forecast:newPresetSettings()};
+  layout.presets.everyday.photos.photoIds=['aaaaaaaaaaaaaaa'];
+  layout.presets.forecast.photos.photoIds=['bbbbbbbbbbbbbbb'];
+  layout.presets.forecast.clock.format='24';
+  assert.equal(layout.presets.everyday.clock.timezone,'');
+  assert.equal(layout.presets.everyday.clock.format,'12');
+  assert.equal(JSON.stringify(layout.widgets),original);
+  assert.deepEqual(validator.validateLayout(layout),['aaaaaaaaaaaaaaa','bbbbbbbbbbbbbbb']);
+  assert.deepEqual(layoutPhotoIds(layout),['aaaaaaaaaaaaaaa','bbbbbbbbbbbbbbb']);
+  layout.widgets=[];
+  assert.deepEqual(validator.validateLayout(layout),['aaaaaaaaaaaaaaa','bbbbbbbbbbbbbbb']);
+});
+test('malformed independent settings are rejected',()=>{
+  for(const mutate of [p=>p.weather.unit='kelvin',p=>p.weather.latitude=500,p=>p.photos.photoIds=['https://evil.test'],p=>p.clock.format='30',p=>delete p.clock]){
+    const layout=initialLayout();layout.presets={everyday:newPresetSettings()};mutate(layout.presets.everyday);
+    assert.throws(()=>validator.validateLayout(layout));
+  }
 });
 test('weather includes today and three future days with a separate cache version',()=>{
   const settings={latitude:0,longitude:0,location:'Test',unit:'celsius'};
