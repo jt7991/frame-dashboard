@@ -11,7 +11,7 @@
   const holidayDay = $derived(`${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`);
   const holiday = $derived.by(() => {
     const [y,m,d] = holidayDay.split('-').map(Number);
-    return resolveHoliday(widget.settings.holiday ?? season, new Date(y,m,d));
+    return resolveHoliday(season, new Date(y,m,d));
   });
   const ids = $derived(widget.settings.photoIds || []);
   const slideshow = $derived(JSON.stringify({ type: widget.type, ids: ids.join(','), count: ids.length, shuffle: widget.settings.shuffle || false, interval: Math.max(5,widget.settings.interval || 15) }));

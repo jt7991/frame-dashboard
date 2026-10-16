@@ -86,6 +86,34 @@ try {
  assert.equal((await paired.send('/api/frame/preset-weather/forecast',{})).temperature,72,'preset weather must use publication, never changed draft');
  await assert.rejects(()=>api.send('/api/frame/preset-weather/forecast',{}),'editor credentials must not access device endpoint');
  await assert.rejects(()=>paired.send('/api/frame/preset-weather/unknown',{}));
+ // Shared season applies across every presentation, including legacy widget overrides.
+ savedDraft.presets.forecast.weather.latitude=51.5074;
+ savedDraft.theme.holiday='halloween';
+ savedDraft.theme.effects={level:'standard',bats:false,spider:false,webs:true,snow:false};
+ savedDraft.widgets[0].settings.holiday='none';
+ await device.emulateMedia({reducedMotion:'reduce'});
+ for(const view of ['grid','everyday','forecast']){
+   savedDraft.theme.presentation=view==='grid'?'grid':'horizon';
+   if(view!=='grid')savedDraft.theme.horizonView=view;
+   await api.collection('dashboards').update(surface.id,{draft:savedDraft});await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
+   await device.reload();
+   await device.locator('.seasonal-webs svg').first().waitFor();
+   assert.equal(await device.locator('.seasonal-webs svg').count(),2);
+   if(view==='grid')assert.equal(await device.locator('.device-widget[data-holiday="halloween"]').count(),5);
+   else assert.equal(await device.locator('.horizon').getAttribute('data-holiday'),'halloween');
+ }
+ const clockBox=await device.locator('.horizon time').boundingBox();
+ const webBox=await device.locator('.seasonal-webs svg').first().boundingBox();
+ assert.ok(clockBox.x >= webBox.x + webBox.width,'corner web must not cover the clock');
+ await device.screenshot({path:output+'/seasonal-forecast.png'});
+ await editor.reload();await editor.getByText('Seasonal theme · all views',{exact:true}).click();
+ assert.equal(await editor.getByLabel('Seasonal theme',{exact:true}).inputValue(),'halloween');
+ await editor.screenshot({path:output+'/seasonal-settings-mobile.png',fullPage:true});
+ await editor.getByLabel('Seasonal theme',{exact:true}).selectOption('none');
+ assert.equal(await device.locator('.horizon').getAttribute('data-holiday'),'halloween','draft seasonal changes must not leak');
+ await editor.getByRole('button',{name:'Publish surface',exact:true}).click();
+ await device.waitForFunction(()=>!document.querySelector('.horizon')?.hasAttribute('data-holiday'));
+ assert.equal(await device.locator('.seasonal-webs svg').count(),0);
  assert.deepEqual(errors,[]);
  console.log('PASS: presets, three future days, photo backdrop, mobile editor, draft isolation, publishing, rotation and widget preservation.');
 } finally {await browser?.close();server.kill();await new Promise(r=>server.once('exit',r));await rm(dir,{recursive:true,force:true});}

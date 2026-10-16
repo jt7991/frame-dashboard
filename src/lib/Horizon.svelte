@@ -2,8 +2,16 @@
   import { onMount } from 'svelte';
   import { newPresetSettings, type Layout, type Widget } from './layout';
   import Weather from './Weather.svelte';
+  import SeasonalEffects from './SeasonalEffects.svelte';
+  import { resolveHoliday } from './holiday-calendar';
+  import { horizonSeasonStyle } from './holidays';
   let { layout, urls, mode = 'display', preview = false }: { layout: Layout; urls: Record<string,string>; mode?: 'editor'|'display'; preview?: boolean } = $props();
   let width = $state(1920), now = $state(new Date()), index = $state(0), rotated = $state(false), failed = $state('');
+  const holidayDay = $derived(`${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`);
+  const holiday = $derived.by(()=>{
+    const [year,month,day]=holidayDay.split('-').map(Number);
+    return resolveHoliday(layout.theme.holiday,new Date(year,month,day));
+  });
   const view = $derived(layout.theme.horizonView === 'forecast' || (layout.theme.horizonView === 'rotate' && rotated) ? 'forecast' : 'everyday');
   const settings = $derived(layout.presets?.[view] || newPresetSettings());
   const photos = $derived({settings:settings.photos});
@@ -34,7 +42,7 @@
     return () => clearInterval(timer);
   });
 </script>
-<div class="horizon" class:preview class:forecast={view === 'forecast'} bind:clientWidth={width} style:--hu={`${width/100}px`} aria-label={view === 'forecast' ? 'Three-day forecast' : 'Photo clock'}>
+<div class="horizon" class:preview class:forecast={view === 'forecast'} bind:clientWidth={width} data-holiday={holiday?.id} style={horizonSeasonStyle(holiday)} style:--hu={`${width/100}px`} aria-label={view === 'forecast' ? 'Three-day forecast' : 'Photo clock'}>
   {#if image && image !== failed}<img class="backdrop" src={image} alt="" style:object-fit={photos?.settings.fit || 'cover'} onerror={() => failed = image}/>{/if}
   <div class="shade"></div>
   <div class="content">
@@ -44,19 +52,24 @@
     </div>
     {#if preview && (!image || image === failed)}<p class="photo-hint">{image === failed && image ? 'Photo unavailable' : 'Choose background photos in this view’s settings.'}</p>{/if}
   </div>
+  <SeasonalEffects theme={layout.theme} motion={!preview}/>
 </div>
 <style>
-  .horizon { position:relative;width:100%;height:100%;overflow:hidden;background:#253e49;color:#fff;font-family:'Frame Device',system-ui,sans-serif;font-variant-numeric:tabular-nums; }
+  .horizon { position:relative;width:100%;height:100%;overflow:hidden;background:var(--horizon-bg,#253e49);color:#fff;font-family:'Frame Device',system-ui,sans-serif;font-variant-numeric:tabular-nums; }
   .preview { aspect-ratio:16/9;height:auto; }
   .backdrop,.shade { position:absolute;inset:0;width:100%;height:100%; }
   .backdrop { display:block; }
-  .shade { background:linear-gradient(180deg,rgba(9,22,31,.64) 0%,rgba(9,22,31,.32) 35%,rgba(9,22,31,.78) 65%,rgba(9,22,31,.91) 100%); }
+  .shade { background:linear-gradient(180deg,rgba(var(--horizon-shade,9,22,31),.64) 0%,rgba(var(--horizon-shade,9,22,31),.32) 35%,rgba(var(--horizon-shade,9,22,31),.78) 65%,rgba(var(--horizon-shade,9,22,31),.91) 100%); }
   .content { position:relative;box-sizing:border-box;height:100%;padding:calc(var(--hu)*3.6) calc(var(--hu)*5);display:flex;flex-direction:column;justify-content:space-between; }
   header { display:flex;align-items:center;justify-content:space-between;gap:calc(var(--hu)*3); }
   time { font-size:calc(var(--hu)*17);line-height:1;font-weight:700;letter-spacing:-.04em;white-space:nowrap; }
   time span { font-size:calc(var(--hu)*3);letter-spacing:0;margin-left:calc(var(--hu)*1); }
   h1 { font-size:calc(var(--hu)*3);font-weight:600;margin:0; }
   .forecast time { font-size:calc(var(--hu)*9); }
+  /* Leave the clock and heading clear of persistent corner decorations. */
+  .horizon[data-holiday='halloween'] header { padding-left:calc(var(--hu)*6);padding-right:calc(var(--hu)*3); }
+  .horizon :global(.seasonal-webs svg) { width:200px;height:165px; }
+  .horizon :global(.seasonal-webs svg+svg) { width:140px;height:116px; }
   .forecast .weather-area { margin-top:auto; }
   .photo-hint { position:absolute;bottom:calc(var(--hu)*1);left:calc(var(--hu)*5);font-size:calc(var(--hu)*1);margin:0;color:#e0e8eb; }
 </style>
