@@ -42,7 +42,8 @@ export function mountEffects(root: HTMLElement, options: EffectOptions) {
     // Original silhouette, not the smiling character styling in the CSS references.
     rig.innerHTML = `<div class="thread"></div><svg class="spider-art" viewBox="0 0 72 74"><g class="spider-legs" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M31 34L21 24 11 8M30 37L15 30 3 23M29 41L13 43 2 57M31 45L22 53 19 70M41 34L51 24 61 8M42 37L57 30 69 23M43 41L59 43 70 57M41 45L50 53 53 70"/></g><ellipse cx="36" cy="45" rx="7" ry="11" fill="currentColor"/><ellipse cx="36" cy="32" rx="4.5" ry="6" fill="currentColor"/><path d="M34 28L32 23M38 28L40 23" stroke="currentColor" stroke-width="1.4"/></svg>`;
     actors.append(rig);
-    const x = Math.random() < .5 ? 26 : 1825;
+    // Keep the spider near the middle, with modest variation between visits.
+    const x = random(1920 * .35 - 36, 1920 * .65 - 36);
     gsap.set(rig, { x, y: -780 });
     const tl = gsap.timeline({ onComplete: finish }); state.timeline = tl;
     tl.to(rig, { y: subtle() ? -550 : -405, duration: 3.6, ease: 'power1.inOut' })

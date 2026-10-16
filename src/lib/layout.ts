@@ -47,5 +47,5 @@ export function themeStyle(layout: Layout) {
   const background = holiday === 'halloween' ? '#262c30' : holiday === 'christmas' ? '#12382a' : t.background;
   const mix = (a:string,b:string,amount:number) => '#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-amount)+parseInt(b.slice(i,i+2),16)*amount).toString(16).padStart(2,'0')).join('');
   const font = t.font === 'rounded' ? 'Frame Rounded,system-ui,sans-serif' : t.font === 'serif' ? 'Georgia,serif' : 'system-ui,sans-serif';
-  return `--screen-bg:${background};--screen-fg:${t.foreground};--screen-surface:${t.surface};--screen-accent:${t.accent};--screen-gap:${t.gap}px;--screen-radius:${t.radius}px;--screen-font:${font};--screen-weather:${mix(t.surface,'#8fbad8',.18)};--screen-note:${mix(t.surface,t.accent,.16)};--screen-soft:${mix(t.surface,t.accent,.09)};--screen-muted:${mix(t.foreground,t.surface,.25)}`;
+  return `--screen-bg:${background};--screen-fg:${t.foreground};--screen-surface:${t.surface};--screen-accent:${t.accent};--screen-gap:${t.gap}px;--screen-radius:${t.radius}px;--widget-radius-override:${t.radius === 0 ? '0px' : 'initial'};--screen-font:${font};--screen-weather:${mix(t.surface,'#8fbad8',.18)};--screen-note:${mix(t.surface,t.accent,.16)};--screen-soft:${mix(t.surface,t.accent,.09)};--screen-muted:${mix(t.foreground,t.surface,.25)}`;
 }
