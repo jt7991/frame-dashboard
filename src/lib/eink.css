@@ -54,6 +54,7 @@ main.display.eink .device-widget .weather .summary,
 main.display.eink .device-widget .weather .source { color:#000; font-weight:700; white-space:normal; overflow-wrap:anywhere; max-width:100%; }
 main.display.eink .device-widget .weather .current-symbol { width:min(22cqw, 26cqh); height:min(22cqw, 26cqh); flex:none; }
 main.display.eink .device-widget .weather .daily-symbol { width:min(9cqw, 16cqh); height:min(9cqw, 16cqh); }
+main.display.eink .device-widget .weather .feels { margin-bottom:8px; }
 main.display.eink .device-widget .weather .forecast { border:0; gap:4px; min-width:0; }
 main.display.eink .device-widget .weather .forecast>div { min-width:0; max-width:100%; overflow:hidden; box-sizing:border-box; padding:4px 5px; background:#fff; color:#000; border:2px solid #000; }
 main.display.eink .device-widget .weather .day,

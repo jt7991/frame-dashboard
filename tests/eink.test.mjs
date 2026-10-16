@@ -18,6 +18,7 @@ test('eink weather glyphs keep their fills and forecast text stays in its cell',
   const symbol = readFileSync(new URL('../src/lib/WeatherSymbol.svelte', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /fill:\s*none/);
   assert.match(css, /\.forecast>div \{[^}]*overflow:hidden/);
+  assert.match(css, /\.feels \{[^}]*margin-bottom:8px/);
   assert.match(css, /\.rain \{[^}]*white-space:normal/);
   for (const shape of ['.sun-glow', '.sun', 'path.sun', '.moon', '.cloud-back', '.cloud', '.bolt']) {
     assert.match(symbol, new RegExp(':global\\(main\\.display\\.eink\\)[^\\n]*' + shape.replace('.', '\\.')));
