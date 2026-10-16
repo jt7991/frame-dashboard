@@ -73,7 +73,10 @@ try {
  const pairedId=await display.evaluate(()=>JSON.parse(localStorage.getItem('frame-display') || '{}').record?.id);assert.ok(pairedId);
  await display.emulateMedia({reducedMotion:'reduce'});
  await display.waitForFunction(()=>!document.querySelector('canvas[data-effect=bats]'));assert.equal(await display.evaluate(canvasHasInk),false);
- assert.equal(await display.locator('.seasonal-webs svg').count(),2);checks.push('reduced motion retains only static webs');
+ assert.equal(await display.locator('.seasonal-webs svg').count(),2);
+ const webStyles=await display.locator('.seasonal-webs svg').evaluateAll(nodes=>nodes.map(el=>{const s=getComputedStyle(el);return {width:s.width,opacity:s.opacity,stroke:el.querySelector('g').getAttribute('stroke-width'),pointerEvents:s.pointerEvents};}));
+ assert.deepEqual(webStyles,[{width:'396px',opacity:'0.65',stroke:'1.2',pointerEvents:'none'},{width:'286px',opacity:'0.52',stroke:'1.2',pointerEvents:'none'}]);
+ checks.push('pronounced corner webs remain static, non-interactive and visible with reduced motion');
  const editor=await context.newPage();await editor.clock.install({time:new Date('2026-10-15T14:42:00Z')});
  await editor.addInitScript(data=>localStorage.setItem('frame-editor',JSON.stringify(data)),{token:api.authStore.token,record:api.authStore.record});
  await editor.goto(origin+'/editor');await editor.getByLabel('Surface name',{exact:true}).waitFor();
