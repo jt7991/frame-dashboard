@@ -28,12 +28,13 @@ main.display.eink .device-widget .weather .forecast>div,
 main.display.eink .photo-count,
 main.display.eink .polaroid figure { border-radius:0; }
 main.display.eink .clock-calendar .weekday,
-main.display.eink .clock-calendar .month-year,
-main.display.eink .clock-calendar .clock-zone { font-size:min(4.6cqw, 9cqh); font-weight:800; }
-main.display.eink .device-note { padding:6cqh 4cqw; }
-main.display.eink .note-copy h2 { font-size:min(7cqw, 28cqh); }
-main.display.eink .note-copy .note-text { font-size:min(5.8cqw, 22cqh); line-height:1.35; margin-top:2cqh; }
-main.display.eink .device-countdown { padding:8cqh 5cqw; }
+main.display.eink .clock-calendar .month-year { font-size:min(4.2cqw, 8cqh); font-weight:800; }
+main.display.eink .clock-calendar .clock-zone { font-size:min(3.2cqw, 6cqh); font-weight:800; line-height:1.2; }
+main.display.eink .device-note { padding:5cqh 4cqw; }
+main.display.eink .note-copy h2 { font-size:min(5.2cqw, 16cqh); line-height:1.15; }
+main.display.eink .note-copy .note-text { font-size:min(4.2cqw, 13cqh); line-height:1.25; margin-top:1cqh; }
+main.display.eink .device-countdown { padding:5cqh 4cqw; }
+main.display.eink .device-countdown h2 { font-size:min(4.8cqw, 8.5cqh); line-height:1.15; }
 main.display.eink .device-countdown span,
 main.display.eink .device-countdown>p { font-size:min(12cqw, 18cqh); font-weight:800; }
 main.display.eink .photo-mat figcaption { background:#fff; color:#000; border-top:2px solid #000; }
@@ -47,14 +48,28 @@ main.display.eink .device-widget .weather::before { content:none; background:non
 main.display.eink .device-widget .weather .location { font-size:min(4.6cqw, 8cqh); font-weight:800; }
 main.display.eink .device-widget .weather .summary { font-size:min(5cqw, 8cqh); font-weight:800; }
 main.display.eink .device-widget .weather .temperature strong { font-weight:800; color:#000; }
+main.display.eink .device-widget .weather .location,
 main.display.eink .device-widget .weather .feels,
+main.display.eink .device-widget .weather .summary,
+main.display.eink .device-widget .weather .source { color:#000; font-weight:700; white-space:normal; overflow-wrap:anywhere; max-width:100%; }
+main.display.eink .device-widget .weather .current-symbol { width:min(22cqw, 26cqh); height:min(22cqw, 26cqh); flex:none; }
+main.display.eink .device-widget .weather .daily-symbol { width:min(9cqw, 16cqh); height:min(9cqw, 16cqh); }
+main.display.eink .device-widget .weather .forecast { border:0; gap:4px; min-width:0; }
+main.display.eink .device-widget .weather .forecast>div { min-width:0; max-width:100%; overflow:hidden; box-sizing:border-box; padding:4px 5px; background:#fff; color:#000; border:2px solid #000; }
 main.display.eink .device-widget .weather .day,
 main.display.eink .device-widget .weather .range,
-main.display.eink .device-widget .weather .rain,
-main.display.eink .device-widget .weather .source,
-main.display.eink .device-widget .weather .range>span { color:#000; font-size:min(3.6cqw, 6cqh); font-weight:700; }
-main.display.eink .device-widget .weather .forecast { border:0; }
-main.display.eink .device-widget .weather .forecast>div { background:#fff; color:#000; border:2px solid #000; }
-main.display.eink .weather svg,
-main.display.eink .weather svg * { color:#000 !important; stroke:#000 !important; fill:none !important; opacity:1 !important; }
-main.display.eink .weather svg { stroke-width:3; }
+main.display.eink .device-widget .weather .rain { display:block; max-width:100%; color:#000; white-space:normal; overflow-wrap:anywhere; }
+main.display.eink .device-widget .weather .day { font-size:min(3.2cqw, 5.5cqh); font-weight:800; }
+main.display.eink .device-widget .weather .range,
+main.display.eink .device-widget .weather .range>span { font-size:min(3.2cqw, 5.5cqh); font-weight:800; }
+main.display.eink .device-widget .weather .rain { font-size:min(2.8cqw, 4.8cqh); font-weight:700; line-height:1.2; }
+main.display.eink .device-countdown,
+main.display.eink .clock-calendar,
+main.display.eink .clock-face,
+main.display.eink .note-copy { min-width:0; overflow:hidden; }
+main.display.eink .device-countdown h2,
+main.display.eink .note-copy h2,
+main.display.eink .device-countdown p,
+main.display.eink .clock-calendar .weekday,
+main.display.eink .clock-calendar .month-year,
+main.display.eink .clock-calendar .clock-zone { max-width:100%; overflow-wrap:anywhere; }

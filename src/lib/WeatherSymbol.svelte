@@ -26,4 +26,12 @@
   .fog { color:#89a8c0; }
   .rain { color:#6399c1;stroke-width:2.5; }
   .bolt { fill:#edc062;stroke:#d4a144;stroke-width:1; }
+  /* Black shapes on white. The cloud stays filled so the sun or moon behind it remains readable. */
+  :global(main.display.eink) svg { color:#000; overflow:hidden; }
+  :global(main.display.eink) .sun-glow,:global(main.display.eink) .cloud-back { display:none; }
+  :global(main.display.eink) .sun { color:#000; fill:#000; stroke:none; }
+  :global(main.display.eink) path.sun { fill:none; stroke:#000; stroke-width:2px; vector-effect:non-scaling-stroke; }
+  :global(main.display.eink) .moon,:global(main.display.eink) .bolt { color:#000; fill:#000; stroke:none; }
+  :global(main.display.eink) .cloud { color:#000; fill:#fff; stroke:#000; stroke-width:2px; vector-effect:non-scaling-stroke; }
+  :global(main.display.eink) .rain,:global(main.display.eink) .fog { color:#000; stroke:#000; stroke-width:2px; vector-effect:non-scaling-stroke; }
 </style>
