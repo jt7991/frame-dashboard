@@ -165,17 +165,23 @@ try {
  checks.push('mobile editor has no horizontal overflow and keeps photo proportions');
  // A real second Vite build exercises the production manifest, asset checks and automatic navigation.
  await editor.getByLabel('Surface name',{exact:true}).fill('Unsaved work must survive an update');
+ for(const presentation of ['grid','horizon']) {
+ layout.theme.presentation=presentation;layout.theme.horizonView='everyday';await publish();
+ await display.locator(presentation==='grid'?'main.display':'main.horizon-display').waitFor();
  const beforeBuild=(await (await fetch(origin+'/version.json')).json()).id;
  const build=spawnSync('npm',['run','build'],{encoding:'utf8'});assert.equal(build.status,0,'Second production build failed');
  const nextBuild=(await (await fetch(origin+'/version.json')).json()).id;assert.notEqual(beforeBuild,nextBuild);
+ // A cached layout renders before startup authentication/subscription finishes.
+ const reconnected=display.waitForResponse(response=>response.url().endsWith('/api/realtime') && response.request().method()==='POST' && response.ok());
  await display.evaluate(()=>window.dispatchEvent(new Event('online')));await editor.evaluate(()=>window.dispatchEvent(new Event('online')));
  await new Promise(r=>setTimeout(r,500));await display.clock.runFor(6000);await editor.clock.runFor(6000);
  await display.waitForURL(url=>url.searchParams.get('release')===nextBuild,{timeout:20000});
- await display.getByRole('main',{name:'Published dashboard'}).waitFor();
+ await display.getByRole('main',{name:'Published dashboard'}).waitFor();await reconnected;
  await editor.locator('.release-notice').waitFor();
  assert.equal(await editor.getByLabel('Surface name',{exact:true}).inputValue(),'Unsaved work must survive an update');
  assert.equal(await display.evaluate(()=>JSON.parse(localStorage.getItem('frame-display') || '{}').record?.id),pairedId);
- checks.push('real deployment automatically refreshes the frame, preserves pairing and does not reload an unsaved editor');
+ checks.push(`real deployment refreshes ${presentation}, preserves pairing and does not reload an unsaved editor`);
+ }
  assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);assert.deepEqual(external,[]);
  await writeFile(output+'/checks.json',JSON.stringify({passed:true,checks,errors,failed,external},null,2));
  console.log('Device renderer integration passed:',checks.join('; '));
