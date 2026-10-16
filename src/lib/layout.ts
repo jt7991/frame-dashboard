@@ -10,7 +10,7 @@ export interface Widget {
 }
 export interface Layout {
   version: 1;
-  theme: { background: string; foreground: string; surface: string; accent: string; gap: number; radius: number; font: 'system' | 'serif' | 'rounded'; appearance?: Appearance; holiday?: HolidayId | 'none' | 'auto'; effects?: { level: 'off' | 'subtle' | 'standard'; bats?: boolean; spider?: boolean; webs?: boolean; snow?: boolean } };
+  theme: { presentation?: 'grid' | 'horizon'; horizonView?: 'everyday' | 'forecast' | 'rotate'; background: string; foreground: string; surface: string; accent: string; gap: number; radius: number; font: 'system' | 'serif' | 'rounded'; appearance?: Appearance; holiday?: HolidayId | 'none' | 'auto'; effects?: { level: 'off' | 'subtle' | 'standard'; bats?: boolean; spider?: boolean; webs?: boolean; snow?: boolean } };
   widgets: Widget[];
 }
 export function newWidget(type: WidgetType, x = 0, y = 0): Widget {

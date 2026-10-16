@@ -34,7 +34,7 @@ try {
  Object.assign(layout.widgets.find(w=>w.type==='note').settings,{title:'Movie night',date:'2026-10-31',text:'7:30 PM\nBring your favorite scary movie.'});
  Object.assign(layout.widgets.find(w=>w.type==='countdown').settings,{title:'Halloween',target:'2026-10-31'});
  Object.assign(layout.widgets.find(w=>w.type==='weather').settings,{latitude:51.5074,longitude:-.1278,location:'London',unit:'celsius'});
- await admin.collection('weather_cache').create({key:'forecast:51.5074:-0.1278:celsius',payload:{temperature:18,feelsLike:17,code:2,isDay:true,wind:10,observedAt:Date.now(),timezone:'Europe/London',days:[0,1,2].map(i=>({time:Math.floor(Date.now()/1000)+i*86400,code:2,high:19+i,low:11+i,rain:10}))},fetchedAt:Date.now(),retryAt:0,touchedAt:Date.now()});
+ await admin.collection('weather_cache').create({key:'forecast-v2:51.5074:-0.1278:celsius',payload:{temperature:18,feelsLike:17,code:2,isDay:true,wind:10,observedAt:Date.now(),timezone:'Europe/London',days:[0,1,2].map(i=>({time:Math.floor(Date.now()/1000)+i*86400,code:2,high:19+i,low:11+i,rain:10}))},fetchedAt:Date.now(),retryAt:0,touchedAt:Date.now()});
  const surface=await api.collection('dashboards').create({owner:user.id,title:'Integration fixture',draft:layout});
  await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
  const pairing=await api.send('/api/frame/devices/'+surface.id,{method:'POST'});

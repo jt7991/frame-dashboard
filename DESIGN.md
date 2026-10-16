@@ -64,6 +64,8 @@ components:
 
 ## Current display contract
 
+Photo horizon is an opt-in distance-reading alternative to the widget dashboard. The editor's **Preset view** selector offers Dashboard, Photo clock, Forecast, and a one-minute rotation between the latter two. Existing publications stay unchanged until the owner selects and publishes a preset. See [docs/photo-horizon.md](docs/photo-horizon.md).
+
 The approved device-inspired renderer supersedes the Classic/Photo-first and illustration treatments described in the historical sections below. The editor's control-desk design remains current. See [docs/device-renderer.md](docs/device-renderer.md) for the authoritative display, photo-treatment, effects, asset and deployment-update contract. Historical studies are archived, not active application views.
 
 ## Overview
@@ -111,6 +113,14 @@ Most surfaces are flat. The preview alone has an offset, softly blurred shadow t
 Controls have gently rounded corners, fields slightly tighter corners, and display widgets use the surface's selectable corner radius. Preview geometry remains a rectangular frame rather than a rounded fake device. Borders are thin and cool-toned.
 
 ## Components
+
+### Photo horizon presets
+
+`Horizon.svelte` supplies the same composition to the editor, saved-draft preview and display. Uploaded photos fill the background; a blue-black `rgba(9,22,31,…)` scrim ranges from .32 to .91 opacity, with .64 at the clock. A solid `#253e49` fallback keeps unconfigured/photo-error states useful. White primary type, `#e0e8eb` supporting text and `#dbe5eb` lows remain independent of widget theme colors. No card borders, decorative motion or seasonal effects compete with reading at a distance.
+
+The self-hosted Frame Device/Nunito Sans face uses tabular numbers. All dimensions scale from measured surface width, including editor miniatures, without container-query dependence on the frame. Photo clock time is 17% of width; forecast time is 9%, daily temperatures 6.4%, and rain chance 2.8%. These intentionally oversized figures serve the owner's approximately 20-foot viewing distance. Actual-device legibility remains a test gate, not a claim.
+
+The preset preserves the entire widget layout and takes content from the first clock, photo and weather widget. Its three forecast columns show tomorrow and the following two days, with icons, explicitly labelled highs/lows and rain chance. Today's view shows current temperature and today's range/rain. Unknown readings are dashes; weather failure never becomes fabricated data. Background photos change no faster than 15 seconds. Optional view rotation is once per minute; the clock remains visible in both views.
 
 ### Buttons
 

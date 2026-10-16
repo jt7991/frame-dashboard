@@ -3,7 +3,8 @@
   import type {Widget} from './layout';
   import {conditions,weatherDay,degrees,type WeatherData} from './weather';
   import WeatherSymbol from './WeatherSymbol.svelte';
-  let {widget,mode='display'}:{widget:Widget;mode?:'editor'|'display'}=$props();
+  import HorizonWeather from './HorizonWeather.svelte';
+  let {widget,mode='display',horizonView}:{widget:Widget;mode?:'editor'|'display';horizonView?:'everyday'|'forecast'}=$props();
   let data=$state<WeatherData|null>(null),loading=$state(false),error=$state('');
   const configured=$derived(Number.isFinite(widget.settings.latitude)&&Number.isFinite(widget.settings.longitude)&&Boolean(widget.settings.location));
   const requestSettings=$derived(JSON.stringify({latitude:widget.settings.latitude,longitude:widget.settings.longitude,location:widget.settings.location,unit:widget.settings.unit,id:widget.id,mode}));
@@ -27,6 +28,13 @@
   });
   const stale=$derived(Boolean(data?.stale||error));
 </script>
+{#if horizonView}
+  {#if data}
+    <HorizonWeather {data} view={horizonView} {stale} location={widget.settings.location || ''}/>
+  {:else}
+    <div class="horizon-status" role="status">{!configured?'Choose a weather location in the editor.':loading?'Getting the forecast…':'Weather unavailable. Retrying automatically.'}</div>
+  {/if}
+{:else}
 <div class="weather" class:snowy={Boolean(data && conditions(data.code).icon==='snow')} class:compact={widget.h<4} class:tiny={widget.h===1} aria-label={`${widget.settings.title} · ${widget.settings.location || 'Choose a location'}`} aria-busy={loading&&!data}>
   {#if data}
     <p class="location" title={widget.settings.location}>{widget.settings.title!=='Weather'?`${widget.settings.title} · `:''}{widget.settings.location?.split(',')[0]}</p>
@@ -44,7 +52,9 @@
     <div class="empty" role="status"><span class="empty-symbol"><WeatherSymbol code={2}/></span><h3>{!configured?'Your weather, wherever home is.':loading?'Getting the forecast…':'Weather unavailable'}</h3><p>{!configured?'Choose a location in the widget settings.':error||'Current conditions and a three-day outlook.'}</p></div>
   {/if}
 </div>
+{/if}
 <style>
+  .horizon-status { font-size:calc(var(--hu)*3);line-height:1.4;max-width:24ch; }
   /* One unit keeps the editor miniature and full-screen frame in proportion. */
   .weather { --wu:1vw;width:100%;padding:calc(var(--wu)*1.3);font-family:var(--screen-font);color:var(--screen-fg); }
   :global(.preview) .weather { --wu:1cqw; }

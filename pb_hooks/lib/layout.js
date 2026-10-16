@@ -5,6 +5,8 @@ function validateLayout(layout) {
   if (!layout.theme || !['background', 'foreground', 'accent', 'surface'].every(k => /^#[0-9a-f]{6}$/i.test(layout.theme[k] || ''))) fail('Theme colors must be six-digit hex colors.');
   if (![0, 8, 16, 24, 32].includes(layout.theme.gap) || ![0, 8, 16, 24].includes(layout.theme.radius)) fail('Invalid spacing or corner size.');
   if (!['system', 'serif', 'rounded'].includes(layout.theme.font)) fail('Invalid font.');
+  if (layout.theme.presentation !== undefined && !['grid','horizon'].includes(layout.theme.presentation)) fail('Invalid presentation.');
+  if (layout.theme.horizonView !== undefined && !['everyday','forecast','rotate'].includes(layout.theme.horizonView)) fail('Invalid horizon view.');
   if (layout.theme.appearance !== undefined && !['classic', 'photo-first', 'device'].includes(layout.theme.appearance)) fail('Invalid display appearance.');
   const seasons = ['none','auto','halloween','christmas','new-year','valentine','lunar-new-year','st-patrick','easter','passover','ramadan','eid','holi','diwali','hanukkah','thanksgiving','independence-us','memorial-us','veterans-us','labor-us','juneteenth','mothers-day','fathers-day','earth-day','pride','birthday','anniversary'];
   if (layout.theme.holiday !== undefined && !seasons.includes(layout.theme.holiday)) fail('Choose a valid surface holiday.');

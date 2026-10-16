@@ -1,0 +1,62 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import type { Layout } from './layout';
+  import Weather from './Weather.svelte';
+  let { layout, urls, mode = 'display', preview = false }: { layout: Layout; urls: Record<string,string>; mode?: 'editor'|'display'; preview?: boolean } = $props();
+  let width = $state(1920), now = $state(new Date()), index = $state(0), rotated = $state(false), failed = $state('');
+  const photos = $derived(layout.widgets.find(w => w.type === 'photos'));
+  const clock = $derived(layout.widgets.find(w => w.type === 'clock'));
+  const weather = $derived(layout.widgets.find(w => w.type === 'weather'));
+  const ids = $derived(photos?.settings.photoIds || []);
+  const image = $derived(urls[ids[index % Math.max(1, ids.length)]]);
+  const view = $derived(layout.theme.horizonView === 'forecast' || (layout.theme.horizonView === 'rotate' && rotated) ? 'forecast' : 'everyday');
+  const formatter = $derived.by(() => {
+    const options: Intl.DateTimeFormatOptions = {hour:'numeric',minute:'2-digit', ...(clock?.settings.format === '24' ? {hourCycle:'h23' as const} : {hour12:true})};
+    try { return new Intl.DateTimeFormat('en-US', {...options,timeZone:clock?.settings.timezone || undefined}); }
+    catch { return new Intl.DateTimeFormat('en-US', options); }
+  });
+  const parts = $derived(formatter.formatToParts(now));
+  const time = $derived(parts.filter(p => p.type !== 'dayPeriod').map(p => p.value).join('').trim());
+  const period = $derived(parts.find(p => p.type === 'dayPeriod')?.value);
+  onMount(() => { const timer = setInterval(() => now = new Date(), 1000); return () => clearInterval(timer); });
+  $effect(() => {
+    const count = ids.length, interval = Math.max(15, photos?.settings.interval || 30), shuffle = photos?.settings.shuffle;
+    index = 0;
+    if (count < 2) return;
+    const timer = setInterval(() => index = shuffle ? (index + 1 + Math.floor(Math.random()*(count-1))) % count : (index + 1) % count, interval*1000);
+    return () => clearInterval(timer);
+  });
+  $effect(() => {
+    rotated = false;
+    if (layout.theme.horizonView !== 'rotate') return;
+    const timer = setInterval(() => rotated = !rotated, 60000);
+    return () => clearInterval(timer);
+  });
+</script>
+<div class="horizon" class:preview class:forecast={view === 'forecast'} bind:clientWidth={width} style:--hu={`${width/100}px`} aria-label={view === 'forecast' ? 'Three-day forecast' : 'Photo clock'}>
+  {#if image && image !== failed}<img class="backdrop" src={image} alt="" style:object-fit={photos?.settings.fit || 'cover'} onerror={() => failed = image}/>{/if}
+  <div class="shade"></div>
+  <div class="content">
+    <header><time datetime={now.toISOString()} aria-label={formatter.format(now)}>{time}<span>{period || ''}</span></time>{#if view === 'forecast'}<h1>Next three days</h1>{/if}</header>
+    <div class="weather-area">
+      {#if weather}<Weather widget={weather} {mode} horizonView={view}/>{:else}<p class="empty">Add a Weather widget to see your forecast.</p>{/if}
+    </div>
+    {#if preview && (!image || image === failed)}<p class="photo-hint">{image === failed && image ? 'Photo unavailable' : 'Select photos in your Photo slideshow widget.'}</p>{/if}
+  </div>
+</div>
+<style>
+  .horizon { position:relative;width:100%;height:100%;overflow:hidden;background:#253e49;color:#fff;font-family:'Frame Device',system-ui,sans-serif;font-variant-numeric:tabular-nums; }
+  .preview { aspect-ratio:16/9;height:auto; }
+  .backdrop,.shade { position:absolute;inset:0;width:100%;height:100%; }
+  .backdrop { display:block; }
+  .shade { background:linear-gradient(180deg,rgba(9,22,31,.64) 0%,rgba(9,22,31,.32) 35%,rgba(9,22,31,.78) 65%,rgba(9,22,31,.91) 100%); }
+  .content { position:relative;box-sizing:border-box;height:100%;padding:calc(var(--hu)*3.6) calc(var(--hu)*5);display:flex;flex-direction:column;justify-content:space-between; }
+  header { display:flex;align-items:center;justify-content:space-between;gap:calc(var(--hu)*3); }
+  time { font-size:calc(var(--hu)*17);line-height:1;font-weight:700;letter-spacing:-.04em;white-space:nowrap; }
+  time span { font-size:calc(var(--hu)*3);letter-spacing:0;margin-left:calc(var(--hu)*1); }
+  h1 { font-size:calc(var(--hu)*3);font-weight:600;margin:0; }
+  .forecast time { font-size:calc(var(--hu)*9); }
+  .forecast .weather-area { margin-top:auto; }
+  .empty { font-size:calc(var(--hu)*3); }
+  .photo-hint { position:absolute;bottom:calc(var(--hu)*1);left:calc(var(--hu)*5);font-size:calc(var(--hu)*1);margin:0;color:#e0e8eb; }
+</style>
