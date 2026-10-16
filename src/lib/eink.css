@@ -43,6 +43,7 @@ main.display.eink .photo-mat img { filter:grayscale(1) contrast(1.25); }
 main.display.eink .polaroid figure { transform:none; background:#fff; }
 main.display.eink .device-widget .weather {
   background:#fff; color:#000; --screen-fg:#000; --screen-muted:#000;
+  padding:5px 5cqw;
 }
 main.display.eink .device-widget .weather::before { content:none; background:none; }
 main.display.eink .device-widget .weather .location { font-size:min(4.6cqw, 8cqh); font-weight:800; }
@@ -54,8 +55,9 @@ main.display.eink .device-widget .weather .summary,
 main.display.eink .device-widget .weather .source { color:#000; font-weight:700; white-space:normal; overflow-wrap:anywhere; max-width:100%; }
 main.display.eink .device-widget .weather .current-symbol { width:min(22cqw, 26cqh); height:min(22cqw, 26cqh); flex:none; }
 main.display.eink .device-widget .weather .daily-symbol { width:min(9cqw, 16cqh); height:min(9cqw, 16cqh); }
-main.display.eink .device-widget .weather .feels { margin-bottom:8px; }
-main.display.eink .device-widget .weather .forecast { border:0; gap:4px; min-width:0; }
+main.display.eink .device-widget .weather .conditions { min-height:auto; }
+main.display.eink .device-widget .weather .forecast { border:0; gap:4px; min-width:0; margin-top:4px; }
+main.display.eink .device-widget .weather .source { margin-top:2px; }
 main.display.eink .device-widget .weather .forecast>div { min-width:0; max-width:100%; overflow:hidden; box-sizing:border-box; padding:4px 5px; background:#fff; color:#000; border:2px solid #000; }
 main.display.eink .device-widget .weather .day,
 main.display.eink .device-widget .weather .range,
