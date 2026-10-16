@@ -3,7 +3,10 @@
   import Surface from './lib/Surface.svelte';
   import { guardKioskLinks } from './lib/kiosk-links';
   import { displayPB as pb, photoUrls, errorMessage } from './lib/pb';
+  import { einkFrame } from './lib/eink';
   import type { Layout } from './lib/layout';
+  const eink = einkFrame(location.search);
+  if (eink) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#ffffff');
   let layout = $state<Layout | null>(null);
   let urls = $state<Record<string,string>>({});
   let message = $state('Connecting to your surface…');
@@ -41,7 +44,7 @@
     async function start() {
       const params = new URLSearchParams(location.hash.slice(1));
       const email = params.get('email'), password = params.get('password');
-      if (email || password) history.replaceState(null, '', location.pathname);
+      if (email || password) history.replaceState(null, '', location.pathname + location.search);
       try {
         if (email && password) { pb.authStore.clear(); await pb.collection('devices').authWithPassword(email, password); }
         if (!pb.authStore.record || pb.authStore.record.collectionName !== 'devices') {
@@ -62,9 +65,9 @@
 <svelte:head><title>Frame Dashboard · Display</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
 {#if layout}
   <Surface {layout} {urls} />
-  {#if stale}<div class="connection" role="status">Offline · showing last saved layout</div>{/if}
+  {#if stale}<div class="connection" class:eink role="status">Offline · showing last saved layout</div>{/if}
 {:else}
-  <main class="waiting"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8m-4-4v4"/></svg><h1>Your surface lives here.</h1><p role="status">{message}</p></main>
+  <main class="waiting" class:eink><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8m-4-4v4"/></svg><h1>Your surface lives here.</h1><p role="status">{message}</p></main>
 {/if}
 
 <style>
@@ -73,4 +76,7 @@
   h1 { font-size:32px; font-weight:500; margin:0; }
   p { max-width:46ch; line-height:1.6; color:#d6e3e8; }
   .connection { position:fixed; bottom:12px; right:12px; background:#fff; color:#173746; padding:8px 14px; border-radius:6px; font-size:13px; }
+  .waiting.eink { background:#fff; color:#000; }
+  .waiting.eink svg, .waiting.eink p { color:#000; }
+  .connection.eink { background:#fff; color:#000; border:2px solid #000; border-radius:0; }
 </style>

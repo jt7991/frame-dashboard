@@ -24,6 +24,7 @@ See the archive's `README.md` for locations and firmware checksum verification. 
 - Surface style controls holidays and Off/Subtle/Standard screen effects, with independent bats, spider, corner webs and snow switches. Automatic holidays remain opt-in. Photos offer all six approved seasonal treatments.
 - Save draft, then use **Open full-screen preview** to inspect the same renderer and motion without publishing. Preview requires the editor account; devices cannot access drafts.
 - App deployments refresh paired displays automatically after release/asset/health checks. Editors receive a reload notice instead, preserving unsaved work. See [the renderer contract](docs/device-renderer.md).
+- Optional e-ink display for a black-and-white panel. Add `?mode=eink` to the paired display URL. The editor and the normal `/display` URL stay the same. See [E-ink display](#e-ink-display).
 - Photo uploads, albums, selected-photo slideshows, fit/crop, shuffle and timing.
 - Browser-side resizing to a 2048 px maximum edge and JPEG re-encoding to strip EXIF/location metadata. Original uploads are not retained. Transparency becomes white.
 - Separate draft saving and publishing, realtime publication notifications with 60-second fallback polling.
@@ -32,6 +33,20 @@ See the archive's `README.md` for locations and firmware checksum verification. 
 - Multi-stage Coolify Docker build, pinned PocketBase binary checksums for amd64 and arm64.
 
 The current stage **does not include Google Calendar, Eufy, HEIC conversion, rotating pages, scheduled layouts, full offline caching, undo history, or multi-editor conflict resolution**. They are documented next steps, not mocked working integrations. The renderer is targeted to Chrome/WebView 106 but still needs testing on the physical frame before rollout.
+
+## E-ink display
+
+The household frame is a color panel. This mode is a separate view for an e-ink screen, using the same published surface. Open the paired display at:
+
+```text
+https://frame.jakey.fyi/display?mode=eink
+```
+
+The stage is fixed at 800×480, a common 7.5-inch panel size. Another size uses integer `w` and `h` pixels, for example `?mode=eink&w=600&h=448`. Values outside 240–4096 are ignored and the 800×480 default is used. A saved-draft preview accepts the same parameter (`/preview?surface=…&mode=eink`) and hides the preview toolbar. The editor canvas does not.
+
+E-ink mode keeps the published widgets and their data. It uses black and white only: no color, gradients, shadows, holiday palettes, seasonal motion, or photo-treatment surrounds. Photos are high-contrast grayscale, and type is heavier. The clock shows hours and minutes and updates when the minute changes. A slideshow stays on the first selected photo instead of advancing on a timer. Nothing here changes a display opened without `mode=eink`.
+
+No device protocol is built in. A panel that screenshots a URL, including a TRMNL private plugin, can point at `/display?mode=eink` and capture 800×480. Confirm that device's refresh interval and whether it dithers the page itself.
 
 ## Local preview already running on this machine
 

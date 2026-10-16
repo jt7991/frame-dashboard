@@ -2,7 +2,9 @@
   import { onMount } from 'svelte';
   import Surface from './lib/Surface.svelte';
   import { editorPB as pb, photoUrls, errorMessage } from './lib/pb';
+  import { einkFrame } from './lib/eink';
   import type { Layout } from './lib/layout';
+  const eink = einkFrame(location.search);
   let layout = $state<Layout | null>(null);
   let urls = $state<Record<string,string>>({});
   let message = $state('Opening your saved draft…');
@@ -26,10 +28,11 @@
   });
 </script>
 <svelte:head><title>Frame Dashboard · Saved draft preview</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
-{#if layout}<Surface {layout} {urls} label="Saved draft preview" mode="editor" />{:else}<main class="preview-waiting"><h1>Preview your surface.</h1><p role="status">{message}</p><a href="/editor">Open editor</a></main>{/if}
-<aside class="preview-controls" aria-label="Preview controls"><span>Saved draft · not published</span><a href="/editor">Back to editor</a></aside>
+{#if layout}<Surface {layout} {urls} label="Saved draft preview" mode="editor" />{:else}<main class="preview-waiting" class:eink><h1>Preview your surface.</h1><p role="status">{message}</p><a href="/editor">Open editor</a></main>{/if}
+{#if !eink}<aside class="preview-controls" aria-label="Preview controls"><span>Saved draft · not published</span><a href="/editor">Back to editor</a></aside>{/if}
 <style>
   .preview-waiting { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:32px; text-align:center; }
+  .preview-waiting.eink { background:#fff; color:#000; }
   h1 { margin:0; font-size:28px; font-weight:600; }
   .preview-controls { position:fixed; left:50%; bottom:12px; transform:translateX(-50%); display:flex; gap:14px; align-items:center; padding:9px 14px; border:1px solid #d9dce4; border-radius:8px; background:#fff; color:#535969; box-shadow:0 4px 12px #30374312; font:12px system-ui,sans-serif; white-space:nowrap; }
   a { color:#684b94; }

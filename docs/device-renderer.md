@@ -10,6 +10,10 @@ The new-surface composition is photo-dominant with stacked digital time/separate
 
 The display renders no editor link or clickable weather-provider link; Open-Meteo attribution remains visible as plain text. Pairing instructions direct the owner to a phone/computer. A display-scoped capture guard prevents anchor activation by pointer, keyboard, auxiliary click or link context menu, including accidentally introduced links. The guard is removed on teardown and does not affect the editor. Programmatic same-route deployment reloads and native Android recovery gestures remain available. This is navigation protection, not a browser security sandbox.
 
+## E-ink panels
+
+`?mode=eink` on `/display` or `/preview` renders the same widgets on a fixed stage, 800×480 unless `w` and `h` set another integer size from 240 to 4096. Saved layouts, the editor canvas, and `/display` without the parameter are unchanged. The stage is black and white: holiday palettes, seasonal motion, gradients, shadows, and photo-treatment surrounds are omitted, and photos are grayscale. The clock updates when the minute changes. A slideshow stays on its first photo so a panel that keeps the page open does not redraw on the slideshow timer. Weather data still uses the existing refresh schedule. Pairing removes the credential fragment and keeps the query string, so `mode=eink` survives the display link.
+
 ## Seasonal configuration
 
 Surface style offers None, manual holidays and opt-in Automatic. Automatic retains the local-civil-date, nearest-supported-holiday, 30-day-inclusive rule; otherwise None. New surfaces default to None. Individual widgets can follow the surface or override it, including explicit None. Applying a widget holiday to all sets the surface holiday and removes individual overrides.
