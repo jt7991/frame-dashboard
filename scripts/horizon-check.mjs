@@ -57,6 +57,8 @@ try {
  const preview=await context.newPage();await preview.clock.install({time:new Date('2026-10-15T14:42:00Z')});
  await preview.goto(origin+'/preview?surface='+surface.id);await preview.locator('.days section').first().waitFor();
  await preview.waitForFunction(()=>document.querySelector('.backdrop')?.naturalWidth>0);
+ await preview.waitForFunction(()=>[...document.querySelectorAll('.weather-symbol')].every(image=>image.complete && image.naturalWidth>0));
+ assert.deepEqual(await preview.locator('.daily-symbol img').evaluateAll(images=>images.map(image=>new URL(image.src).pathname)),['/weather-icons/clear-day.svg','/weather-icons/overcast.svg','/weather-icons/rain.svg']);
  assert.match(await preview.locator('.horizon time').innerText(),/10:42/,'preset clock uses frame-local timezone, not dashboard UTC');
  await preview.screenshot({path:output+'/forecast.png'});
  const overflow=await preview.locator('.horizon').evaluate(el=>el.scrollWidth>el.clientWidth||el.scrollHeight>el.clientHeight);assert.equal(overflow,false);

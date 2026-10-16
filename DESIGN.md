@@ -114,6 +114,10 @@ Controls have gently rounded corners, fields slightly tighter corners, and displ
 
 ## Components
 
+### Weather iconography
+
+All weather views use the **Meteocons fill** set by Bas Milius, vendored unmodified from `@meteocons/svg-static@0.1.0`. Thirteen local SVG assets cover sun/moon, partly cloudy day/night, overcast, drizzle, rain, freezing precipitation, snow, fog, thunderstorms and unknown data. The upstream MIT license and provenance live in `public/weather-icons/`. Use the shared `WeatherSymbol.svelte` renderer and WMO mapping in `weather.ts`; do not redraw weather symbols or load icons from a CDN. Assets are static and decorative, with condition text supplied by the surrounding weather UI.
+
 ### Photo horizon presets
 
 `Horizon.svelte` supplies the same composition to the editor, saved-draft preview and display. Uploaded photos fill the background; a blue-black `rgba(9,22,31,…)` scrim ranges from .32 to .91 opacity, with .64 at the clock. A solid `#253e49` fallback keeps unconfigured/photo-error states useful. White primary type, `#e0e8eb` supporting text and `#dbe5eb` lows remain independent of widget theme colors. No card borders compete with reading at a distance. The shared display-wide holiday now tints photo-view backgrounds and contrast scrims; white distance-reading type remains fixed. The same bounded seasonal effects run in every full-screen view, with static-only editor previews and reduced-motion support. Photo-view webs use smaller 200/140px corners (on the 1920px stage) and the Halloween header is inset to keep clock digits clear.
