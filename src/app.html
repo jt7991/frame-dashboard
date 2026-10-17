@@ -6,7 +6,9 @@
     <meta name="theme-color" content="#173746" />
     <script>if(new URLSearchParams(location.search).get('mode')==='eink')document.documentElement.style.background='#fff'</script>
     <meta name="referrer" content="no-referrer" />
+    <meta name="frame-build" content="%sveltekit.version%">
     <title>Frame Dashboard</title>
+    %sveltekit.head%
   </head>
   <body>
     <!-- THESIS: Home switchboard: compose a household surface, not a metrics dashboard.
@@ -21,7 +23,6 @@
     FIRST VIEWPORT: Photo fills the left eight columns; clock/date and note split the right four. Real local time, protected uploaded photos, no invented calendar/weather. Grid placement stays customizable.
     FORM: User-pinned Skylight, overriding direction roll e92f14b7. One self-hosted font, no heavy effects or animation loops.
     FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance -->
-    <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="app" style="display: contents">%sveltekit.body%</div>
   </body>
 </html>

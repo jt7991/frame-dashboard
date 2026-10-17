@@ -1,10 +1,17 @@
-export interface Release { id: string; assets: string[] }
+export interface Release { id: string; assets: string[]; clientAssets?: string[] }
+function validAssetPath(path: unknown): path is string {
+  if (typeof path !== 'string' || path.length > 1024 || /[\r\n]/.test(path)) return false;
+  if (!/^\/(?:assets\/[a-zA-Z0-9_.-]+|_app\/immutable\/(?:[a-zA-Z0-9_.-]+\/)*[a-zA-Z0-9_.-]+)\.(js|css)$/.test(path)) return false;
+  return path.split('/').every(segment => segment !== '.' && segment !== '..');
+}
 export function validRelease(value: unknown): value is Release {
   if (!value || typeof value !== 'object') return false;
   const r = value as Release;
   return typeof r.id === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(r.id) &&
     Array.isArray(r.assets) && r.assets.length > 0 && r.assets.length <= 100 &&
-    r.assets.every(a => typeof a === 'string' && /^\/assets\/[a-zA-Z0-9_.-]+\.(js|css)$/.test(a));
+    r.assets.every(validAssetPath) &&
+    (!('clientAssets' in r) || (Array.isArray(r.clientAssets) && r.clientAssets.length > 0 && r.clientAssets.length <= 100 &&
+      r.clientAssets.every(path => validAssetPath(path) && path.startsWith('/_app/immutable/'))));
 }
 export function releaseMatchesHtml(id: string, html: string) {
   return html.includes(`<meta name="frame-build" content="${id}">`);
@@ -39,7 +46,7 @@ export function watchDeployments(current: string, ready: (release: Release) => b
       if (!releaseMatchesHtml(release.id, html)) throw new Error('Mixed deployment');
       const health = await json('/api/health');
       if (!health || typeof health !== 'object' || (health as { code?: number }).code !== 200) throw new Error('Backend unavailable');
-      for (const asset of release.assets) {
+      for (const asset of new Set([...release.assets, ...(release.clientAssets || [])])) {
         await request(asset, async response => {
           const mime = response.headers.get('content-type') || '';
           if (!/javascript|text\/css/.test(mime)) throw new Error('Asset unavailable');

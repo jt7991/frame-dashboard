@@ -1,6 +1,6 @@
 # Frame Dashboard
 
-A private, multi-surface household dashboard and web editor. Svelte 5 + TypeScript + Vite, served by PocketBase 0.40.5. One production process; no Node runtime or separate SQL server.
+A private, multi-surface household dashboard and web editor. Svelte 5 + SvelteKit static SPA + TypeScript, served by PocketBase 0.40.5. One production process; no Node runtime or separate SQL server.
 
 ## Project organization
 
@@ -15,6 +15,7 @@ See the archive's `README.md` for locations and firmware checksum verification. 
 ## Working foundation
 
 - Multiple named surfaces with independent layouts and themes.
+- SvelteKit client routing: `/editor`, `/editor/photos`, `/editor/displays` and `/editor/integrations`. Selected surface, widget/style inspector, preset-editing view and photo album use validated query parameters, survive refresh and support browser Back/Forward. Unsaved content stays local until Save draft; changing surfaces still asks before discarding edits.
 - 12 × 8 layout grid, mouse/touch dragging, edge and corner resize handles, keyboard resizing, and precise position/size fields. Movement and sizing stay inside the frame and reject overlaps. Escape cancels a drag.
 - Select a widget to reveal its resize handles; drag its right edge, bottom edge, or bottom-right corner. Focus a handle and use arrow keys to resize one grid cell at a time.
 - Clock/timezone/date, notes, countdowns, configurable weather and photo slideshow widgets.
@@ -101,7 +102,7 @@ Alternatively create the `users` record in PocketBase's admin panel. Public regi
 
 The deployment hostname is **frame.jakey.fyi**. It currently serves Traefik's default certificate; correct Coolify's HTTPS domain/certificate before pairing the physical frame. See [docs/coolify.md](docs/coolify.md) for first deployment, persistent storage, accounts, HTTPS, rate limits and backups. Use the included Dockerfile build pack; internal port **8080**; persistent volume mounted at **`/pb/pb_data`**.
 
-PocketBase serves both `/editor` and `/display` from the compiled frontend. The renderer and editor are separate lazy-loaded bundles; shared widget components keep the preview consistent. A runtime download of JavaScript dependencies is not needed.
+PocketBase serves `/editor`, `/editor/photos`, `/editor/displays`, `/editor/integrations`, `/preview` and `/display` from the compiled frontend. SvelteKit's static adapter emits `dist/index.html` as the SPA fallback; PocketBase handles direct links without a separate frontend server. SSR is disabled, and no SvelteKit backend or production Node runtime is deployed. The renderer and editor are separate lazy-loaded bundles; shared widget components keep the preview consistent. A runtime download of JavaScript dependencies is not needed.
 
 ## Weather provider and privacy
 
@@ -117,6 +118,7 @@ npm test                            # layout validation + real PocketBase API/se
 npm run build
 npm run test:browser                 # disposable database; includes a real second-build update
 npm run test:door                    # FFmpeg + Chromium; synthetic HLS, auth, expiry and setup UI
+npm run test:navigation              # disposable database; deep links, history and unsaved-draft guards
 ```
 
 Tests require the verified `.tools/pocketbase` binary. API tests use disposable storage on port 18090; browser tests use separate disposable storage on 18091, Playwright and `/usr/bin/chromium`. No saved preview credentials or existing data are read or changed. The old destructive browser check is archived and no longer wired to npm scripts.
@@ -124,6 +126,7 @@ Tests require the verified `.tools/pocketbase` binary. API tests use disposable 
 ## Project map
 
 ```text
+src/routes/                 static SPA pages and client-side workspace loading
 src/Editor.svelte          authenticated editor, surface management, inspector
 src/Display.svelte         read-only display, realtime + fallback refresh
 src/lib/Widget.svelte      shared widget renderer

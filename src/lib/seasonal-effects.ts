@@ -26,7 +26,7 @@ export function mountEffects(root: HTMLElement, options: EffectOptions) {
     // Favor grouped bat passes 3:1 over the spider without overlapping actors.
     const choices = (['bats','bats','bats','spider','snow'] as const).filter(permitted);
     if (!choices.length) return;
-    state.timer=setTimeout(()=>{
+    state.timer=window.setTimeout(()=>{
       if (!active()) return;
       state.busy=true;
       const kind=choices[Math.floor(Math.random()*choices.length)];

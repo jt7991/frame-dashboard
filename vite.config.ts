@@ -1,17 +1,32 @@
 import { defineConfig } from 'vite';
-import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { sveltekit } from '@sveltejs/kit/vite';
+import adapter from '@sveltejs/adapter-static';
 import { randomUUID } from 'node:crypto';
 const buildId = randomUUID();
 export default defineConfig({
   define: { __FRAME_BUILD_ID__: JSON.stringify(buildId) },
-  plugins: [svelte(), {
+  plugins: [sveltekit({
+    adapter: adapter({ pages: 'dist', assets: 'dist', fallback: 'index.html' }),
+    files: { assets: 'public' },
+    version: { name: buildId, pollInterval: 0 },
+  }), {
     name: 'frame-release',
-    transformIndexHtml(html) {
-      return html.replace('</head>', `<meta name="frame-build" content="${buildId}"></head>`);
-    },
     generateBundle(_options, bundle) {
-      const assets = Object.keys(bundle).filter(name => /\.(js|css)$/.test(name)).map(name => '/' + name);
-      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: buildId, assets }) });
+      if (this.environment.config.consumer !== 'client') return;
+      const clientFiles = Object.keys(bundle)
+        .filter(name => name.startsWith('_app/immutable/') && /\.(js|css)$/.test(name))
+        .sort();
+      if (!clientFiles.length || clientFiles.length > 100) throw new Error('Release must contain between 1 and 100 client JS/CSS files');
+      const aliases = clientFiles.map((name, index) => {
+        const output = bundle[name];
+        const source = output.type === 'chunk' ? output.code : output.source;
+        if (typeof source !== 'string' && !(source instanceof Uint8Array)) throw new Error(`Missing client output: ${name}`);
+        return { type: 'asset' as const, fileName: `assets/frame-${buildId}-${index}.${name.endsWith('.css') ? 'css' : 'js'}`, source };
+      });
+      for (const alias of aliases) this.emitFile(alias);
+      const assets = aliases.map(alias => '/' + alias.fileName);
+      const clientAssets = clientFiles.map(name => '/' + name);
+      this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: buildId, assets, clientAssets }) });
     },
   }],
   build: { target: 'chrome106', cssTarget: 'chrome106', sourcemap: false },

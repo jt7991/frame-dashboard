@@ -1,7 +1,12 @@
 {
-  "files": [],
-  "references": [
-    { "path": "./tsconfig.app.json" },
-    { "path": "./tsconfig.node.json" }
-  ]
+  "extends": "$app/tsconfig",
+  "compilerOptions": {
+    "target": "es2023",
+    "strict": true,
+    "sourceMap": true,
+    "types": ["$app/types", "svelte", "vite/client"],
+    "allowArbitraryExtensions": true
+  },
+  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte"],
+  "exclude": ["src/service-worker", "src/service-worker.*"]
 }

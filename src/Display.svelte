@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
   import Surface from './lib/Surface.svelte';
   import DoorAlert from './lib/DoorAlert.svelte';
   import { guardKioskLinks } from './lib/kiosk-links';
@@ -46,7 +48,7 @@
     async function start() {
       const params = new URLSearchParams(location.hash.slice(1));
       const email = params.get('email'), password = params.get('password');
-      if (email || password) history.replaceState(null, '', location.pathname + location.search);
+      if (email || password) await goto(location.pathname + location.search, { replace: true, shallow: true, reset: false, state: page.state });
       try {
         if (email && password) { pb.authStore.clear(); await pb.collection('devices').authWithPassword(email, password); }
         if (!pb.authStore.record || pb.authStore.record.collectionName !== 'devices') {

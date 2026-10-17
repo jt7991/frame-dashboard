@@ -1,5 +1,8 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
+  import { beforeNavigate, goto, invalidate } from '$app/navigation';
+  import { page, navigating } from '$app/state';
+  import type { PageData } from './routes/editor/[[tab]]/$types';
   import Login from './lib/Login.svelte';
   import Canvas from './lib/Canvas.svelte';
   import Horizon from './lib/Horizon.svelte';
@@ -9,19 +12,24 @@
   import WeatherSettings from './lib/WeatherSettings.svelte';
   import SeasonalSettings from './lib/SeasonalSettings.svelte';
   import DoorSettings from './lib/DoorSettings.svelte';
+  import { editorLocationURL, readEditorLocation, type EditorLocation } from './lib/editor-navigation';
   import { editorPB as pb, photoUrls, errorMessage, type RecordModel } from './lib/pb';
   import { newPresetSettings, type PresetView, initialLayout, newWidget, freePosition, overlaps, type Layout, type WidgetType } from './lib/layout';
+  let { workspace }: { workspace: PageData['workspace'] } = $props();
   let user = $state(pb.authStore.record);
   let surfaces = $state<RecordModel[]>([]); let surfaceId = $state(''); let title = $state('');
-  let layout = $state<Layout>(initialLayout()); let selectedId = $state('');
+  const route = $derived(readEditorLocation(page.url));
+  let layout = $state<Layout>(initialLayout());
+  const selectedId = $derived(route.widget);
   let photos = $state<RecordModel[]>([]); let urls = $state<Record<string,string>>({});
   let devices = $state<RecordModel[]>([]); let displayLink = $state('');
-  let tab = $state<'layout'|'photos'|'displays'|'integrations'>('layout');
-  let inspector = $state<'widget'|'theme'>('widget');
+  const tab = $derived(route.tab);
+  const inspector = $derived(route.inspector);
   let busy = $state(false); let loading = $state(true); let message = $state(''); let error = $state('');
-  let saved = $state(''); let published = $state(''); let loadedUser = '';
+  const opening = $derived(loading || Boolean(navigating.to && navigating.to.url.searchParams.get('surface') !== page.url.searchParams.get('surface')));
+  let saved = $state(''); let published = $state(''); let appliedLoadId = '';
   const selected = $derived(layout.widgets.find(w=>w.id===selectedId));
-  let presetEditing = $state<PresetView>('everyday');
+  const presetEditing = $derived(route.view);
   $effect(()=>{
     if(layout.theme.presentation==='horizon'){
       layout.presets ??= {};
@@ -41,31 +49,63 @@
     {type:'weather',title:'Weather',description:'Your location. A three-day outlook.'},
   ];
   async function loadPhotos(){photos=await pb.collection('photos').getFullList();urls=await photoUrls(pb,photos);}
+  function normalizeRoute(state:EditorLocation):EditorLocation {
+    return {...state,surface:surfaceId||'new',widget:layout.widgets.some(widget=>widget.id===state.widget)?state.widget:''};
+  }
+  function resetSurface(){
+    surfaceId='';title=`Surface ${surfaces.length+1}`;layout=initialLayout();saved='';published='';devices=[];displayLink='';
+  }
+  async function navigate(patch:Partial<EditorLocation>,replace=false){
+    const next=editorLocationURL(page.url,{...route,...patch});
+    if(next.href===page.url.href)return true;
+    try{await goto(next,{replace,reset:false});}catch{return false;}
+    return page.url.href===next.href;
+  }
   async function openSurface(id:string){
-    if(dirty&&!confirm('Discard unsaved changes to this surface?'))return;
-    loading=true;error='';displayLink='';
-    try{
-      const record=await pb.collection('dashboards').getOne(id);
-      surfaceId=id;title=record.title;layout=structuredClone(record.draft);selectedId='';
-      saved=JSON.stringify({title,layout});published='';
-      const publications=await pb.collection('publications').getList(1,1,{filter:pb.filter('dashboard = {:id}',{id})});
-      published=publications.items.length?JSON.stringify(publications.items[0].layout):'';
-      devices=await pb.collection('devices').getFullList({filter:pb.filter('dashboard = {:id}',{id})});
-    }catch(e){error=errorMessage(e);}finally{loading=false;}
+    return navigate({surface:id,widget:'',inspector:'widget',view:'everyday'});
   }
-  async function initialize(){
-    if(!user||loadedUser===user.id)return;loadedUser=user.id;loading=true;
-    try{
-      surfaces=await pb.collection('dashboards').getFullList();
-      await loadPhotos();
-      if(surfaces.length)await openSurface(surfaces[0].id);
-      else{surfaceId='';title='My first surface';layout=initialLayout();saved='';published='';}
-    }catch(e){error=errorMessage(e);}finally{loading=false;}
-  }
+  $effect(()=>{
+    const next=workspace;
+    if(!next){loading=pb.authStore.isValid;return;}
+    untrack(()=>{
+      if(next.loadId===appliedLoadId)return;
+      appliedLoadId=next.loadId;
+      surfaces=next.surfaces;photos=next.photos;urls=next.urls;
+      const retainDraft=Boolean(next.record&&surfaceId===next.record.id&&user?.id===next.owner);
+      displayLink='';message='';error=next.notice||(retainDraft?error:'');
+      if(next.record){
+        if(!retainDraft){
+          surfaceId=next.record.id;title=next.record.title;layout=structuredClone(next.record.draft);
+          saved=JSON.stringify({title,layout});
+        }
+        published=next.published;devices=next.devices;
+      }else{resetSurface();if(!surfaces.length)title='My first surface';}
+      loading=false;
+      const canonical=editorLocationURL(page.url,normalizeRoute(readEditorLocation(page.url)));
+      if(canonical.href!==page.url.href)void goto(canonical,{replace:true,reset:false});
+    });
+  });
+  beforeNavigate(navigation=>{
+    if(!user||navigation.willUnload)return;
+    const target=navigation.to?.url;
+    const inEditor=target&&/^\/editor(?:\/(?:photos|displays|integrations))?\/?$/.test(target.pathname);
+    const nextSurface=inEditor?(readEditorLocation(target).surface||surfaces[0]?.id||'new'):'';
+    if(inEditor&&nextSurface===(surfaceId||'new'))return;
+    if(busy||(dirty&&!confirm('Discard unsaved changes to this surface?')))navigation.cancel();
+  });
   onMount(()=>{
-    const remove=pb.authStore.onChange(()=>{user=pb.authStore.record;if(user)void initialize();else{loadedUser='';surfaces=[];surfaceId='';saved='';}});
-    if(pb.authStore.isValid){void pb.collection('users').authRefresh().then(initialize).catch(e=>{if(e.status===401||e.status===403)pb.authStore.clear();else{loading=false;error='Could not connect to the server. Reload to retry.';}});}
-    else{pb.authStore.clear();loading=false;}
+    let identity=pb.authStore.record?.id||'';
+    const remove=pb.authStore.onChange(()=>{
+      user=pb.authStore.record;
+      const nextIdentity=user?.id||'';
+      if(nextIdentity!==identity){
+        identity=nextIdentity;
+        loading=Boolean(user);
+        if(!user){surfaces=[];surfaceId='';saved='';appliedLoadId='';}
+        void invalidate('frame:editor');
+      }
+    });
+    if(!pb.authStore.isValid)pb.authStore.clear();
     const refresh=setInterval(()=>{if(user)void loadPhotos().catch(()=>{});},60000);
     return()=>{remove();clearInterval(refresh);};
   });
@@ -73,18 +113,21 @@
     if(!title.trim())throw new Error('Give this surface a name first.');
     const data={title:title.trim(),draft:JSON.parse(JSON.stringify(layout)),owner:user!.id};
     const record=surfaceId?await pb.collection('dashboards').update(surfaceId,data):await pb.collection('dashboards').create(data);
-    surfaceId=record.id;title=record.title;saved=JSON.stringify({title,layout});
+    surfaceId=record.id;
+    if(title.trim()===data.title)title=record.title;
+    saved=JSON.stringify({title:record.title,layout:data.draft});
+    await goto(editorLocationURL(page.url,normalizeRoute(route)),{replace:true,reset:false});
     surfaces=await pb.collection('dashboards').getFullList();
     return record;
   }
   async function saveDraft(){busy=true;error='';message='';try{await save();message='Draft saved. Your displays are unchanged.';}catch(e){error=errorMessage(e);}finally{busy=false;}}
   async function publish(){
     busy=true;error='';message='';
-    try{await save();const result=await pb.send(`/api/frame/publish/${surfaceId}`,{method:'POST'});published=JSON.stringify(layout);message=`Published revision ${result.revision}. Connected displays will update.`;}
+    try{const record=await save();const result=await pb.send(`/api/frame/publish/${surfaceId}`,{method:'POST'});published=JSON.stringify(record.draft);message=`Published revision ${result.revision}. Connected displays will update.`;}
     catch(e){error=errorMessage(e);}finally{busy=false;}
   }
   async function selectWidget(id:string){
-    selectedId=id;inspector='widget';
+    await navigate({widget:id,inspector:'widget'});
     await tick();
     document.querySelector('.inspector')?.scrollIntoView({block:'nearest',behavior:'instant'});
   }
@@ -103,16 +146,21 @@
     const widget=newWidget(type,position.x,position.y);layout.widgets.push(widget);
     void selectWidget(widget.id);
   }
-  function removeSelected(){layout.widgets=layout.widgets.filter(w=>w.id!==selectedId);selectedId='';}
+  function removeSelected(){layout.widgets=layout.widgets.filter(w=>w.id!==selectedId);void navigate({widget:''},true);}
   function resize(key:'x'|'y'|'w'|'h',event:Event){
     if(!selected)return;const input=event.currentTarget as HTMLInputElement;const value=Number(input.value)-(key==='x'||key==='y'?1:0);
     const next={...selected,[key]:value};
     if(!Number.isInteger(value)||next.x<0||next.y<0||next.w<1||next.h<1||next.x+next.w>12||next.y+next.h>8||overlaps(next,layout.widgets)){message='That position overlaps another widget or extends beyond the surface.';input.value=String(selected[key]+(key==='x'||key==='y'?1:0));return;}
     selected[key]=value;
   }
-  function newSurface(){
-    if(dirty&&!confirm('Discard unsaved changes?'))return;
-    surfaceId='';title=`Surface ${surfaces.length+1}`;layout=initialLayout();selectedId='';saved='';published='';devices=[];displayLink='';tab='layout';message='A new surface, ready to make yours.';
+  async function newSurface(){
+    if(!surfaceId){
+      if(dirty&&!confirm('Discard unsaved changes?'))return;
+      resetSurface();
+      await navigate(normalizeRoute({...route,tab:'layout',widget:'',inspector:'widget',view:'everyday'}),true);
+      message='A new surface, ready to make yours.';return;
+    }
+    if(await navigate({surface:'new',tab:'layout',widget:'',inspector:'widget',view:'everyday'}))message='A new surface, ready to make yours.';
   }
   async function createDisplay(){
     busy=true;error='';
@@ -132,12 +180,12 @@
 <svelte:window onbeforeunload={beforeUnload} />
 {#if !user}<Login />{:else}
 <div class="editor-shell">
-  <header class="topbar"><a href="/editor" class="brand" onclick={e=>{e.preventDefault();tab='layout';}}><span class="brand-mark"><Icon name="frame" size={23} /></span><span class="brand-wordmark">Frame<span>Dashboard</span></span></a><div class="surface-picker"><label class="sr-only" for="surface-picker">Choose surface</label><select id="surface-picker" value={surfaceId} onchange={async e=>{const select=e.currentTarget;await openSurface(select.value);select.value=surfaceId;}} disabled={busy||loading}>{#if !surfaceId}<option value="">New surface</option>{/if}{#each surfaces as surface}<option value={surface.id}>{surface.title}</option>{/each}</select><button class="quiet" onclick={newSurface} disabled={busy||loading} aria-label="Create surface"><Icon name="plus" size={15} /> New</button></div><span class="save-state" class:unsaved={dirty} class:published={!dirty&&!hasUnpublished}>{dirty?'Unsaved changes':hasUnpublished?'Draft · not published':'Published'}</span><div class="top-actions"><button onclick={saveDraft} disabled={busy||loading}><Icon name="save" size={16} />{busy?'Working…':'Save draft'}</button><button class="primary" onclick={publish} disabled={busy||loading}><Icon name="publish" size={16} />Publish surface</button><button class="quiet signout" onclick={logout}>Sign out</button></div></header>
-  <nav class="tabs" aria-label="Workspace"><div>{#each [['layout','Layout'],['photos','Photos'],['displays','Displays'],['integrations','Integrations']] as [value,label]}<button class:active={tab===value} aria-current={tab===value?'page':undefined} onclick={()=>tab=value as typeof tab}><Icon name={value as 'layout'|'photos'|'displays'|'integrations'} size={16} />{label}</button>{/each}</div><span>{surfaces.length} surface{surfaces.length===1?'':'s'} · 1920 × 1080 preview</span></nav>
+  <header class="topbar"><a href="/editor" class="brand" onclick={e=>{e.preventDefault();void navigate({tab:'layout'});}}><span class="brand-mark"><Icon name="frame" size={23} /></span><span class="brand-wordmark">Frame<span>Dashboard</span></span></a><div class="surface-picker"><label class="sr-only" for="surface-picker">Choose surface</label><select id="surface-picker" value={surfaceId} onchange={async e=>{const select=e.currentTarget;await openSurface(select.value);select.value=surfaceId;}} disabled={busy||opening}>{#if !surfaceId}<option value="">New surface</option>{/if}{#each surfaces as surface}<option value={surface.id}>{surface.title}</option>{/each}</select><button class="quiet" onclick={newSurface} disabled={busy||opening} aria-label="Create surface"><Icon name="plus" size={15} /> New</button></div><span class="save-state" class:unsaved={dirty} class:published={!dirty&&!hasUnpublished}>{dirty?'Unsaved changes':hasUnpublished?'Draft · not published':'Published'}</span><div class="top-actions"><button onclick={saveDraft} disabled={busy||opening}><Icon name="save" size={16} />{busy?'Working…':'Save draft'}</button><button class="primary" onclick={publish} disabled={busy||opening}><Icon name="publish" size={16} />Publish surface</button><button class="quiet signout" onclick={logout}>Sign out</button></div></header>
+  <nav class="tabs" aria-label="Workspace"><div>{#each [['layout','Layout'],['photos','Photos'],['displays','Displays'],['integrations','Integrations']] as [value,label]}<button class:active={tab===value} aria-current={tab===value?'page':undefined} onclick={()=>void navigate({tab:value as typeof tab})} disabled={busy||opening}><Icon name={value as 'layout'|'photos'|'displays'|'integrations'} size={16} />{label}</button>{/each}</div><span>{surfaces.length} surface{surfaces.length===1?'':'s'} · 1920 × 1080 preview</span></nav>
   {#if error}<div class="banner error" role="alert">{error}<button class="quiet" onclick={()=>error=''} aria-label="Dismiss error">Dismiss</button></div>{/if}
   {#if message}<div class="banner" role="status">{message}<button class="quiet" onclick={()=>message=''} aria-label="Dismiss message">Dismiss</button></div>{/if}
-  {#if loading}<div class="loading" role="status">Opening your workspace…</div>
-  {:else if tab==='photos'}<Photos onchanged={loadPhotos} />
+  {#if opening}<div class="loading" role="status">Opening your workspace…</div>
+  {:else if tab==='photos'}<Photos onchanged={loadPhotos} bind:album={()=>route.album,value=>{void navigate({album:value});}} />
   {:else if tab==='displays'}
     <section class="settings-page"><h1>A surface. Any screen.</h1><p>Pair a browser or photo frame with <strong>{title}</strong>. Displays can read its published layout, never your drafts or editor settings.</p><button class="primary" onclick={createDisplay} disabled={busy}>Create private display link</button>
     {#if displayLink}<div class="link-panel"><label>Open this link on the display<input readonly value={displayLink} onclick={e=>e.currentTarget.select()} /></label><div><button onclick={copyLink}>Copy link</button><a class="button" href={displayLink} target="_blank" rel="noreferrer">Open display</a></div><p>Shown only now. Anyone with this link can pair a screen. Revoke it below if shared accidentally.</p></div>{/if}
@@ -151,11 +199,11 @@
   {:else}
     <div class="workspace">
       {#if layout.theme.presentation !== 'horizon'}<aside class="widget-library"><h2>Make room.</h2><p class="muted">Add something useful.</p><div class="widget-list">{#each catalog as item}<button onclick={()=>add(item.type)}><span class="widget-icon" class:clock={item.type==='clock'} class:photos={item.type==='photos'} class:note={item.type==='note'} class:countdown={item.type==='countdown'} class:weather={item.type==='weather'}><Icon name={item.type} size={21} /></span><span class="widget-copy"><span>{item.title}</span><small>{item.description}</small></span><span class="add-symbol"><Icon name="plus" size={15} /></span></button>{/each}</div><div class="library-bottom"><Icon name="pointer" size={22} /><strong>A canvas for everyday.</strong><p>Drag widgets to move them. Drag the edges or corner to resize.</p><p>Use the inspector for precise sizes, or focus a resize handle and use the arrow keys.</p></div></aside>{:else}<aside class="widget-library"><h2>View settings</h2><p class="muted">Each view has its own clock, weather and photos. No widgets to add or resize.</p><p class="hint">Choose Dashboard to edit your widget layout. Its settings are kept separately.</p></aside>{/if}
-      <main class="canvas-workspace"><div class="canvas-heading"><div><label class="sr-only" for="surface-title">Surface name</label><input id="surface-title" class="title-input" maxlength="100" bind:value={title} /><p>{hasUnpublished?'Your draft. Publish when it feels right.':'This is the published layout for this surface.'}</p></div><button class="quiet" class:pressed={inspector==='theme'} onclick={()=>{if(layout.theme.presentation==='horizon')document.querySelector('.inspector')?.scrollIntoView({block:'start',behavior:'instant'});else inspector=inspector==='theme'?'widget':'theme';}}><Icon name="style" size={16} />{layout.theme.presentation==='horizon'?'View settings':'Surface style'}</button></div><div class="preset-picker"><label>Preset view<select aria-label="Preset view" value={layout.theme.presentation === 'horizon' ? layout.theme.horizonView || 'everyday' : 'grid'} onchange={e=>{const value=e.currentTarget.value;layout.theme.presentation=value==='grid'?'grid':'horizon';if(value!=='grid')layout.theme.horizonView=value as 'everyday'|'forecast'|'rotate';}}><option value="grid">Dashboard · widget layout</option><option value="everyday">Photo clock · today’s weather</option><option value="forecast">Forecast · next three days</option><option value="rotate">Rotate · photo clock + forecast</option></select></label><p class="hint">Save and publish to switch the frame. Rotation changes view every minute.</p></div>{#if layout.theme.presentation === 'horizon'}<Horizon {layout} {urls} mode="editor" preview forcedView={editingView} onposition={(view,region,position)=>{const preset=layout.presets?.[view];if(preset){preset.positions??={};preset.positions[region]=position;}}}/><div class="preset-sources"><button onclick={()=>document.querySelector('.inspector')?.scrollIntoView({block:'start',behavior:'instant'})}>Edit this view’s settings</button></div><p class="hint">Drag the clock or weather to move it; drag a corner to resize. Choose left or right alignment in View settings. Arrow keys also work; Escape cancels a drag. Each view keeps its own layout.</p>{:else}<Canvas bind:layout bind:selected={selectedId} {urls} onmessage={m=>message=m} />{/if}<div class="canvas-footer"><span>{layout.theme.presentation === 'horizon' ? 'Photo horizon · distance-reading preset' : '12 columns × 8 rows'}</span>{#if surfaceId&&!dirty}<a href={`/preview?surface=${encodeURIComponent(surfaceId)}`} target="_blank" rel="noreferrer">Open full-screen preview</a>{:else}<span>Save draft for full-screen preview</span>{/if}</div><div class="publish-note"><span class="status-dot" aria-hidden="true"></span><p>{hasUnpublished?'Changes stay here until you publish.':'Published layout · ready for paired displays.'}</p></div></main>
+      <main class="canvas-workspace"><div class="canvas-heading"><div><label class="sr-only" for="surface-title">Surface name</label><input id="surface-title" class="title-input" maxlength="100" bind:value={title} /><p>{hasUnpublished?'Your draft. Publish when it feels right.':'This is the published layout for this surface.'}</p></div><button class="quiet" class:pressed={inspector==='theme'} onclick={()=>{if(layout.theme.presentation==='horizon')document.querySelector('.inspector')?.scrollIntoView({block:'start',behavior:'instant'});else void navigate({inspector:inspector==='theme'?'widget':'theme'});}}><Icon name="style" size={16} />{layout.theme.presentation==='horizon'?'View settings':'Surface style'}</button></div><div class="preset-picker"><label>Preset view<select aria-label="Preset view" value={layout.theme.presentation === 'horizon' ? layout.theme.horizonView || 'everyday' : 'grid'} onchange={e=>{const value=e.currentTarget.value;layout.theme.presentation=value==='grid'?'grid':'horizon';if(value!=='grid')layout.theme.horizonView=value as 'everyday'|'forecast'|'rotate';}}><option value="grid">Dashboard · widget layout</option><option value="everyday">Photo clock · today’s weather</option><option value="forecast">Forecast · next three days</option><option value="rotate">Rotate · photo clock + forecast</option></select></label><p class="hint">Save and publish to switch the frame. Rotation changes view every minute.</p></div>{#if layout.theme.presentation === 'horizon'}<Horizon {layout} {urls} mode="editor" preview forcedView={editingView} onposition={(view,region,position)=>{const preset=layout.presets?.[view];if(preset){preset.positions??={};preset.positions[region]=position;}}}/><div class="preset-sources"><button onclick={()=>document.querySelector('.inspector')?.scrollIntoView({block:'start',behavior:'instant'})}>Edit this view’s settings</button></div><p class="hint">Drag the clock or weather to move it; drag a corner to resize. Choose left or right alignment in View settings. Arrow keys also work; Escape cancels a drag. Each view keeps its own layout.</p>{:else}<Canvas bind:layout bind:selected={()=>selectedId,value=>{void navigate({widget:value,inspector:'widget'});}} {urls} onmessage={m=>message=m} />{/if}<div class="canvas-footer"><span>{layout.theme.presentation === 'horizon' ? 'Photo horizon · distance-reading preset' : '12 columns × 8 rows'}</span>{#if surfaceId&&!dirty}<a href={`/preview?surface=${encodeURIComponent(surfaceId)}`} target="_blank" rel="noreferrer">Open full-screen preview</a>{:else}<span>Save draft for full-screen preview</span>{/if}</div><div class="publish-note"><span class="status-dot" aria-hidden="true"></span><p>{hasUnpublished?'Changes stay here until you publish.':'Published layout · ready for paired displays.'}</p></div></main>
       <aside class="inspector"><div class="inspector-heading"><h2>{layout.theme.presentation==='horizon' ? 'View settings' : inspector==='theme'?'Surface style':'Widget settings'}</h2>{#if layout.theme.presentation!=='horizon'&&selected&&inspector==='widget'}<span>{selected.type}</span>{/if}</div>
         <SeasonalSettings bind:theme={layout.theme}/>
         {#if layout.theme.presentation==='horizon'}
-          {#if layout.theme.horizonView==='rotate'}<label>Settings for<select aria-label="Settings for" bind:value={presetEditing}><option value="everyday">Photo clock</option><option value="forecast">Forecast</option></select></label>{/if}
+          {#if layout.theme.horizonView==='rotate'}<label>Settings for<select aria-label="Settings for" value={presetEditing} onchange={event=>void navigate({view:event.currentTarget.value as PresetView})}><option value="everyday">Photo clock</option><option value="forecast">Forecast</option></select></label>{/if}
           <h3>{editingView==='forecast'?'Forecast':'Photo clock'}</h3>
           {#if layout.presets?.[editingView]}{#key editingView}<PresetSettingsPanel bind:settings={layout.presets[editingView]!} view={editingView} {photos} {urls}/>{/key}{/if}
         {:else if inspector==='theme'}
@@ -170,7 +218,7 @@
           {:else if selected.type==='countdown'}<label>Count down to<input type="date" bind:value={selected.settings.target} /></label>
           {:else if selected.type==='photos'}<label>Seasonal photo treatment<select aria-label="Seasonal photo treatment" value={selected.settings.photoTreatment || ''} onchange={e=>{selected.settings.photoTreatment=e.currentTarget.value as NonNullable<typeof selected.settings.photoTreatment> || undefined;}}><option value="">Follow holiday</option><option value="frame">Haunted picture frame</option><option value="filmstrip">Horror filmstrip</option><option value="window">House-window photograph</option><option value="mantel">Christmas mantel frame</option><option value="wrapped">Wrapped photograph</option><option value="tree">Photos on the tree</option></select></label><label>Photo presentation<select aria-label="Photo presentation" value={selected.settings.photoStyle || 'full-bleed'} onchange={e=>{selected.settings.photoStyle=e.currentTarget.value as 'full-bleed'|'polaroid';}}><option value="full-bleed">Full bleed</option><option value="polaroid">Polaroid</option></select></label><label>Change photo every<select bind:value={selected.settings.interval}>{#each [5,10,15,30,60,300] as value}<option {value}>{value<60?`${value} seconds`:`${value/60} minute${value===60?'':'s'}`}</option>{/each}</select></label><label>Image fit<select bind:value={selected.settings.fit}><option value="cover">Fill & crop</option><option value="contain">Fit whole photo</option></select></label><label class="checkbox"><input type="checkbox" bind:checked={selected.settings.shuffle} /> Shuffle photos</label><fieldset class="photo-selection"><legend>Slideshow photos · {selected.settings.photoIds?.length||0}</legend>{#each photos as photo}<label><input type="checkbox" value={photo.id} bind:group={selected.settings.photoIds} /><img src={urls[photo.id]} alt="" /><span>{photo.caption||'Untitled photo'}</span></label>{:else}<p class="hint">Upload your first photos in the Photos tab.</p>{/each}</fieldset>
           {/if}<button class="danger remove-widget" onclick={removeSelected}><Icon name="trash" size={15} />Remove widget</button>
-        {:else}<div class="inspector-empty"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m5 3 14 9-7 1-3 7z"/></svg><h3>Pick a little detail.</h3><p>Select a widget on the canvas to change its content, size and position.</p><button onclick={()=>inspector='theme'}>Customize surface style</button></div>{/if}
+        {:else}<div class="inspector-empty"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m5 3 14 9-7 1-3 7z"/></svg><h3>Pick a little detail.</h3><p>Select a widget on the canvas to change its content, size and position.</p><button onclick={()=>void navigate({inspector:'theme'})}>Customize surface style</button></div>{/if}
       </aside>
     </div>
   {/if}

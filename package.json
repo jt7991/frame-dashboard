@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "prepare": "node -e \"if (require('node:fs').existsSync('vite.config.ts')) require('node:child_process').execSync('svelte-kit sync', { stdio: 'inherit' })\"",
     "dev": "vite",
     "dev:backend": ".tools/pocketbase serve --http=127.0.0.1:8090 --dir=.local/pb_data --hooksDir=pb_hooks --migrationsDir=pb_migrations --hooksPool=4",
     "test": "node --test tests/*.test.mjs",
@@ -11,13 +12,17 @@
     "tools:install": "node scripts/install-pocketbase.mjs",
     "test:browser": "npm run build && node scripts/device-integration-check.mjs",
     "test:door": "npm run build && node scripts/door-integration-check.mjs",
+    "test:navigation": "npm run build && node scripts/navigation-integration-check.mjs",
     "test:resize": "node scripts/resize-check.mjs",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json"
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.node.json"
   },
   "devDependencies": {
+    "@opentelemetry/api": "1.9.0",
     "@playwright/test": "^1.64.1",
+    "@sveltejs/adapter-static": "4.0.0",
+    "@sveltejs/kit": "3.1.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.0",
     "@tsconfig/svelte": "^5.0.8",
     "@types/node": "^24.13.3",

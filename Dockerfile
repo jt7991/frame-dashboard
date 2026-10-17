@@ -3,7 +3,7 @@ FROM node:24-alpine AS frontend
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
-COPY index.html vite.config.ts svelte.config.js tsconfig*.json ./
+COPY vite.config.ts tsconfig*.json ./
 COPY src ./src
 COPY public ./public
 RUN npm run check && npm run build

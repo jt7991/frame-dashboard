@@ -1,15 +1,23 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import PocketBase, { BaseAuthStore } from 'pocketbase';
   import Surface from './lib/Surface.svelte';
-  import { editorPB as pb, photoUrls, errorMessage } from './lib/pb';
+  import { editorPB, photoUrls, errorMessage } from './lib/pb';
   import { einkFrame } from './lib/eink';
   import { layoutPhotoIds, type Layout } from './lib/layout';
+  import { editorLocationURL, readEditorLocation } from './lib/editor-navigation';
+  const editorURL = new URL(location.href);
+  const backLocation = editorLocationURL(editorURL,readEditorLocation(editorURL));
+  const backURL = backLocation.pathname + backLocation.search;
   const eink = einkFrame(location.search);
   let layout = $state<Layout | null>(null);
   let urls = $state<Record<string,string>>({});
   let message = $state('Opening your saved draft…');
   onMount(() => {
     let disposed = false;
+    const pb = new PocketBase(editorPB.baseURL, new BaseAuthStore());
+    pb.authStore.save(editorPB.authStore.token, editorPB.authStore.record);
+    const owner = pb.authStore.record?.id;
     async function load() {
       try {
         if (!pb.authStore.isValid) { message='Sign in to the editor to preview your saved draft.'; return; }
@@ -21,15 +29,15 @@
         const ids = layoutPhotoIds(nextLayout);
         const photos = ids.length ? await pb.collection('photos').getFullList({filter:ids.map(id=>pb.filter('id = {:id}',{id})).join(' || ')}) : [];
         const nextUrls = await photoUrls(pb,photos);
-        if (!disposed) { layout=nextLayout; urls=nextUrls; }
+        if (!disposed && editorPB.authStore.record?.id === owner) { layout=nextLayout; urls=nextUrls; }
       } catch(error) { if (!disposed) message=errorMessage(error); }
     }
     void load(); return()=>{disposed=true;};
   });
 </script>
 <svelte:head><title>Frame Dashboard · Saved draft preview</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
-{#if layout}<Surface {layout} {urls} label="Saved draft preview" mode="editor" />{:else}<main class="preview-waiting" class:eink><h1>Preview your surface.</h1><p role="status">{message}</p><a href="/editor">Open editor</a></main>{/if}
-{#if !eink}<aside class="preview-controls" aria-label="Preview controls"><span>Saved draft · not published</span><a href="/editor">Back to editor</a></aside>{/if}
+{#if layout}<Surface {layout} {urls} label="Saved draft preview" mode="editor" />{:else}<main class="preview-waiting" class:eink><h1>Preview your surface.</h1><p role="status">{message}</p><a href={backURL}>Open editor</a></main>{/if}
+{#if !eink}<aside class="preview-controls" aria-label="Preview controls"><span>Saved draft · not published</span><a href={backURL}>Back to editor</a></aside>{/if}
 <style>
   .preview-waiting { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:32px; text-align:center; }
   .preview-waiting.eink { background:#fff; color:#000; }
