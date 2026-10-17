@@ -23,6 +23,9 @@ test('Frame requires an HTTPS origin, with HTTP allowed only on explicit loopbac
 test('config fails closed without echoing secrets; state and video are local to this package', () => {
   assert.throws(() => readConfig({ ...env, FRAME_BRIDGE_PASSWORD: '' }), /missing_FRAME_BRIDGE_PASSWORD/);
   assert.throws(() => readConfig({ ...env, EUFY_P2P: 'remote' }), /invalid_EUFY_P2P/);
+  assert.equal(readConfig(env).videoCrop, 'none');
+  assert.equal(readConfig({ ...env, EUFY_VIDEO_CROP: 'top-half' }).videoCrop, 'top-half');
+  assert.throws(() => readConfig({ ...env, EUFY_VIDEO_CROP: 'crop=private' }), /invalid_EUFY_VIDEO_CROP/);
   assert.throws(() => readConfig({ ...env, EUFY_DEVICE_SERIAL: '../../secret' }), /invalid_EUFY_DEVICE_SERIAL/);
   assert.match(readConfig(env).stateDir, /bridge[/\\]eufy[/\\]\.state$/);
   assert.equal(errorCode(new Error('token=private password=private')), 'internal_failure');

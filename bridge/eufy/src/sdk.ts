@@ -96,6 +96,8 @@ export class EufyDriver implements LiveDriver {
         if (!this.live) void this.stop().catch(() => {});
         return;
       }
+      log(metadata.videoCodec === 0 ? "Camera stream codec: H.264." :
+        metadata.videoCodec === 1 ? "Camera stream codec: H.265; transcoding to H.264." : "Camera stream codec: unknown (unsupported).");
       const source: LiveSource = { video, audio, codec: metadata.videoCodec, fps: metadata.videoFPS };
       this.live = source;
       this.pending.resolve(source);

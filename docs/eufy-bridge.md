@@ -4,7 +4,7 @@ Prefer an AI to handle the commands? Start with [the copyable AI setup prompts](
 
 This optional relay runs on an always-on Windows PC for the **T8213 battery doorbell with T8010/HomeBase 2**. A ring or person push signal opens a real, silent P2P live stream and sends short video segments to Frame. It does not use notification thumbnails, recordings, RTSP, or a simulated video feed.
 
-**Experimental and hardware-unverified.** The implementation has been checked against the published `eufy-security-client` **4.1.1-1** API and tested with synthetic H.264 through real FFmpeg. It has not been connected to this doorbell/HomeBase or tested on Windows hardware. The SDK lists these models, but its [README](https://github.com/bropat/eufy-security-client#readme) warns that Eufy is retiring legacy endpoints. This release is a temporary stopgap; login, discovery, push, or P2P may stop working without warning. Completing the hardware checklist below is required before claiming this setup works.
+**Experimental and hardware-unverified.** The implementation has been checked against the published `eufy-security-client` **4.1.1-1** API. Software tests exercise synthetic H.264 and H.265 input through real FFmpeg, including on Windows; these do not establish real doorbell/HomeBase playback or trigger compatibility. The SDK lists these models, but its [README](https://github.com/bropat/eufy-security-client#readme) warns that Eufy is retiring legacy endpoints. This release is a temporary stopgap; login, discovery, push, or P2P may stop working without warning. Completing the hardware checklist below is required before claiming this setup works.
 
 ## What runs where
 
@@ -18,8 +18,8 @@ Each accepted event:
 
 1. Creates a Frame event with a UUID that remains unchanged across retries.
 2. Requests `startStationLivestream` for exactly `EUFY_DEVICE_SERIAL`.
-3. Accepts SDK codec **H.264 (`0`)** and verifies the raw Annex B prefix. H.265 (`1`), unknown codecs, and container input fail clearly. There is no codec fallback; choose a compatible streaming quality in the Eufy app if the device offers one, then repeat the trial.
-4. Discards audio and transcodes with FFmpeg/libx264 to baseline H.264, `yuv420p`, at most 1280×720, 15 fps, and a fixed 30-frame GOP. Two-second MPEG-TS HLS segments target roughly 250 KB each with a controlled bitrate, well below the 2 MB upload limit.
+3. Accepts SDK codecs **H.264 (`0`)** and **H.265/HEVC (`1`)** and verifies a raw Annex B prefix and codec-specific NAL header. FFmpeg uses the matching raw input demuxer; unknown codecs and container input fail clearly without guessing another format. H.265 input requires FFmpeg's HEVC decoder and is transcoded to H.264 for displays. No H.265 encoder is needed for the relay; the synthetic HEVC test fixture uses libx265.
+4. Discards audio and transcodes with FFmpeg/libx264 to baseline H.264, `yuv420p`, at most 1280×720, 15 fps, and a fixed 30-frame GOP. Optional `EUFY_VIDEO_CROP=top-half` removes the lower half of a stacked dual-camera feed before scaling/uploading, keeping the upper camera's proportions; the default `none` preserves the full feed. Two-second MPEG-TS HLS segments target roughly 250 KB each with a controlled bitrate, well below the 2 MB upload limit.
 5. Uploads only entries published in FFmpeg's completed playlist, strictly in sequence. An upload retries its same sequence; it never skips a failed file. A segment must finish uploading within six seconds of file completion, with at most five seconds spent uploading it. A slow link aborts the session instead of accumulating stale video.
 6. Stops capture/upload by 45 seconds from the event, posts stop on completion or failure, removes its temporary video, and returns to waiting. Frame independently expires the event at 60 seconds and eventually deletes expired media.
 
@@ -36,12 +36,15 @@ There is **no sound, microphone access, two-way talk, visitor departure detectio
    ```
 
    Use another new directory if `C:\Frame` already exists; do not overwrite it or discard changes in an existing checkout. Alternatively, open the repository on GitHub, select `main`, and use **Code → Download ZIP**, then extract into a new private directory. Sign in privately if repository access requires authentication; never embed a token in the clone URL. Confirm `bridge/eufy/package.json` and this document are present. Use the same Windows user for initial login and scheduled execution. Keep the PC awake and connected to the network; a sleeping/offline PC cannot relay events.
-2. Install Node.js **24 or newer** (24 LTS recommended), and a trusted FFmpeg Windows build containing **libx264**, the HLS muxer, and `ffprobe`. Add its `bin` directory to PATH or set `FFMPEG_PATH` to the full executable path. Verify in PowerShell:
+2. Install Node.js **24 or newer** (24 LTS recommended), and a trusted FFmpeg Windows build containing **libx264**, the HEVC decoder/raw demuxer for H.265 cameras, the HLS muxer, and `ffprobe`. The software media tests additionally require libx265 to generate their synthetic H.265 input. Add its `bin` directory to PATH or set `FFMPEG_PATH` to the full executable path. Verify in PowerShell:
 
    ```powershell
    node --version
    ffmpeg -version
    ffmpeg -hide_banner -encoders | Select-String libx264
+   ffmpeg -hide_banner -decoders | Select-String '\bhevc\b'
+   ffmpeg -hide_banner -demuxers | Select-String '\bhevc\b'
+   ffmpeg -hide_banner -encoders | Select-String libx265
    ffprobe -version
    ```
 
@@ -69,6 +72,8 @@ There is **no sound, microphone access, two-way talk, visitor departure detectio
    EUFY_COUNTRY=US
    FFMPEG_PATH="C:\ffmpeg\bin\ffmpeg.exe"
    EUFY_P2P=quickest
+   # Optional for a vertically stacked dual-camera feed:
+   EUFY_VIDEO_CROP=top-half
    ```
 
    Replace the serial placeholder with the actual alphanumeric serial. Quote passwords with spaces or `#`; use the other quote type if the value contains a quote. Node's native env-file parser loads `.env` from the working directory. Do not paste credentials into command arguments, screenshots, tickets, or chat.
@@ -114,6 +119,8 @@ Logs intentionally contain only fixed status/error messages and segment counts. 
 
 ## Live-video proof checklist
 
+Initial Windows trial on 2026-10-17 (Node 24.21.0, FFmpeg 9.0.2): the T8213/HomeBase 2 supplied H.265 input. The relay transcoded and uploaded real video, stopped at its local 45-second limit, and removed temporary video. The owner confirmed moving muted playback, return to the dashboard, and a subsequent physical-ring session with the upper-camera crop. All 25 standalone relay software tests passed. Person-only activation, overlapping triggers, additional guard modes, failure/expiry behavior on the physical display, and unattended startup remain unverified; firmware versions, account role and display latency were not recorded. This initial result does not complete the checklist or establish long-term SDK compatibility.
+
 Record the date, Windows/Node/FFmpeg versions, doorbell/HomeBase firmware, account role, and selected streaming quality without sharing secrets. Until all applicable items pass, keep the deployment labeled experimental/hardware-unverified.
 
 - [ ] `npm run check` and `npm test` pass on the Windows PC. The media test needs FFmpeg and ffprobe on PATH (`FFMPEG_PATH` and `FFPROBE_PATH` can override test executable paths).
@@ -125,4 +132,4 @@ Record the date, Windows/Node/FFmpeg versions, doorbell/HomeBase firmware, accou
 - [ ] A slow/unavailable Frame link aborts without skipping sequence numbers or replaying stale video. Disconnect during startup and upload, revoke a bridge credential, and stop/kill the relay; verify bounded failure and eventual expiry. Restore access and repeat a new event.
 - [ ] Test unattended restart through Task Scheduler, sleep/wake, firewall/network policy, and a competing Eufy app viewer. Assess doorbell battery use over a realistic day before relying on it.
 
-If manual live fails, first check the selected serial, live-view permission in the official app, supported H.264 metadata, network/P2P access, and the SDK's current API-retirement status. If manual live works but a physical ring does not, check push connectivity, account-specific notification permissions, and guard-mode settings. This integration cannot guarantee operation after Eufy retires the required endpoints.
+If manual live fails, first check the selected serial, live-view permission in the official app, supported H.264/H.265 metadata and raw stream format, FFmpeg HEVC decoding support for H.265 input, network/P2P access, and the SDK's current API-retirement status. If manual live works but a physical ring does not, check push connectivity, account-specific notification permissions, and guard-mode settings. This integration cannot guarantee operation after Eufy retires the required endpoints.

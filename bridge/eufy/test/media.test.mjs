@@ -24,17 +24,19 @@ test('only complete playlist entries are uploadable; .tmp and path traversal can
   }
 });
 
-test('FFmpeg args transcode H264 to bounded silent baseline HLS with a fixed GOP', () => {
-  const args = ffmpegArgs(0, 15, 'C:\\private video');
+for (const [codec, format] of [[0, 'h264'], [1, 'hevc']]) {
+test(`FFmpeg args transcode ${format} to bounded silent baseline H264 HLS with a fixed GOP`, () => {
+  const args = ffmpegArgs(codec, 15, 'C:\\private video');
   const value = (flag) => args[args.indexOf(flag) + 1];
-  for (const [flag, expected] of Object.entries({ '-f': 'h264', '-c:v': 'libx264', '-profile:v': 'baseline', '-pix_fmt': 'yuv420p',
+  for (const [flag, expected] of Object.entries({ '-f': format, '-c:v': 'libx264', '-profile:v': 'baseline', '-pix_fmt': 'yuv420p',
     '-g': '30', '-keyint_min': '30', '-hls_time': '2', '-hls_segment_type': 'mpegts', '-t': '45' })) assert.equal(value(flag), expected);
   assert.ok(args.includes('-an')); assert.equal(args.filter((arg) => arg === '-i').length, 1);
   assert.match(value('-vf'), /1280/); assert.match(value('-vf'), /720/);
   assert.match(value('-hls_flags'), /temp_file/);
-  for (const codec of [-1, 1, 2]) assert.throws(() => ffmpegArgs(codec, 15, '.'), /unsupported_video_codec_requires_H264/);
-  assert.throws(() => ffmpegArgs(0, 0, '.'), /invalid_video_framerate/);
+  for (const unknown of [-1, 2, NaN]) assert.throws(() => ffmpegArgs(unknown, 15, '.'), /unsupported_video_codec_requires_H264_or_H265/);
+  assert.throws(() => ffmpegArgs(codec, 0, '.'), /invalid_video_framerate/);
 });
+}
 
 test('raw stream guard accepts split Annex B start codes and rejects containers', async () => {
   const input = [Buffer.from([0, 0]), Buffer.from([0, 1, 0x67, 0x42, 0, 0x1f])];
@@ -46,14 +48,44 @@ test('raw stream guard accepts split Annex B start codes and rejects containers'
   await assert.rejects(pipeline(Readable.from([Buffer.from('not MP4 or h264')]), invalid), /video_is_not_raw_Annex_B_H264/);
 });
 
-test('real FFmpeg fixture produces independently decodable <=720p silent baseline two-second segments', { timeout: 30_000 }, async () => {
+test('HEVC guard handles split two-byte headers and rejects malformed, truncated and container input', async () => {
+  for (const prefix of [[0, 0, 1], [0, 0, 0, 1]]) {
+    const raw = Buffer.from([...prefix, 0x40, 0x01, 0x0c]); // VPS, layer 0, temporal_id_plus1 1
+    for (let split = 1; split < raw.length; split++) {
+      const output = [];
+      const guard = new AnnexBGuard(1); guard.on('data', (chunk) => output.push(chunk));
+      await pipeline(Readable.from([raw.subarray(0, split), raw.subarray(split)]), guard);
+      assert.deepEqual(Buffer.concat(output), raw);
+    }
+  }
+  for (const raw of [Buffer.from('not raw HEVC'), Buffer.alloc(0),
+    Buffer.from([0, 0, 0, 1, 0x40]), // missing second header byte
+    Buffer.from([0, 0, 0, 1, 0xc0, 0x01]), // forbidden bit
+    Buffer.from([0, 0, 0, 1, 0x40, 0x00]), // temporal_id_plus1 must not be zero
+    Buffer.from([0, 0, 0, 1, 0x67, 0x42])]) { // H264 SPS / reserved HEVC NAL type
+    const guard = new AnnexBGuard(1); guard.resume();
+    await assert.rejects(pipeline(Readable.from([raw]), guard), /video_is_not_raw_Annex_B_H265/);
+  }
+  const h264 = new AnnexBGuard(0); h264.resume();
+  await assert.rejects(pipeline(Readable.from([Buffer.from([0, 0, 0, 1, 0x40, 0x01])]), h264), /video_is_not_raw_Annex_B_H264/);
+  assert.throws(() => new AnnexBGuard(-1), /unsupported_video_codec/);
+});
+
+for (const [codec, format, fixtureEncoder] of [[0, 'h264', 'libx264'], [1, 'hevc', 'libx265']]) {
+for (const crop of ['none', 'top-half']) {
+test(`real ${format} ${crop} FFmpeg fixture produces independently decodable <=720p silent baseline H264 two-second segments`, { timeout: 30_000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'frame-eufy-media-'));
   const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
   const ffprobe = process.env.FFPROBE_PATH || 'ffprobe';
   try {
-    const rawPath = join(dir, 'fixture.h264');
-    await exec(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=20', '-t', '6',
-      '-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-f', 'h264', rawPath], { timeout: 15_000 });
+    const rawPath = join(dir, `fixture.${format}`);
+    const fixture = crop === 'top-half'
+      ? 'color=c=red:size=1920x2160:rate=20,drawbox=x=0:y=ih/2:w=iw:h=ih/2:color=blue:t=fill'
+      : 'testsrc2=size=1920x1080:rate=20';
+    await exec(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', fixture, '-t', '6',
+      '-an', '-c:v', fixtureEncoder, '-preset', 'ultrafast',
+      ...(codec === 1 ? ['-x265-params', 'pools=1:frame-threads=1:log-level=error'] : []),
+      '-pix_fmt', 'yuv420p', '-f', format, rawPath], { timeout: 15_000 });
     const raw = await readFile(rawPath);
     const uploads = [], stops = [];
     let discardedAudio = 0, driverStops = 0;
@@ -61,7 +93,7 @@ test('real FFmpeg fixture produces independently decodable <=720p silent baselin
       async open() {
         const audio = Readable.from([Buffer.from('audio must never reach uploads')]);
         audio.on('data', (chunk) => { discardedAudio += chunk.length; });
-        return { video: Readable.from([raw]), audio, codec: 0, fps: 20 };
+        return { video: Readable.from([raw]), audio, codec, fps: 20 };
       },
       async stop() { driverStops++; },
     };
@@ -73,7 +105,7 @@ test('real FFmpeg fixture produces independently decodable <=720p silent baselin
       async upload(_id, sequence, duration, bytes) { uploads.push({ sequence, duration, bytes }); },
       async stop(id) { stops.push(id); },
     };
-    const relay = new Relay({ serial: 'test', ffmpeg, tempDir: dir }, driver, api);
+    const relay = new Relay({ serial: 'test', ffmpeg, tempDir: dir, videoCrop: crop }, driver, api);
     assert.equal(relay.signal('test', true, 'ring'), true);
     assert.equal(await relay.idle(), true);
     assert.equal(uploads.length, 3);
@@ -93,9 +125,18 @@ test('real FFmpeg fixture produces independently decodable <=720p silent baselin
       assert.equal(video.pix_fmt, 'yuv420p'); assert.equal(video.width, 1280); assert.equal(video.height, 720);
       assert.ok(Math.abs(Number(probe.format.duration) - 2) < 0.1);
       await exec(ffmpeg, ['-v', 'error', '-i', path, '-f', 'null', '-'], { timeout: 5000 });
+      if (crop === 'top-half') {
+        const { stdout: pixels } = await exec(ffmpeg, ['-v', 'error', '-i', path, '-frames:v', '1',
+          '-vf', 'scale=8:8', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { timeout: 5000, encoding: 'buffer' });
+        assert.equal(pixels.length, 8 * 8 * 3);
+        for (let pixel = 0; pixel < pixels.length; pixel += 3) {
+          assert.ok(pixels[pixel] > 200 && pixels[pixel + 1] < 40 && pixels[pixel + 2] < 40,
+            'only the red upper camera remains; the blue lower camera must be absent');
+        }
+      }
     }
     const attempted = [];
-    const failing = new Relay({ serial: 'test', ffmpeg, tempDir: dir }, driver, {
+    const failing = new Relay({ serial: 'test', ffmpeg, tempDir: dir, videoCrop: crop }, driver, {
       ...api,
       async upload(_id, sequence) { attempted.push(sequence); if (sequence === 1) throw new Error('simulated upload failure'); },
     });
@@ -105,3 +146,5 @@ test('real FFmpeg fixture produces independently decodable <=720p silent baselin
     assert.ok((await readdir(dir)).every((name) => !name.startsWith('live-')), 'both sessions remove all temporary video');
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
+}
+}

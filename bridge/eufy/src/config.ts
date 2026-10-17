@@ -1,12 +1,13 @@
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { RelayError } from "./core.js";
+import type { VideoCrop } from "./media.js";
 
 export const ROOT = fileURLToPath(new URL("../", import.meta.url));
 export interface Config {
   frameUrl: string; frameEmail: string; framePassword: string;
   eufyEmail: string; eufyPassword: string; serial: string; country: string;
-  p2p: "local" | "quickest"; ffmpeg: string; stateDir: string; tempDir: string;
+  p2p: "local" | "quickest"; ffmpeg: string; videoCrop: VideoCrop; stateDir: string; tempDir: string;
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -28,9 +29,11 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   if (!/^[A-Z]{2}$/.test(country)) throw new RelayError("invalid_EUFY_COUNTRY");
   const p2p = env.EUFY_P2P || "quickest";
   if (p2p !== "local" && p2p !== "quickest") throw new RelayError("invalid_EUFY_P2P");
+  const videoCrop = env.EUFY_VIDEO_CROP || "none";
+  if (videoCrop !== "none" && videoCrop !== "top-half") throw new RelayError("invalid_EUFY_VIDEO_CROP");
   return {
     frameUrl: url.origin, frameEmail: required("FRAME_BRIDGE_EMAIL"), framePassword: required("FRAME_BRIDGE_PASSWORD"),
     eufyEmail: required("EUFY_EMAIL"), eufyPassword: required("EUFY_PASSWORD"), serial, country, p2p,
-    ffmpeg: env.FFMPEG_PATH || "ffmpeg", stateDir: resolve(ROOT, ".state"), tempDir: resolve(ROOT, ".tmp"),
+    ffmpeg: env.FFMPEG_PATH || "ffmpeg", videoCrop, stateDir: resolve(ROOT, ".state"), tempDir: resolve(ROOT, ".tmp"),
   };
 }

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { FrameApi } from "./api.js";
 import { deadlineSignal, delay, errorCode, log, RelayError, type Kind, type RemoteEvent } from "./core.js";
-import { HlsEncoder, parsePlaylist } from "./media.js";
+import { HlsEncoder, parsePlaylist, type VideoCrop } from "./media.js";
 
 export interface LiveSource { video: Readable; audio: Readable; codec: number; fps: number }
 export interface LiveDriver {
@@ -12,7 +12,7 @@ export interface LiveDriver {
   stop(): Promise<void>;
 }
 type RelayApi = Pick<FrameApi, "createEvent" | "upload" | "stop">;
-interface RelayConfig { serial: string; ffmpeg: string; tempDir: string }
+interface RelayConfig { serial: string; ffmpeg: string; tempDir: string; videoCrop?: VideoCrop }
 
 export class Relay {
   private active?: Promise<void>;
@@ -60,7 +60,7 @@ export class Relay {
       const source = await this.driver.open(deadlineSignal(startupDeadline, lifetime));
       source.audio.on("error", () => {}); source.audio.resume();
       directory = await mkdtemp(join(this.config.tempDir, "live-"));
-      encoder = new HlsEncoder(this.config.ffmpeg, directory, source.codec, source.fps, source.video);
+      encoder = new HlsEncoder(this.config.ffmpeg, directory, source.codec, source.fps, source.video, this.config.videoCrop);
       live: while (!lifetime.aborted && Date.now() < expires) {
         encoder.check();
         if (next === 0 && Date.now() >= startupDeadline) throw new RelayError("live_startup_exceeded_15_seconds");

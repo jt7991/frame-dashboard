@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { bounded, deadlineSignal, RelayError } from "./core.js";
 
 export interface Segment { sequence: number; duration: number; filename: string }
+export type VideoCrop = "none" | "top-half";
 
 export function parsePlaylist(text: string): Segment[] {
   const lines = text.split("\n");
@@ -34,13 +35,21 @@ export function parsePlaylist(text: string): Segment[] {
   return segments;
 }
 
-export function ffmpegArgs(codec: number, fps: number, directory: string): string[] {
-  if (codec !== 0) throw new RelayError("unsupported_video_codec_requires_H264");
+function inputFormat(codec: number): "h264" | "hevc" {
+  if (codec === 0) return "h264";
+  if (codec === 1) return "hevc";
+  throw new RelayError("unsupported_video_codec_requires_H264_or_H265");
+}
+
+export function ffmpegArgs(codec: number, fps: number, directory: string, crop: VideoCrop = "none"): string[] {
+  const format = inputFormat(codec);
+  if (crop !== "none" && crop !== "top-half") throw new RelayError("invalid_EUFY_VIDEO_CROP");
+  const cropFilter = crop === "top-half" ? "crop=iw:trunc(ih/4)*2:0:0," : "";
   if (!Number.isFinite(fps) || fps < 1 || fps > 60) throw new RelayError("invalid_video_framerate");
   return [
     "-hide_banner", "-loglevel", "error", "-nostdin", "-fflags", "+genpts", "-probesize", "65536", "-analyzeduration", "1000000",
-    "-f", "h264", "-r", String(fps), "-i", "pipe:0", "-map", "0:v:0", "-an",
-    "-vf", "scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,fps=15",
+    "-f", format, "-r", String(fps), "-i", "pipe:0", "-map", "0:v:0", "-an",
+    "-vf", cropFilter + "scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,fps=15",
     "-c:v", "libx264", "-preset", "veryfast", "-tune", "zerolatency",
     "-profile:v", "baseline", "-level:v", "3.1", "-pix_fmt", "yuv420p",
     "-b:v", "1000k", "-maxrate", "1400k", "-bufsize", "2000k",
@@ -54,21 +63,31 @@ export function ffmpegArgs(codec: number, fps: number, directory: string): strin
 export class AnnexBGuard extends Transform {
   private prefix = Buffer.alloc(0);
   private verified = false;
+  constructor(private readonly codec: number = 0) {
+    super();
+    inputFormat(codec);
+  }
+  private invalidStream(): RelayError {
+    return new RelayError(this.codec === 0 ? "video_is_not_raw_Annex_B_H264" : "video_is_not_raw_Annex_B_H265");
+  }
   override _transform(chunk: Buffer, _encoding: BufferEncoding, callback: TransformCallback): void {
     if (this.verified) { callback(null, chunk); return; }
     this.prefix = Buffer.concat([this.prefix, chunk]);
-    if (this.prefix.length < 5) { callback(); return; }
+    if (this.prefix.length < (this.codec === 0 ? 5 : 6)) { callback(); return; }
     const offset = this.prefix.subarray(0, 3).equals(Buffer.from([0, 0, 1])) ? 3 :
       this.prefix.subarray(0, 4).equals(Buffer.from([0, 0, 0, 1])) ? 4 : -1;
     const header = offset < 0 ? 0 : this.prefix[offset]!;
-    if (offset < 0 || (header & 0x80) !== 0 || (header & 31) < 1 || (header & 31) > 23) {
-      callback(new RelayError("video_is_not_raw_Annex_B_H264")); return;
+    // HEVC has a two-byte NAL header: validate its type range and temporal_id_plus1.
+    const validNal = this.codec === 0 ? (header & 31) >= 1 && (header & 31) <= 23 :
+      ((header >> 1) & 63) <= 40 && (this.prefix[offset + 1]! & 7) !== 0;
+    if (offset < 0 || (header & 0x80) !== 0 || !validNal) {
+      callback(this.invalidStream()); return;
     }
     this.verified = true;
     callback(null, this.prefix); this.prefix = Buffer.alloc(0);
   }
   override _flush(callback: TransformCallback): void {
-    callback(this.verified ? undefined : new RelayError("video_is_not_raw_Annex_B_H264"));
+    callback(this.verified ? undefined : this.invalidStream());
   }
 }
 
@@ -79,8 +98,8 @@ export class HlsEncoder {
   private failure?: RelayError;
   ended = false;
 
-  constructor(ffmpeg: string, directory: string, codec: number, fps: number, private readonly video: Readable) {
-    this.child = spawn(ffmpeg, ffmpegArgs(codec, fps, directory), { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+  constructor(ffmpeg: string, directory: string, codec: number, fps: number, private readonly video: Readable, crop: VideoCrop = "none") {
+    this.child = spawn(ffmpeg, ffmpegArgs(codec, fps, directory, crop), { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     this.child.stdout.resume();
     this.child.stderr.resume();
     this.closed = new Promise((resolve) => {
@@ -91,7 +110,7 @@ export class HlsEncoder {
         resolve();
       });
     });
-    void pipeline(video, new AnnexBGuard(), this.child.stdin).catch((error: unknown) => {
+    void pipeline(video, new AnnexBGuard(codec), this.child.stdin).catch((error: unknown) => {
       if (!this.stopping) this.failure = error instanceof RelayError ? error : new RelayError("video_pipe_failed");
     });
   }
