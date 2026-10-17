@@ -1,12 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
-const deployment=readFileSync(new URL('../public/setup/eufy-deploy.txt',import.meta.url),'utf8');
 const windows=readFileSync(new URL('../public/setup/eufy-windows.txt',import.meta.url),'utf8');
 
-test('deployment prompt preserves data and requires approval without promising camera connectivity',()=>{
-  for(const content of ['docs/coolify.md','uncommitted','/pb/pb_data','my approval','valid certificate','backup','VITE_','does not prove','public/setup/eufy-windows.txt'])assert.ok(deployment.includes(content),content);
+test('only the Windows setup prompt is offered, without production deployment instructions',()=>{
+  assert.equal(existsSync(new URL('../public/setup/eufy-deploy.txt',import.meta.url)),false);
+  assert.doesNotMatch(windows,/eufy-deploy/);
+  assert.ok(windows.includes('do not change the production server'));
+  const settings=readFileSync(new URL('../src/lib/DoorSettings.svelte',import.meta.url),'utf8');
+  assert.doesNotMatch(settings,/deploymentPrompt|Copy deployment prompt|eufy-deploy/);
+  assert.equal((settings.match(/<textarea class="setup-prompt"/g)||[]).length,1);
 });
 
 test('Windows prompt covers the actual relay workflow, private secrets and real hardware verification',()=>{
@@ -19,10 +23,9 @@ test('Windows prompt bootstraps a fresh PC from the known main branch without ov
   assert.doesNotMatch(windows,/ask me where to obtain the current checkout/);
 });
 
-test('the editor copies static public prompts, not the credential field, and offers manual fallback',()=>{
+test('the editor copies the static Windows prompt, not the credential field, and offers manual fallback',()=>{
   const settings=readFileSync(new URL('../src/lib/DoorSettings.svelte',import.meta.url),'utf8');
-  assert.match(settings,/setup\/eufy-deploy\.txt\?raw/);
   assert.match(settings,/setup\/eufy-windows\.txt\?raw/);
-  assert.match(settings,/clipboard\.writeText\(setupPrompts\[kind\]\)/);
+  assert.match(settings,/clipboard\.writeText\(windowsPrompt\)/);
   assert.match(settings,/field\?\.select\(\)/);
 });

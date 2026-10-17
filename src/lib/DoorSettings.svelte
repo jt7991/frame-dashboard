@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { editorPB as pb, errorMessage, type RecordModel } from './pb';
-  import deploymentPrompt from '../../public/setup/eufy-deploy.txt?raw';
   import windowsPrompt from '../../public/setup/eufy-windows.txt?raw';
   let { surfaceId }: {surfaceId:string} = $props();
   let bridge = $state<RecordModel | null>(null);
@@ -10,15 +9,14 @@
   let error = $state('');
   let message = $state('');
   let promptsOpen = $state(false);
-  const setupPrompts = {deployment:deploymentPrompt,windows:windowsPrompt};
-  async function copyPrompt(kind:'deployment'|'windows') {
+  async function copyPrompt() {
     try {
-      await navigator.clipboard.writeText(setupPrompts[kind]);
-      message=kind==='windows'?'Windows setup prompt copied. Paste it into an AI with terminal access on your Windows PC.':'Deployment prompt copied. Paste it into an AI with terminal access to this project.';
+      await navigator.clipboard.writeText(windowsPrompt);
+      message='Windows setup prompt copied. Paste it into an AI with terminal access on your Windows PC.';
     } catch {
       promptsOpen=true;
       await tick();
-      const field=document.getElementById(`door-prompt-${kind}`) as HTMLTextAreaElement | null;
+      const field=document.getElementById('door-prompt-windows') as HTMLTextAreaElement | null;
       field?.focus();field?.select();
       message='Clipboard access is unavailable. Copy the selected prompt below manually.';
     }
@@ -58,10 +56,10 @@
   <p>Your T8213 and HomeBase 2 need an always-on Windows bridge with Node 24+ and FFmpeg. Video travels outbound over HTTPS; no router ports need opening. The community Eufy integration may be affected by Eufy service changes.</p>
   <div class="ai-setup">
     <h3>Let an AI handle setup.</h3>
-    <p>Use the deployment prompt with an AI on the project machine first. Then use the Windows prompt with an AI that can run commands on your Windows PC. A browser-only chatbot cannot install the relay for you.</p>
-    <div class="prompt-actions"><button onclick={()=>copyPrompt('deployment')}>Copy deployment prompt</button><button onclick={()=>copyPrompt('windows')}>Copy Windows setup prompt</button></div>
-    <p>These prompts contain no passwords or bridge credentials. Enter secrets privately on your PC, not in the AI chat. Copying a prompt does not connect your camera.</p>
-    <details bind:open={promptsOpen}><summary>Read or select the setup prompts</summary><label>Deployment prompt<textarea class="setup-prompt" id="door-prompt-deployment" readonly rows="8" value={deploymentPrompt} spellcheck="false"></textarea></label><label>Windows setup prompt<textarea class="setup-prompt" id="door-prompt-windows" readonly rows="8" value={windowsPrompt} spellcheck="false"></textarea></label></details>
+    <p>Paste the Windows setup prompt into an AI that can run commands on your Windows PC. It downloads the project and checks the tools you need; no existing checkout is required. A browser-only chatbot cannot install the relay for you.</p>
+    <button onclick={copyPrompt}>Copy Windows setup prompt</button>
+    <p>This prompt contains no passwords or bridge credentials. Enter secrets privately on your PC, not in the AI chat. Copying the prompt does not connect your camera.</p>
+    <details bind:open={promptsOpen}><summary>Read or select the Windows setup prompt</summary><label>Windows setup prompt<textarea class="setup-prompt" id="door-prompt-windows" readonly rows="8" value={windowsPrompt} spellcheck="false"></textarea></label></details>
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if message}<p role="status">{message}</p>{/if}
@@ -89,7 +87,6 @@
   .credentials button { margin-top:12px; }
   .ai-setup { margin:24px 0; }
   h3 { margin:0; font-size:18px; font-weight:600; }
-  .prompt-actions { display:flex; flex-wrap:wrap; gap:8px; }
   .ai-setup label { margin-top:16px; }
   textarea.setup-prompt { font-family:inherit; line-height:1.6; }
   details { margin-top:24px; }

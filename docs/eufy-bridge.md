@@ -1,8 +1,10 @@
 # Experimental Eufy Windows live relay
 
-Prefer an AI to handle the commands? Start with [the copyable AI setup prompts](eufy-ai-setup.md), also available in the editor’s Integrations tab. Use the deployment prompt on the project machine, then the relay prompt on Windows; enter credentials privately rather than in chat.
+Prefer an AI to handle the commands? Use [the Windows setup prompt](eufy-ai-setup.md), also available in the editor’s Integrations tab. It can download the project onto a fresh Windows PC; enter credentials privately rather than in chat.
 
 This optional relay runs on an always-on Windows PC for the **T8213 battery doorbell with T8010/HomeBase 2**. A ring or person push signal opens a real, silent P2P live stream and sends short video segments to Frame. It does not use notification thumbnails, recordings, RTSP, or a simulated video feed.
+
+While the camera starts, the original dashboard stays visible with a small corner spinner. Empty video and native controls stay hidden until the player receives a real decoded frame during playback. If the browser blocks autoplay, an accessible **Play doorbell video** button appears instead. The camera then fills the display edge to edge, without a surrounding header, footer, border or padding. Video keeps its proportions and crops to fill screens with a different aspect ratio. Brief buffering leaves the last frame visible. A small overlaid close button or Escape returns to the dashboard; paused and error messages appear only when needed. Playback remains muted, with native video controls available after the first frame.
 
 **Experimental and hardware-unverified.** The implementation has been checked against the published `eufy-security-client` **4.1.1-1** API. Software tests exercise synthetic H.264 and H.265 input through real FFmpeg, including on Windows; these do not establish real doorbell/HomeBase playback or trigger compatibility. The SDK lists these models, but its [README](https://github.com/bropat/eufy-security-client#readme) warns that Eufy is retiring legacy endpoints. This release is a temporary stopgap; login, discovery, push, or P2P may stop working without warning. Completing the hardware checklist below is required before claiming this setup works.
 

@@ -37,7 +37,7 @@ The current stage **does not include Google Calendar, HEIC conversion, rotating 
 
 ## Eufy live door alerts (experimental)
 
-Want an AI to do the setup? Use [the deployment and Windows setup prompts](docs/eufy-ai-setup.md), or their copy buttons in **Integrations → See who’s at the door**. They contain no credentials.
+Want an AI to do the setup? Use [the Windows setup prompt](docs/eufy-ai-setup.md), or **Copy Windows setup prompt** in **Integrations → See who’s at the door**. It handles a fresh Windows PC and contains no credentials.
 
 Open **Integrations** on a saved surface to create revocable Windows bridge credentials. The optional relay listens for person detections and doorbell rings from the T8213/HomeBase 2, opens a muted live view for up to 45 seconds, and returns paired displays to their dashboard. This is live video, not a snapshot; playback includes camera wake-up, encoding and network delay. Audio and two-way talk are not included. E-ink displays do not load the live player.
 

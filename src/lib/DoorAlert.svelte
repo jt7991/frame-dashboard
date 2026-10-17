@@ -3,6 +3,11 @@
   import { displayPB as pb, type RecordModel } from './pb';
   import DoorVideo from './DoorVideo.svelte';
   let event = $state<RecordModel | null>(null);
+  let readyEventId = $state('');
+  function setEvent(next:RecordModel|null) {
+    if (!next || next.id !== event?.id) readyEventId = '';
+    event = next;
+  }
   onMount(() => {
     let disposed = false, loading = false, subscribing = false;
     let lastCheck = 0;
@@ -13,7 +18,7 @@
     const dismissed = new Set<string>();
     async function load() {
       if (disposed || loading) return;
-      if (pb.authStore.record?.collectionName !== 'devices') { event = null; return; }
+      if (pb.authStore.record?.collectionName !== 'devices') { setEvent(null); return; }
       loading = true;
       lastCheck = Date.now();
       try {
@@ -21,9 +26,9 @@
           filter:pb.filter('expiresAt > {:now} && state != "ended"',{now:new Date().toISOString().replace('T',' ')}),
           sort:'-occurredAt',requestKey:null,
         });
-        if (!disposed) event = result.items.find(record=>!dismissed.has(record.id)) || null;
+        if (!disposed) setEvent(result.items.find(record=>!dismissed.has(record.id)) || null);
       } catch (error) {
-        if ([401,403].includes((error as {status:number}).status) || !pb.authStore.isValid) event = null;
+        if ([401,403].includes((error as {status:number}).status) || !pb.authStore.isValid) setEvent(null);
       } finally { loading = false; }
     }
     async function subscribe() {
@@ -37,7 +42,7 @@
     const removeAuth = pb.authStore.onChange(()=>{
       const nextIdentity = identity();
       if (nextIdentity !== deviceIdentity) {
-        event=null;unsubscribe?.();unsubscribe=undefined;deviceIdentity=nextIdentity;
+        setEvent(null);unsubscribe?.();unsubscribe=undefined;deviceIdentity=nextIdentity;
       }
       void load();void subscribe();
     });
@@ -47,9 +52,9 @@
       void subscribe();
     },2000);
     const expiry = setInterval(()=>{
-      if (event && (Date.parse(event.expiresAt)<=Date.now() || !pb.authStore.isValid)) event = null;
+      if (event && (Date.parse(event.expiresAt)<=Date.now() || !pb.authStore.isValid)) setEvent(null);
     },500);
-    const dismiss = () => { if (event) { dismissed.add(event.id); event=null; } };
+    const dismiss = () => { if (event) { dismissed.add(event.id); setEvent(null); } };
     const keydown = (key:KeyboardEvent) => { if (key.key==='Escape') dismiss(); };
     window.addEventListener('keydown',keydown);
     dismissAlert = dismiss;
@@ -59,19 +64,16 @@
 </script>
 
 {#if event}
-  <section class="door-alert" aria-label="Someone is at the door">
-    <header><div><h1>{event.kind==='ring'?'Someone rang the doorbell.':'Someone is at the door.'}</h1><p>Eufy door camera · live view may take a few seconds</p></div><button onclick={dismissAlert}>Back to dashboard</button></header>
-    {#key event.id}<DoorVideo eventId={event.id}/>{/key}
-    <footer>Live view closes automatically. Dismissing it hides the view on this display.</footer>
+  <section class="door-alert" class:ready={readyEventId===event.id} aria-label="Someone is at the door">
+    <h1 class="sr-only">{event.kind==='ring'?'Someone rang the doorbell.':'Someone is at the door.'}</h1>
+    {#key event.id}<DoorVideo eventId={event.id} onframe={id=>readyEventId=id}/>{/key}
+    <button class="dismiss" onclick={dismissAlert} aria-label="Back to dashboard" title="Back to dashboard"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
   </section>
 {/if}
 
 <style>
-  .door-alert { position:fixed; inset:0; z-index:100; background:#102d3b; color:#f5fafb; display:flex; flex-direction:column; justify-content:center; padding:clamp(12px,3vw,48px); overflow:auto; }
-  header { display:flex; align-items:center; justify-content:space-between; gap:24px; margin-bottom:20px; }
-  h1 { margin:0; font-size:clamp(24px,3vw,48px); font-weight:600; letter-spacing:-.025em; }
-  header p, footer { margin:8px 0 0; color:#d6e3e8; font-size:clamp(13px,1.3vw,20px); line-height:1.5; }
-  button { flex:none; min-height:48px; }
-  footer { margin-top:16px; }
-  @media(max-width:600px) { header { align-items:start; flex-direction:column; gap:12px; } }
+  .door-alert { position:fixed; inset:0; z-index:100; background:transparent; color:#fff; padding:0; overflow:hidden; pointer-events:none; }
+  .door-alert.ready { background:#000; pointer-events:auto; }
+  .dismiss { position:absolute; z-index:2; top:max(12px,env(safe-area-inset-top)); right:max(12px,env(safe-area-inset-right)); display:grid; place-items:center; width:48px; height:48px; padding:0; border:0; border-radius:6px; background:#0009; color:#fff; pointer-events:auto; }
+  .dismiss:hover { background:#000c; }
 </style>
