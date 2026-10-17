@@ -14,6 +14,11 @@ test('Windows prompt covers the actual relay workflow, private secrets and real 
   assert.doesNotMatch(windows,/FRAME_BRIDGE_PASSWORD\s*=|EUFY_PASSWORD\s*=/);
 });
 
+test('Windows prompt bootstraps a fresh PC from the known main branch without overwriting a checkout',()=>{
+  for(const content of ['no repository, Git, Node.js or FFmpeg installed','git clone --branch main --single-branch https://github.com/jt7991/frame-dashboard.git C:\\Frame','With my approval','outside OneDrive','Code > Download ZIP','sign in privately','worktree status','do not overwrite files','bridge/eufy/package.json'])assert.ok(windows.includes(content),content);
+  assert.doesNotMatch(windows,/ask me where to obtain the current checkout/);
+});
+
 test('the editor copies static public prompts, not the credential field, and offers manual fallback',()=>{
   const settings=readFileSync(new URL('../src/lib/DoorSettings.svelte',import.meta.url),'utf8');
   assert.match(settings,/setup\/eufy-deploy\.txt\?raw/);

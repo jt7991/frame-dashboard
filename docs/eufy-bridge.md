@@ -29,7 +29,13 @@ There is **no sound, microphone access, two-way talk, visitor departure detectio
 
 ## Windows setup
 
-1. Copy/clone the checkout to a private local directory, for example `C:\Frame`. Use the same Windows user for initial login and scheduled execution. Keep the PC awake and connected to the network; a sleeping/offline PC cannot relay events.
+1. No existing checkout is required on Windows. Install Git from its official source if needed, then clone `main` into a new private local directory outside synced folders:
+
+   ```powershell
+   git clone --branch main --single-branch https://github.com/jt7991/frame-dashboard.git C:\Frame
+   ```
+
+   Use another new directory if `C:\Frame` already exists; do not overwrite it or discard changes in an existing checkout. Alternatively, open the repository on GitHub, select `main`, and use **Code → Download ZIP**, then extract into a new private directory. Sign in privately if repository access requires authentication; never embed a token in the clone URL. Confirm `bridge/eufy/package.json` and this document are present. Use the same Windows user for initial login and scheduled execution. Keep the PC awake and connected to the network; a sleeping/offline PC cannot relay events.
 2. Install Node.js **24 or newer** (24 LTS recommended), and a trusted FFmpeg Windows build containing **libx264**, the HLS muxer, and `ffprobe`. Add its `bin` directory to PATH or set `FFMPEG_PATH` to the full executable path. Verify in PowerShell:
 
    ```powershell
