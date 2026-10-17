@@ -1,0 +1,122 @@
+# Experimental Eufy Windows live relay
+
+Prefer an AI to handle the commands? Start with [the copyable AI setup prompts](eufy-ai-setup.md), also available in the editor’s Integrations tab. Use the deployment prompt on the project machine, then the relay prompt on Windows; enter credentials privately rather than in chat.
+
+This optional relay runs on an always-on Windows PC for the **T8213 battery doorbell with T8010/HomeBase 2**. A ring or person push signal opens a real, silent P2P live stream and sends short video segments to Frame. It does not use notification thumbnails, recordings, RTSP, or a simulated video feed.
+
+**Experimental and hardware-unverified.** The implementation has been checked against the published `eufy-security-client` **4.1.1-1** API and tested with synthetic H.264 through real FFmpeg. It has not been connected to this doorbell/HomeBase or tested on Windows hardware. The SDK lists these models, but its [README](https://github.com/bropat/eufy-security-client#readme) warns that Eufy is retiring legacy endpoints. This release is a temporary stopgap; login, discovery, push, or P2P may stop working without warning. Completing the hardware checklist below is required before claiming this setup works.
+
+## What runs where
+
+Frame's existing server handles bridge authentication, events, segments, and playback authorization. The standalone package in `bridge/eufy` runs only on the Windows bridge PC. **Do not add Node, FFmpeg, this package, Eufy credentials, or its state to the production Docker image.** No production package or container change is needed for the relay.
+
+The PC makes outbound HTTPS calls to Frame and Eufy and uses the SDK's outbound push/P2P connections, including UDP reply traffic. It starts no HTTP server, webhook listener, or browser and needs no router port forwarding or inbound firewall rule. P2P necessarily uses local network sockets; this is not a promise of zero UDP sockets. The default `EUFY_P2P=quickest` permits Eufy's remote P2P relay; `local` restricts it to the LAN.
+
+Automatic cloud inventory polling is disabled; device inventory is loaded during login. Restart the relay after changing account shares or device inventory. Push/P2P connections remain managed by the experimental SDK.
+
+Each accepted event:
+
+1. Creates a Frame event with a UUID that remains unchanged across retries.
+2. Requests `startStationLivestream` for exactly `EUFY_DEVICE_SERIAL`.
+3. Accepts SDK codec **H.264 (`0`)** and verifies the raw Annex B prefix. H.265 (`1`), unknown codecs, and container input fail clearly. There is no codec fallback; choose a compatible streaming quality in the Eufy app if the device offers one, then repeat the trial.
+4. Discards audio and transcodes with FFmpeg/libx264 to baseline H.264, `yuv420p`, at most 1280×720, 15 fps, and a fixed 30-frame GOP. Two-second MPEG-TS HLS segments target roughly 250 KB each with a controlled bitrate, well below the 2 MB upload limit.
+5. Uploads only entries published in FFmpeg's completed playlist, strictly in sequence. An upload retries its same sequence; it never skips a failed file. A segment must finish uploading within six seconds of file completion, with at most five seconds spent uploading it. A slow link aborts the session instead of accumulating stale video.
+6. Stops capture/upload by 45 seconds from the event, posts stop on completion or failure, removes its temporary video, and returns to waiting. Frame independently expires the event at 60 seconds and eventually deletes expired media.
+
+The first complete segment must be uploaded within **15 seconds** of the event. That is a failure deadline, not a guaranteed playback latency: the display also needs network and player buffering time. Frame keeps eight segment files and puts the newest six in its playlist. Subsequent ring/person overlaps do not extend a session. Events are ignored during an active session; an eight-second initial debounce and at least three seconds after cleanup absorb late duplicates. A `false` push/reset is ignored and **does not mean the visitor departed**.
+
+There is **no sound, microphone access, two-way talk, visitor departure detection, or continuous recording**. The SDK's input frame-rate metadata supplies timestamps because its video stream contains raw NAL units. Incorrect metadata can affect timing. Running live sessions consumes doorbell battery and may interrupt another viewer.
+
+## Windows setup
+
+1. Copy/clone the checkout to a private local directory, for example `C:\Frame`. Use the same Windows user for initial login and scheduled execution. Keep the PC awake and connected to the network; a sleeping/offline PC cannot relay events.
+2. Install Node.js **24 or newer** (24 LTS recommended), and a trusted FFmpeg Windows build containing **libx264**, the HLS muxer, and `ffprobe`. Add its `bin` directory to PATH or set `FFMPEG_PATH` to the full executable path. Verify in PowerShell:
+
+   ```powershell
+   node --version
+   ffmpeg -version
+   ffmpeg -hide_banner -encoders | Select-String libx264
+   ffprobe -version
+   ```
+
+3. In Frame's door settings, create a dedicated bridge credential for the intended dashboard. Put its generated email/password in `FRAME_BRIDGE_EMAIL` and `FRAME_BRIDGE_PASSWORD`. These are **not** your Frame editor login and **not** your Eufy login. The bridge credential can submit door events/video for its dashboard; it cannot read other dashboard data. Revoke it in Frame when retiring the PC.
+4. Prefer a **separate Eufy account invited to only this HomeBase/doorbell**. Accept the invitation in the official app before starting; the relay does not accept invitations or change device/security settings. Use this account's region, email, password, and the doorbell's serial number, **not the HomeBase serial**. The device account still needs permission to view live video. Shared accounts can have reduced permissions or receive different push signals; prove both live access and push on the shared account. Simultaneous logins/viewers may invalidate sessions or contend for the station's single P2P stream. Avoid reusing your everyday app account or running two relay instances.
+5. Install and build the standalone package:
+
+   ```powershell
+   Set-Location C:\Frame\bridge\eufy
+   npm ci --ignore-scripts
+   npm run build
+   Copy-Item .env.example .env
+   notepad .env
+   ```
+
+   Set `FRAME_URL` to the Frame HTTPS **origin**, without a path, query, or embedded credentials. HTTP is allowed only for `localhost`, `127.0.0.1`, or `[::1]` development. For example:
+
+   ```dotenv
+   FRAME_URL=https://frame.example.com
+   FRAME_BRIDGE_EMAIL=generated-address@bridges.invalid
+   FRAME_BRIDGE_PASSWORD="generated-password"
+   EUFY_EMAIL=invited-account@example.com
+   EUFY_PASSWORD="your-eufy-password"
+   EUFY_DEVICE_SERIAL=T8213_REPLACE_WITH_REAL_SERIAL
+   EUFY_COUNTRY=US
+   FFMPEG_PATH="C:\ffmpeg\bin\ffmpeg.exe"
+   EUFY_P2P=quickest
+   ```
+
+   Replace the serial placeholder with the actual alphanumeric serial. Quote passwords with spaces or `#`; use the other quote type if the value contains a quote. Node's native env-file parser loads `.env` from the working directory. Do not paste credentials into command arguments, screenshots, tickets, or chat.
+6. Restrict `.env`, `.state`, and `.tmp` to this Windows user and trusted administrators using NTFS permissions. The relay creates directories/files with private Unix modes where supported, but **Windows requires ACLs**. In File Explorer → Properties → Security → Advanced, inspect inherited permissions and remove unrelated users' read access for this private checkout before signing in. Git-ignore is not an access control or backup exclusion.
+
+`.state/` contains SDK account/push tokens, device identity, a single-instance lock, and a temporary captcha image. `.tmp/` contains the current silent video. `.env`, `.state/`, `.tmp/`, generated `dist/`, dependencies, and logs are ignored locally by `bridge/eufy/.gitignore`. Do not sync or publish them; `.state` grants account access. Logout/revoke trusted devices in Eufy when decommissioning, stop the task, revoke the Frame bridge, then delete those local paths. Temporary video is deleted after each session and residue is removed on the next start; a killed process, disk failure, backups, or antivirus can leave recoverable files.
+
+## First login and real live trial
+
+Run interactively before enabling Task Scheduler:
+
+```powershell
+Set-Location C:\Frame\bridge\eufy
+npm start -- --test-live
+```
+
+This command **requests a real live camera session and creates a Frame `ring` alert**. It does not fake a visitor signal from Eufy and does not test Eufy push delivery. It exits after that session. Exit code zero means the relay encoded and uploaded video; verify visible playback separately. A failure exits nonzero. No real account is accessed by `npm test`, `npm run check`, or `npm start -- --help`.
+
+If Eufy requests MFA, enter the code at the hidden terminal prompt. For a captcha, open `bridge/eufy/.state/captcha.png` locally and enter its text; the file is removed afterward. Each answer has a 120-second timeout, each SDK initialization/login operation a 15-second deadline, and at most four challenge rounds are allowed. Do not disable MFA. Persisted private SDK state should avoid prompting on later starts, but Eufy may require fresh login. An unattended task exits when a challenge is needed; log in manually again. Do not automate MFA/captcha responses or repeatedly retry bad credentials.
+
+Then run the waiting relay:
+
+```powershell
+npm start
+```
+
+Look for push connectivity and the waiting message, press the actual doorbell, and then test person detection. In the Eufy app, enable notifications for the bridge account, doorbell rings and person detection; ensure the current HomeBase security mode permits those push events and that person detection itself is enabled. App labels vary by firmware. Test every security mode you use. This relay does not change push, detection, guard mode, or power settings for you. It deliberately ignores general motion, other devices, and false/reset events. Push delivery is required for automatic activation even when manual live video works.
+
+## Task Scheduler
+
+After successful interactive login and hardware verification, create a task under the **same Windows account**:
+
+- **Trigger:** At startup (optionally delay 30 seconds for networking), or at logon for a desktop-only PC. Choose “Run whether user is logged on or not” only after testing under that user's stored state.
+- **Action / Program:** Full path to `node.exe`, for example `C:\Program Files\nodejs\node.exe`.
+- **Arguments:** `--env-file=.env dist/cli.js` (no `--test-live`).
+- **Start in:** `C:\Frame\bridge\eufy` without surrounding quotes in this field. This determines `.env` loading.
+- **Settings:** “Do not start a new instance”; disable the default execution time limit for this long-running task. Configure power/sleep conditions for the intended always-on PC. Administrator privileges are unnecessary.
+- **Recovery:** Start manually after a network outage or login failure initially. Avoid unlimited automatic restart loops; MFA/account lockouts require interactive repair. Task Scheduler's Run and Last Run Result help distinguish an exiting task from a healthy long-running one.
+
+Stop the foreground relay with Ctrl+C. Task Scheduler may forcibly terminate a task; Frame's 60-second event expiry is the fallback, and the next start clears leftover temporary video. If a stale `.state/relay.lock` blocks startup, confirm no relay `node.exe` process remains before removing the lock. The relay automatically removes a lock whose PID no longer exists. Keep exactly one instance per state directory and one relay for the dashboard.
+
+Logs intentionally contain only fixed status/error messages and segment counts. SDK logging and raw FFmpeg/server error bodies are suppressed because they can contain tokens, passwords, private names, serials, or account details. A `sdk_command_timeout_restart_required` retires the SDK and exits: its promises cannot be cancelled safely. The process bounds shutdown to six seconds. Frame HTTP attempts have a 2.5-second timeout, at most three attempts under a shared action deadline, and at most one token refresh after a 401. Redirects are rejected so credentials do not follow another origin. `stop` has its own three-second cleanup deadline; expiry handles an unreachable server.
+
+## Live-video proof checklist
+
+Record the date, Windows/Node/FFmpeg versions, doorbell/HomeBase firmware, account role, and selected streaming quality without sharing secrets. Until all applicable items pass, keep the deployment labeled experimental/hardware-unverified.
+
+- [ ] `npm run check` and `npm test` pass on the Windows PC. The media test needs FFmpeg and ffprobe on PATH (`FFMPEG_PATH` and `FFPROBE_PATH` can override test executable paths).
+- [ ] Initial login handles MFA/captcha, and a restart reuses `.state` without interactive input. A noninteractive challenge exits instead of hanging.
+- [ ] `--test-live` produces the first uploaded segment within 15 seconds. The intended Frame display shows an actual **moving** live image: wave at the doorbell or show a clock; save redacted evidence of visible motion and measured event-to-playback latency. A thumbnail, successful HTTP response, or “opening” message does not prove live video.
+- [ ] A physical ring starts live video; a separate true person signal starts it too. An unrelated camera and general motion do not. Verify push connectivity with the shared account and every relevant guard mode.
+- [ ] Overlapping ring/person signals produce one event/session. False/reset signals do not end it early. The display returns to its normal view after completion; a later event opens a fresh session.
+- [ ] No audio plays, no microphone permission is requested, and talkback is unavailable. Video stops by the 45-second local limit, the Frame event expires by 60 seconds, and `.tmp` is empty after graceful cleanup.
+- [ ] A slow/unavailable Frame link aborts without skipping sequence numbers or replaying stale video. Disconnect during startup and upload, revoke a bridge credential, and stop/kill the relay; verify bounded failure and eventual expiry. Restore access and repeat a new event.
+- [ ] Test unattended restart through Task Scheduler, sleep/wake, firewall/network policy, and a competing Eufy app viewer. Assess doorbell battery use over a realistic day before relying on it.
+
+If manual live fails, first check the selected serial, live-view permission in the official app, supported H.264 metadata, network/P2P access, and the SDK's current API-retirement status. If manual live works but a physical ring does not, check push connectivity, account-specific notification permissions, and guard-mode settings. This integration cannot guarantee operation after Eufy retires the required endpoints.

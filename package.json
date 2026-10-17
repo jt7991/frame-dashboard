@@ -10,6 +10,7 @@
     "create-editor": "node scripts/create-editor.mjs",
     "tools:install": "node scripts/install-pocketbase.mjs",
     "test:browser": "npm run build && node scripts/device-integration-check.mjs",
+    "test:door": "npm run build && node scripts/door-integration-check.mjs",
     "test:resize": "node scripts/resize-check.mjs",
     "build": "vite build",
     "preview": "vite preview",
@@ -27,6 +28,7 @@
   },
   "dependencies": {
     "gsap": "3.13.0",
+    "hls.js": "1.6.16",
     "pocketbase": "^0.28.1"
   }
 }

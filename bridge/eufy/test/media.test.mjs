@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { AnnexBGuard, ffmpegArgs, parsePlaylist } from '../dist/media.js';
+import { Relay } from '../dist/relay.js';
+
+const exec = promisify(execFile);
+const playlist = (lines) => '#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:0\n' + lines;
+
+test('only complete playlist entries are uploadable; .tmp and path traversal cannot escape', () => {
+  assert.deepEqual(parsePlaylist(playlist('#EXTINF:2.000000,\nsegment-000.ts\n#EXTINF:2.0,\nsegment-001.ts')), [
+    { sequence: 0, duration: 2, filename: 'segment-000.ts' },
+  ]);
+  assert.equal(parsePlaylist(playlist('#EXTINF:2.0,\n')).length, 0);
+  for (const body of ['#EXTINF:2,\n../private.ts\n', '#EXTINF:2,\nsegment-000.ts.tmp\n',
+    '#EXTINF:2,\nsegment-001.ts\n', '#EXTINF:6.1,\nsegment-000.ts\n', '#EXTINF:0.01,\nsegment-000.ts\n']) {
+    assert.throws(() => parsePlaylist(playlist(body)));
+  }
+});
+
+test('FFmpeg args transcode H264 to bounded silent baseline HLS with a fixed GOP', () => {
+  const args = ffmpegArgs(0, 15, 'C:\\private video');
+  const value = (flag) => args[args.indexOf(flag) + 1];
+  for (const [flag, expected] of Object.entries({ '-f': 'h264', '-c:v': 'libx264', '-profile:v': 'baseline', '-pix_fmt': 'yuv420p',
+    '-g': '30', '-keyint_min': '30', '-hls_time': '2', '-hls_segment_type': 'mpegts', '-t': '45' })) assert.equal(value(flag), expected);
+  assert.ok(args.includes('-an')); assert.equal(args.filter((arg) => arg === '-i').length, 1);
+  assert.match(value('-vf'), /1280/); assert.match(value('-vf'), /720/);
+  assert.match(value('-hls_flags'), /temp_file/);
+  for (const codec of [-1, 1, 2]) assert.throws(() => ffmpegArgs(codec, 15, '.'), /unsupported_video_codec_requires_H264/);
+  assert.throws(() => ffmpegArgs(0, 0, '.'), /invalid_video_framerate/);
+});
+
+test('raw stream guard accepts split Annex B start codes and rejects containers', async () => {
+  const input = [Buffer.from([0, 0]), Buffer.from([0, 1, 0x67, 0x42, 0, 0x1f])];
+  const output = [];
+  const guard = new AnnexBGuard(); guard.on('data', (chunk) => output.push(chunk));
+  await pipeline(Readable.from(input), guard);
+  assert.deepEqual(Buffer.concat(output), Buffer.concat(input));
+  const invalid = new AnnexBGuard(); invalid.resume();
+  await assert.rejects(pipeline(Readable.from([Buffer.from('not MP4 or h264')]), invalid), /video_is_not_raw_Annex_B_H264/);
+});
+
+test('real FFmpeg fixture produces independently decodable <=720p silent baseline two-second segments', { timeout: 30_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'frame-eufy-media-'));
+  const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
+  const ffprobe = process.env.FFPROBE_PATH || 'ffprobe';
+  try {
+    const rawPath = join(dir, 'fixture.h264');
+    await exec(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1920x1080:rate=20', '-t', '6',
+      '-an', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-f', 'h264', rawPath], { timeout: 15_000 });
+    const raw = await readFile(rawPath);
+    const uploads = [], stops = [];
+    let discardedAudio = 0, driverStops = 0;
+    const driver = {
+      async open() {
+        const audio = Readable.from([Buffer.from('audio must never reach uploads')]);
+        audio.on('data', (chunk) => { discardedAudio += chunk.length; });
+        return { video: Readable.from([raw]), audio, codec: 0, fps: 20 };
+      },
+      async stop() { driverStops++; },
+    };
+    const api = {
+      async createEvent(event) {
+        assert.match(event.eventId, /^[a-f0-9-]{36}$/); assert.equal(event.kind, 'ring');
+        return { id: 'hardware-free-fixture', expiresAt: new Date(Date.now() + 60_000).toISOString() };
+      },
+      async upload(_id, sequence, duration, bytes) { uploads.push({ sequence, duration, bytes }); },
+      async stop(id) { stops.push(id); },
+    };
+    const relay = new Relay({ serial: 'test', ffmpeg, tempDir: dir }, driver, api);
+    assert.equal(relay.signal('test', true, 'ring'), true);
+    assert.equal(await relay.idle(), true);
+    assert.equal(uploads.length, 3);
+    assert.deepEqual(uploads.map((segment) => segment.sequence), [0, 1, 2]);
+    assert.ok(discardedAudio > 0); assert.equal(driverStops, 1); assert.deepEqual(stops, ['hardware-free-fixture']);
+    for (const segment of uploads) {
+      assert.ok(segment.bytes.length <= 2_000_000);
+      assert.equal(segment.bytes[0], 0x47, 'MPEG-TS sync byte');
+      assert.ok(Math.abs(segment.duration - 2) < 0.1);
+      const path = join(dir, `proof-${segment.sequence}.ts`); await writeFile(path, segment.bytes);
+      const { stdout } = await exec(ffprobe, ['-v', 'error', '-show_entries',
+        'stream=codec_name,codec_type,profile,pix_fmt,width,height:format=duration', '-of', 'json', path], { timeout: 5000 });
+      const probe = JSON.parse(stdout);
+      assert.equal(probe.streams.length, 1, 'no audio stream');
+      const video = probe.streams[0];
+      assert.equal(video.codec_name, 'h264'); assert.match(video.profile, /Baseline/);
+      assert.equal(video.pix_fmt, 'yuv420p'); assert.equal(video.width, 1280); assert.equal(video.height, 720);
+      assert.ok(Math.abs(Number(probe.format.duration) - 2) < 0.1);
+      await exec(ffmpeg, ['-v', 'error', '-i', path, '-f', 'null', '-'], { timeout: 5000 });
+    }
+    const attempted = [];
+    const failing = new Relay({ serial: 'test', ffmpeg, tempDir: dir }, driver, {
+      ...api,
+      async upload(_id, sequence) { attempted.push(sequence); if (sequence === 1) throw new Error('simulated upload failure'); },
+    });
+    failing.signal('test', true, 'ring'); assert.equal(await failing.idle(), false);
+    assert.deepEqual(attempted, [0, 1], 'failure cannot skip forward to sequence 2');
+    assert.equal(driverStops, 2); assert.equal(stops.length, 2);
+    assert.ok((await readdir(dir)).every((name) => !name.startsWith('live-')), 'both sessions remove all temporary video');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

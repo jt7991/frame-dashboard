@@ -32,7 +32,17 @@ See the archive's `README.md` for locations and firmware checksum verification. 
 - Closed editor registration, protected photo files and checked-in database migrations.
 - Multi-stage Coolify Docker build, pinned PocketBase binary checksums for amd64 and arm64.
 
-The current stage **does not include Google Calendar, Eufy, HEIC conversion, rotating pages, scheduled layouts, full offline caching, undo history, or multi-editor conflict resolution**. They are documented next steps, not mocked working integrations. The renderer is targeted to Chrome/WebView 106 but still needs testing on the physical frame before rollout.
+The current stage **does not include Google Calendar, HEIC conversion, rotating pages, scheduled layouts, full offline caching, undo history, or multi-editor conflict resolution**. Experimental Eufy live door alerts now have a Windows relay and protected display player, but are **not connected or verified on the real doorbell**. The renderer is targeted to Chrome/WebView 106 but still needs testing on the physical frame before rollout.
+
+## Eufy live door alerts (experimental)
+
+Want an AI to do the setup? Use [the deployment and Windows setup prompts](docs/eufy-ai-setup.md), or their copy buttons in **Integrations → See who’s at the door**. They contain no credentials.
+
+Open **Integrations** on a saved surface to create revocable Windows bridge credentials. The optional relay listens for person detections and doorbell rings from the T8213/HomeBase 2, opens a muted live view for up to 45 seconds, and returns paired displays to their dashboard. This is live video, not a snapshot; playback includes camera wake-up, encoding and network delay. Audio and two-way talk are not included. E-ink displays do not load the live player.
+
+Follow [the Windows bridge setup and hardware test](docs/eufy-bridge.md). The always-on Windows PC needs Node 24+ and FFmpeg. Eufy credentials remain on that PC. Short-lived HLS video segments travel outbound over HTTPS to this backend; no HomeBase/router ports or production Node service are needed. Every segment requires a paired-device or owning-editor file token. Video expires after at most 60 seconds; at most eight segments are retained per session, with expired session cleanup each minute. Video temporarily passes through VPS storage and bandwidth, so do not treat this as a local-only integration or recording archive.
+
+The community SDK warns of Eufy legacy-service retirement. Device listings do not prove current firmware compatibility: verify real person/ring events, repeated moving-video starts, latency and session renewal before relying on this feature. A generated-video browser check is not a hardware test. Existing frame URLs and production accounts are not changed by this implementation.
 
 ## E-ink display
 
@@ -106,6 +116,7 @@ npm run check                       # Svelte + TypeScript
 npm test                            # layout validation + real PocketBase API/security checks
 npm run build
 npm run test:browser                 # disposable database; includes a real second-build update
+npm run test:door                    # FFmpeg + Chromium; synthetic HLS, auth, expiry and setup UI
 ```
 
 Tests require the verified `.tools/pocketbase` binary. API tests use disposable storage on port 18090; browser tests use separate disposable storage on 18091, Playwright and `/usr/bin/chromium`. No saved preview credentials or existing data are read or changed. The old destructive browser check is archived and no longer wired to npm scripts.

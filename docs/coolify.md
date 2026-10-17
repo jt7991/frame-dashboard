@@ -38,6 +38,8 @@ Before general exposure:
 
 Do not put a superuser token in the editor, frame, build arguments, public environment variables, or Eufy bridge.
 
+For experimental Eufy live alerts, keep `/api/frame/door-stream/` and protected `/api/files/` responses out of CDN/proxy caches. Allow authenticated multipart segment uploads up to 2.2 MB without long request buffering. Do not log file-token query strings. Rate limits must accommodate one video upload roughly every two seconds and playlist/segment reads per viewing display. Video temporarily occupies the PocketBase volume (up to eight 2 MB segments per active surface); include this traffic in VPS bandwidth, backups and privacy planning. Encoding happens on Windows, not the VPS. Never place Eufy credentials in Coolify build variables.
+
 ## Pair a display
 
 1. Create a surface, edit it, then **Publish surface**.

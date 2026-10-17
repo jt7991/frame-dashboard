@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Surface from './lib/Surface.svelte';
+  import DoorAlert from './lib/DoorAlert.svelte';
   import { guardKioskLinks } from './lib/kiosk-links';
   import { displayPB as pb, photoUrls, errorMessage } from './lib/pb';
   import { einkFrame } from './lib/eink';
@@ -11,6 +12,7 @@
   let urls = $state<Record<string,string>>({});
   let message = $state('Connecting to your surface…');
   let stale = $state(false);
+  let alertsReady = $state(false);
   let revoked = false;
   onMount(() => {
     const removeLinkGuard = guardKioskLinks(document);
@@ -53,7 +55,8 @@
         try { const cached = localStorage.getItem(cacheKey()); if (cached) layout = JSON.parse(cached); } catch { /* A bad local cache must not prevent connecting. */ }
         await load();
         if (disposed || revoked) return;
-        unsubscribe = await pb.collection('publications').subscribe('*', () => void load());
+        try { unsubscribe = await pb.collection('publications').subscribe('*', () => void load()); }
+        finally { if (!disposed) alertsReady = true; }
       } catch (error) { if (!disposed) message = errorMessage(error); }
     }
     void start();
@@ -69,6 +72,7 @@
 {:else}
   <main class="waiting" class:eink><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8m-4-4v4"/></svg><h1>Your surface lives here.</h1><p role="status">{message}</p></main>
 {/if}
+{#if !eink && alertsReady}<DoorAlert />{/if}
 
 <style>
   .waiting { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:32px; background:#102d3b; color:#f5fafb; }

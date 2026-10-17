@@ -45,4 +45,14 @@ Only fixed Open-Meteo HTTPS endpoints are fetched; no caller-supplied URLs. Requ
 
 ## Next integrations
 
-Google Calendar: server-side OAuth/offline refresh, minimal read-only scopes, cached events. Eufy: optional home Windows bridge with separate least-privilege authentication and an outbound HTTPS event channel to the remote VPS; validate T8213 ring/person/snapshot availability before implementing the presentation. Do not expose HomeBase ports. Live streaming is not part of the initial architecture commitment.
+Google Calendar: server-side OAuth/offline refresh, minimal read-only scopes, cached events.
+
+### Experimental Eufy live door alerts
+
+The owner now explicitly requires live video for the T8213/HomeBase 2. The optional Windows Node/FFmpeg relay uses the community Eufy SDK for ring/person events and local P2P video; it is not a runtime dependency of the production container. SDK support and latency remain unverified on the actual hardware, particularly given Eufy's legacy-service retirement. See `docs/eufy-bridge.md` for the trial procedure and limitations.
+
+Editors provision one `door_bridges` auth account per surface through an ownership-checked route. This credential can only create fresh ring/person events, upload bounded video segments to its own active event and end that stream. It cannot read layouts, photos, camera video or integration settings. Deleting a bridge revokes authentication and cascades its events and video files. Eufy login/session material stays on Windows.
+
+`door_events` carry server-derived owner/surface/bridge, an idempotency ID, trigger timestamp, opening/streaming/ended state and a nonrenewable 60-second expiry. Only owning editors and devices paired to that surface can read unexpired events. Ordinary collection writes are locked. Event uploads accept only recent timestamps and allow only one active stream per surface. HLS segments are uploaded in sequence, limited to 2 MB each and six seconds duration, and only the newest eight files are retained. The authenticated playlist references the latest six segments; the display lazily loads the light hls.js build and authenticates protected file downloads separately from playlist requests. Cross-origin stream requests are rejected. File responses are video/mp2t with private/no-store and nosniff headers. No caller-provided stream URL is fetched by the backend.
+
+The normal display subscribes to events with polling fallback, opens muted video automatically, detects frozen playback without presenting it as live, supports dismissal and closes on expiry/end/revocation. E-ink does not mount the player. Expired events immediately fail read/file rules, independently of minute-by-minute cleanup. This is temporary VPS video transit, not end-to-end encryption or guaranteed forensic erasure: operators must consider access logs, backups, bandwidth and storage separately. No inbound home-router port forwarding, sound, two-way talk or continuous presence tracking is included. False detection resets do not establish that a visitor has left.

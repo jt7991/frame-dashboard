@@ -28,13 +28,14 @@ Surfaces mean separate named dashboards. One surface can have several paired dis
 - Optional Polaroid presentation per slideshow, preserving the full-bleed default, photo selection, fit/crop and playback settings.
 - Google Calendar remains unconnected until server-side OAuth setup is implemented and configured.
 
-## Eufy: proof of concept before promises
+## Eufy: experimental live-video path, hardware verification pending
 
-- Home Windows PC background bridge for T8213/HomeBase 2.
-- Test current community SDK support for ring/person events and event snapshots using an appropriately scoped/shared Eufy account where supported.
-- Outbound HTTPS to the VPS with a revocable, event-only bridge credential; no superuser token.
-- Publish door alert state through a dedicated, protected event model and temporary on-screen overlay.
-- Do not open HomeBase/router ports. Live video is experimental and may require an additional local relay/VPN, with separate CPU/RAM costs.
+- The owner requires moving live video, not snapshots. A temporary muted live overlay, protected HLS ingest, bridge provisioning and optional Windows relay are implemented for testing.
+- Validate current community SDK support for real ring/person events and repeated P2P streams on T8213/HomeBase 2 firmware. Eufy legacy-service changes may prevent discovery/streaming despite successful login.
+- Follow `docs/eufy-bridge.md`; the always-on Windows bridge needs Node 24+, FFmpeg and a dedicated Eufy account where sharing permissions support video.
+- Outbound HTTPS video uploads use a revocable, ingest-only bridge account; no superuser token or inbound router ports.
+- Verify startup latency, muted autoplay and decoder performance on the actual WebView 106 frame; keep its existing URL until the owner approves rollout.
+- Run unattended renewal/reconnect and sleep/reboot tests. This is not a verified production integration yet.
 
 ## Customization expansion
 

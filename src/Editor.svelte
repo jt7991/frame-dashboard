@@ -8,6 +8,7 @@
   import Icon from './lib/Icon.svelte';
   import WeatherSettings from './lib/WeatherSettings.svelte';
   import SeasonalSettings from './lib/SeasonalSettings.svelte';
+  import DoorSettings from './lib/DoorSettings.svelte';
   import { editorPB as pb, photoUrls, errorMessage, type RecordModel } from './lib/pb';
   import { newPresetSettings, type PresetView, initialLayout, newWidget, freePosition, overlaps, type Layout, type WidgetType } from './lib/layout';
   let user = $state(pb.authStore.record);
@@ -144,7 +145,8 @@
     <p class="hint">The frame still runs the original demo. We won’t change its saved URL without your approval.</p>
   </section>
   {:else if tab==='integrations'}
-    <section class="settings-page"><h1>The useful things, together.</h1><p>Clocks, notes, countdowns, uploaded photos and configurable weather are available. Calendar and doorbell integrations are not connected yet.</p><dl class="integration-list"><div><dt>Google Calendar</dt><dd>Next · read-only calendars, agenda and week views.</dd></div><div><dt>Weather</dt><dd>Available · add a Weather widget, choose a place and temperature units. Powered by Open-Meteo; no API key required for personal use.</dd></div><div><dt>Eufy doorbell</dt><dd>Planned · Windows bridge for your T8213, events and available snapshots. Live video is experimental.</dd></div></dl>
+    <section class="settings-page"><h1>The useful things, together.</h1><p>Weather is available now. Eufy live door alerts require a Windows bridge and a hardware test. Google Calendar is not connected yet.</p><dl class="integration-list"><div><dt>Google Calendar</dt><dd>Next · read-only calendars, agenda and week views.</dd></div><div><dt>Weather</dt><dd>Available · add a Weather widget, choose a place and temperature units. Powered by Open-Meteo; no API key required for personal use.</dd></div></dl>
+    {#key surfaceId}<DoorSettings {surfaceId}/>{/key}
   </section>
   {:else}
     <div class="workspace">

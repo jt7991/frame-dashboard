@@ -1,0 +1,150 @@
+import { EufySecurity, LogLevel, P2PConnectionType, dummyLogger, type LoginOptions } from "eufy-security-client";
+import { writeFile, unlink } from "node:fs/promises";
+import { join } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { Writable } from "node:stream";
+import type { Config } from "./config.js";
+import { bounded, deadlineSignal, log, RelayError, type Kind } from "./core.js";
+import type { LiveDriver, LiveSource } from "./relay.js";
+
+type Challenge = { type: "mfa" } | { type: "captcha"; id: string; image: string };
+
+export async function initializeSdk(config: Config): Promise<EufySecurity> {
+  try { return await bounded(EufySecurity.initialize({
+    username: config.eufyEmail, password: config.eufyPassword, country: config.country,
+    language: "en", trustedDeviceName: "Frame Windows relay", persistentDir: config.stateDir,
+    p2pConnectionSetup: config.p2p === "local" ? P2PConnectionType.ONLY_LOCAL : P2PConnectionType.QUICKEST,
+    pollingIntervalMinutes: 0, eventDurationSeconds: 10, acceptInvitations: false,
+    logging: { level: LogLevel.Off },
+  }, dummyLogger), deadlineSignal(Date.now() + 15_000), "sdk_initialize_timeout_restart_required"); }
+  catch (error) {
+    if (error instanceof RelayError) throw error;
+    throw new RelayError("eufy_initialize_failed_check_region_and_service");
+  }
+}
+
+async function secretPrompt(message: string): Promise<string> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new RelayError("interactive_login_required_run_in_a_terminal");
+  process.stdout.write(message);
+  const silent = new Writable({ write(_chunk, _encoding, done) { done(); } });
+  const reader = createInterface({ input: process.stdin, output: silent, terminal: true });
+  try {
+    const answer = await reader.question("", { signal: AbortSignal.timeout(120_000) });
+    if (!answer.trim()) throw new RelayError("empty_login_challenge");
+    return answer.trim();
+  } finally { reader.close(); process.stdout.write("\n"); }
+}
+
+export async function loginSdk(client: EufySecurity, config: Config): Promise<void> {
+  let challenge: Challenge | undefined;
+  const mfa = () => { challenge = { type: "mfa" }; };
+  const captcha = (id: string, image: string) => { challenge = { type: "captcha", id, image }; };
+  client.on("tfa request", mfa); client.on("captcha request", captcha);
+  const captchaPath = join(config.stateDir, "captcha.png");
+  try {
+    let options: LoginOptions = { force: false };
+    for (let attempt = 0; attempt < 4; attempt++) {
+      challenge = undefined;
+      try { await bounded(client.connect(options), deadlineSignal(Date.now() + 15_000), "sdk_login_timeout_restart_required"); }
+      catch (error) {
+        if (error instanceof RelayError) throw error;
+        throw new RelayError("eufy_login_failed_check_account_and_service");
+      }
+      const pending = challenge as Challenge | undefined;
+      if (!pending) {
+        if (!client.isConnected()) throw new RelayError("eufy_login_failed_check_account_and_service");
+        try { await bounded(client.getDevice(config.serial), deadlineSignal(Date.now() + 5000), "configured_device_unavailable"); }
+        catch { throw new RelayError("configured_device_unavailable"); }
+        return;
+      }
+      if (pending.type === "mfa") {
+        options = { force: false, verifyCode: await secretPrompt("Eufy verification code (hidden, 120s): ") };
+      } else {
+        const base64 = pending.image.replace(/^data:image\/(?:png|jpeg);base64,/, "");
+        if (!/^[A-Za-z0-9+/=\r\n]+$/.test(base64) || base64.length > 2_000_000) throw new RelayError("invalid_captcha_image");
+        await writeFile(captchaPath, Buffer.from(base64, "base64"), { mode: 0o600 });
+        log("Open .state/captcha.png locally to read the Eufy captcha.");
+        const captchaCode = await secretPrompt("Eufy captcha text (hidden, 120s): ");
+        await unlink(captchaPath).catch(() => {});
+        options = { force: false, captcha: { captchaId: pending.id, captchaCode } };
+      }
+    }
+    throw new RelayError("eufy_login_challenge_limit");
+  } finally {
+    client.off("tfa request", mfa); client.off("captcha request", captcha);
+    await unlink(captchaPath).catch(() => {});
+  }
+}
+
+export class EufyDriver implements LiveDriver {
+  private pending?: { resolve: (source: LiveSource) => void; reject: (error: unknown) => void };
+  private live?: LiveSource;
+  private retired = false;
+  private opening = false;
+  constructor(private readonly client: EufySecurity, private readonly serial: string,
+    signal: (serial: string, state: boolean, kind: Kind) => void, private readonly fatal: () => void) {
+    client.setCameraMaxLivestreamDuration(45);
+    client.on("device rings", (device, state) => signal(device.getSerial(), state, "ring"));
+    client.on("device person detected", (device, state, _person) => signal(device.getSerial(), state, "person"));
+    client.on("station livestream start", (_station, device, metadata, video, audio) => {
+      if (device.getSerial() !== serial) return;
+      video.on("error", () => {});
+      audio.on("error", () => {}); audio.resume();
+      if (this.live?.video === video) return;
+      if (this.retired || !this.pending || this.live) {
+        video.on("error", () => {}); video.destroy();
+        if (!this.live) void this.stop().catch(() => {});
+        return;
+      }
+      const source: LiveSource = { video, audio, codec: metadata.videoCodec, fps: metadata.videoFPS };
+      this.live = source;
+      this.pending.resolve(source);
+    });
+    client.on("station livestream stop", (_station, device) => {
+      if (device.getSerial() === serial && !this.live) this.pending?.reject(new RelayError("eufy_stream_stopped_before_start"));
+    });
+    client.on("connection error", () => log("Eufy connection error; check connectivity and account status."));
+    client.on("station connection error", () => log("Eufy station connection error."));
+    client.on("push connect", () => log("Eufy push connected."));
+    client.on("push close", () => log("Eufy push disconnected; automatic alerts need push to reconnect."));
+    client.on("tfa request", () => this.retire("eufy_reauthentication_required"));
+    client.on("captcha request", () => this.retire("eufy_reauthentication_required"));
+  }
+
+  private retire(reason: string): void {
+    if (!this.retired) { this.retired = true; log(`${reason}; restart interactively.`); queueMicrotask(this.fatal); }
+  }
+
+  private async command(work: Promise<void>, signal: AbortSignal): Promise<void> {
+    try { await bounded(work, signal, "sdk_command_timeout_restart_required"); }
+    catch (error) {
+      if (signal.aborted) this.retire("sdk_command_timeout_restart_required");
+      if (error instanceof RelayError) throw error;
+      throw new RelayError("eufy_livestream_command_failed");
+    }
+  }
+
+  async open(signal: AbortSignal): Promise<LiveSource> {
+    if (this.retired) throw new RelayError("sdk_retired_restart_required");
+    if (this.opening || this.live) throw new RelayError("sdk_already_streaming");
+    signal.throwIfAborted(); this.opening = true;
+    const ready = new Promise<LiveSource>((resolve, reject) => { this.pending = { resolve, reject }; });
+    try {
+      const [, source] = await Promise.all([
+        this.command(this.client.startStationLivestream(this.serial), deadlineSignal(Date.now() + 5000, signal)),
+        bounded(ready, signal, "live_startup_exceeded_15_seconds"),
+      ]);
+      return source;
+    } finally {
+      this.pending?.reject(new RelayError("eufy_stream_request_finished"));
+      this.pending = undefined; this.opening = false;
+    }
+  }
+
+  async stop(): Promise<void> {
+    this.pending?.reject(new RelayError("eufy_stream_cancelled"));
+    this.pending = undefined;
+    this.live?.video.destroy(); this.live?.audio.destroy(); this.live = undefined;
+    await this.command(this.client.stopStationLivestream(this.serial), deadlineSignal(Date.now() + 3000));
+  }
+}
