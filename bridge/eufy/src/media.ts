@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { bounded, deadlineSignal, RelayError } from "./core.js";
 
 export interface Segment { sequence: number; duration: number; filename: string }
-export type VideoCrop = "none" | "top-half";
+export type VideoCrop = "none" | "top-half" | "bottom-half";
 
 export function parsePlaylist(text: string): Segment[] {
   const lines = text.split("\n");
@@ -43,8 +43,9 @@ function inputFormat(codec: number): "h264" | "hevc" {
 
 export function ffmpegArgs(codec: number, fps: number, directory: string, crop: VideoCrop = "none"): string[] {
   const format = inputFormat(codec);
-  if (crop !== "none" && crop !== "top-half") throw new RelayError("invalid_EUFY_VIDEO_CROP");
-  const cropFilter = crop === "top-half" ? "crop=iw:trunc(ih/4)*2:0:0," : "";
+  if (crop !== "none" && crop !== "top-half" && crop !== "bottom-half") throw new RelayError("invalid_EUFY_VIDEO_CROP");
+  const cropFilter = crop === "top-half" ? "crop=iw:trunc(ih/4)*2:0:0," :
+    crop === "bottom-half" ? "crop=iw:trunc(ih/4)*2:0:ih-trunc(ih/4)*2," : "";
   if (!Number.isFinite(fps) || fps < 1 || fps > 60) throw new RelayError("invalid_video_framerate");
   return [
     "-hide_banner", "-loglevel", "error", "-nostdin", "-fflags", "+genpts", "-probesize", "65536", "-analyzeduration", "1000000",

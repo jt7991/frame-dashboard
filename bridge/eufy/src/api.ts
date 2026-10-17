@@ -1,4 +1,4 @@
-import { bounded, deadlineSignal, delay, RelayError, type DoorEvent, type RemoteEvent } from "./core.js";
+import { bounded, deadlineSignal, delay, RelayError, validCommand, type DoorCommand, type DoorEvent, type RemoteEvent } from "./core.js";
 
 class HttpError extends RelayError {
   constructor(public readonly status: number) { super(`frame_HTTP_${status}`); }
@@ -78,6 +78,23 @@ export class FrameApi {
       throw new RelayError("frame_invalid_event_response");
     }
     return { id: result.id, expiresAt: result.expiresAt };
+  }
+
+  async pollCommand(signal: AbortSignal): Promise<DoorCommand | null> {
+    const result = await this.action("/api/frame/door-commands/poll", () => JSON.stringify({ version: 1 }), true, signal);
+    if (!result || typeof result !== "object" || !("command" in result)) throw new RelayError("frame_invalid_command_response");
+    if (result.command === null) return null;
+    if (!validCommand(result.command)) throw new RelayError("frame_invalid_command_response");
+    const { id, camera, expiresAt } = result.command;
+    return Date.parse(expiresAt) > Date.now() ? { id, camera, expiresAt } : null;
+  }
+
+  async failCommand(id: string, signal: AbortSignal): Promise<void> {
+    if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(id)) throw new RelayError("invalid_command_id");
+    const result = await this.action(`/api/frame/door-commands/${encodeURIComponent(id)}/fail`, () => "{}", true, signal);
+    if (!result || typeof result !== "object" || !("accepted" in result) || result.accepted !== true) {
+      throw new RelayError("frame_invalid_fail_response");
+    }
   }
 
   async upload(id: string, sequence: number, duration: number, video: Uint8Array, signal: AbortSignal): Promise<void> {

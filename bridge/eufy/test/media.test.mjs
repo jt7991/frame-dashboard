@@ -32,6 +32,8 @@ test(`FFmpeg args transcode ${format} to bounded silent baseline H264 HLS with a
     '-g': '30', '-keyint_min': '30', '-hls_time': '2', '-hls_segment_type': 'mpegts', '-t': '45' })) assert.equal(value(flag), expected);
   assert.ok(args.includes('-an')); assert.equal(args.filter((arg) => arg === '-i').length, 1);
   assert.match(value('-vf'), /1280/); assert.match(value('-vf'), /720/);
+  const bottom = ffmpegArgs(codec, 15, '.', 'bottom-half');
+  assert.ok(bottom[bottom.indexOf('-vf') + 1].startsWith('crop=iw:trunc(ih/4)*2:0:ih-trunc(ih/4)*2,'));
   assert.match(value('-hls_flags'), /temp_file/);
   for (const unknown of [-1, 2, NaN]) assert.throws(() => ffmpegArgs(unknown, 15, '.'), /unsupported_video_codec_requires_H264_or_H265/);
   assert.throws(() => ffmpegArgs(codec, 0, '.'), /invalid_video_framerate/);
@@ -72,14 +74,14 @@ test('HEVC guard handles split two-byte headers and rejects malformed, truncated
 });
 
 for (const [codec, format, fixtureEncoder] of [[0, 'h264', 'libx264'], [1, 'hevc', 'libx265']]) {
-for (const crop of ['none', 'top-half']) {
-test(`real ${format} ${crop} FFmpeg fixture produces independently decodable <=720p silent baseline H264 two-second segments`, { timeout: 30_000 }, async () => {
+for (const [crop, camera] of [['none'], ['top-half'], ['top-half', 'top'], ['bottom-half', 'bottom']]) {
+test(`real ${format} ${camera ? 'manual ' : ''}${crop} FFmpeg fixture produces independently decodable <=720p silent baseline H264 two-second segments`, { timeout: 30_000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'frame-eufy-media-'));
   const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
   const ffprobe = process.env.FFPROBE_PATH || 'ffprobe';
   try {
     const rawPath = join(dir, `fixture.${format}`);
-    const fixture = crop === 'top-half'
+    const fixture = crop !== 'none'
       ? 'color=c=red:size=1920x2160:rate=20,drawbox=x=0:y=ih/2:w=iw:h=ih/2:color=blue:t=fill'
       : 'testsrc2=size=1920x1080:rate=20';
     await exec(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', fixture, '-t', '6',
@@ -99,14 +101,22 @@ test(`real ${format} ${crop} FFmpeg fixture produces independently decodable <=7
     };
     const api = {
       async createEvent(event) {
-        assert.match(event.eventId, /^[a-f0-9-]{36}$/); assert.equal(event.kind, 'ring');
+        if (camera) {
+          assert.equal(event.kind, 'manual'); assert.equal(event.eventId, 'fixture-command'); assert.equal(event.commandId, 'fixture-command');
+          assert.equal('camera' in event, false);
+        } else {
+          assert.match(event.eventId, /^[a-f0-9-]{36}$/); assert.equal(event.kind, 'ring');
+        }
         return { id: 'hardware-free-fixture', expiresAt: new Date(Date.now() + 60_000).toISOString() };
       },
       async upload(_id, sequence, duration, bytes) { uploads.push({ sequence, duration, bytes }); },
       async stop(id) { stops.push(id); },
     };
-    const relay = new Relay({ serial: 'test', ffmpeg, tempDir: dir, videoCrop: crop }, driver, api);
-    assert.equal(relay.signal('test', true, 'ring'), true);
+    const relayConfig = { serial: 'test', ffmpeg, tempDir: dir, videoCrop: camera === 'top' ? 'none' : camera === 'bottom' ? 'top-half' : crop };
+    const start = (relay) => camera ? relay.request({ id: 'fixture-command', camera, expiresAt: new Date(Date.now() + 25_000).toISOString() }) :
+      relay.signal('test', true, 'ring');
+    const relay = new Relay(relayConfig, driver, api);
+    assert.equal(start(relay), true);
     assert.equal(await relay.idle(), true);
     assert.equal(uploads.length, 3);
     assert.deepEqual(uploads.map((segment) => segment.sequence), [0, 1, 2]);
@@ -125,22 +135,24 @@ test(`real ${format} ${crop} FFmpeg fixture produces independently decodable <=7
       assert.equal(video.pix_fmt, 'yuv420p'); assert.equal(video.width, 1280); assert.equal(video.height, 720);
       assert.ok(Math.abs(Number(probe.format.duration) - 2) < 0.1);
       await exec(ffmpeg, ['-v', 'error', '-i', path, '-f', 'null', '-'], { timeout: 5000 });
-      if (crop === 'top-half') {
+      if (crop !== 'none') {
         const { stdout: pixels } = await exec(ffmpeg, ['-v', 'error', '-i', path, '-frames:v', '1',
           '-vf', 'scale=8:8', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { timeout: 5000, encoding: 'buffer' });
         assert.equal(pixels.length, 8 * 8 * 3);
         for (let pixel = 0; pixel < pixels.length; pixel += 3) {
-          assert.ok(pixels[pixel] > 200 && pixels[pixel + 1] < 40 && pixels[pixel + 2] < 40,
-            'only the red upper camera remains; the blue lower camera must be absent');
+          const selected = crop === 'top-half' ? 0 : 2;
+          const other = crop === 'top-half' ? 2 : 0;
+          assert.ok(pixels[pixel + selected] > 200 && pixels[pixel + 1] < 40 && pixels[pixel + other] < 40,
+            `only the ${crop === 'top-half' ? 'red upper' : 'blue lower'} camera must remain`);
         }
       }
     }
     const attempted = [];
-    const failing = new Relay({ serial: 'test', ffmpeg, tempDir: dir, videoCrop: crop }, driver, {
+    const failing = new Relay(relayConfig, driver, {
       ...api,
       async upload(_id, sequence) { attempted.push(sequence); if (sequence === 1) throw new Error('simulated upload failure'); },
     });
-    failing.signal('test', true, 'ring'); assert.equal(await failing.idle(), false);
+    start(failing); assert.equal(await failing.idle(), false);
     assert.deepEqual(attempted, [0, 1], 'failure cannot skip forward to sequence 2');
     assert.equal(driverStops, 2); assert.equal(stops.length, 2);
     assert.ok((await readdir(dir)).every((name) => !name.startsWith('live-')), 'both sessions remove all temporary video');

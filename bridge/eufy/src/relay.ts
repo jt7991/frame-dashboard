@@ -3,7 +3,7 @@ import { mkdtemp, readFile, stat, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { FrameApi } from "./api.js";
-import { deadlineSignal, delay, errorCode, log, RelayError, type Kind, type RemoteEvent } from "./core.js";
+import { deadlineSignal, delay, errorCode, log, RelayError, validCommand, type DoorCommand, type DoorEvent, type Kind, type RemoteEvent } from "./core.js";
 import { HlsEncoder, parsePlaylist, type VideoCrop } from "./media.js";
 
 export interface LiveSource { video: Readable; audio: Readable; codec: number; fps: number }
@@ -11,7 +11,7 @@ export interface LiveDriver {
   open(signal: AbortSignal): Promise<LiveSource>;
   stop(): Promise<void>;
 }
-type RelayApi = Pick<FrameApi, "createEvent" | "upload" | "stop">;
+type RelayApi = Pick<FrameApi, "createEvent" | "upload" | "stop"> & Partial<Pick<FrameApi, "failCommand">>;
 interface RelayConfig { serial: string; ffmpeg: string; tempDir: string; videoCrop?: VideoCrop }
 
 export class Relay {
@@ -19,57 +19,111 @@ export class Relay {
   private abort?: AbortController;
   private quietUntil = 0;
   private shuttingDown = false;
+  private terminalFailed = false;
   private lastSuccess = false;
+  private pending?: DoorCommand;
+  private readonly seen = new Map<string, number>();
   constructor(private readonly config: RelayConfig, private readonly driver: LiveDriver, private readonly api: RelayApi,
-    private readonly run: (kind: Kind, signal: AbortSignal) => Promise<void> = (kind, signal) => this.session(kind, signal)) {}
+    private readonly run: (kind: DoorEvent["kind"], signal: AbortSignal, command?: DoorCommand) => Promise<void> =
+      (kind, signal, command) => this.session(kind, signal, command), private readonly fatal: () => void = () => {}) {}
 
   signal(serial: string, state: boolean, kind: Kind): boolean {
     if (serial !== this.config.serial || state !== true || this.active || this.shuttingDown || Date.now() < this.quietUntil) return false;
-    this.abort = new AbortController();
-    this.lastSuccess = false;
     this.quietUntil = Date.now() + 8000;
-    this.active = Promise.resolve().then(() => this.run(kind, this.abort!.signal))
-      .then(() => { this.lastSuccess = true; })
+    this.start(kind);
+    return true;
+  }
+
+  request(command: DoorCommand): boolean {
+    const now = Date.now();
+    if (this.shuttingDown || !validCommand(command) || Date.parse(command.expiresAt) <= now) return false;
+    for (const [id, until] of this.seen) if (until <= now) this.seen.delete(id);
+    if (this.seen.has(command.id) || this.seen.size >= 256) return false;
+    this.seen.set(command.id, Date.parse(command.expiresAt));
+    this.pending = { ...command };
+    if (this.active) this.abort?.abort();
+    else this.startPending();
+    return true;
+  }
+
+  private startPending(): void {
+    const command = this.pending;
+    this.pending = undefined;
+    if (!this.shuttingDown && command && Date.parse(command.expiresAt) > Date.now()) this.start("manual", command);
+  }
+
+  private start(kind: DoorEvent["kind"], command?: DoorCommand): void {
+    const controller = new AbortController();
+    this.abort = controller;
+    this.lastSuccess = false;
+    this.active = Promise.resolve().then(() => {
+      controller.signal.throwIfAborted();
+      if (command && Date.parse(command.expiresAt) <= Date.now()) throw new RelayError("command_expired");
+      return this.run(kind, controller.signal, command);
+    })
+      .then(() => { this.lastSuccess = !this.terminalFailed; })
       .catch((error: unknown) => log(`Live session ended: ${errorCode(error)}.`))
       .finally(() => {
         this.active = undefined; this.abort = undefined;
         this.quietUntil = Math.max(this.quietUntil, Date.now() + 3000);
-        if (!this.shuttingDown) log("Waiting for a ring or person signal.");
+        this.startPending();
+        if (!this.active && !this.shuttingDown) log("Waiting for a ring, person, or tablet request.");
       });
-    return true;
   }
 
-  async idle(): Promise<boolean> { await this.active; return this.lastSuccess; }
+  async idle(): Promise<boolean> { while (this.active) await this.active; return this.lastSuccess; }
   async shutdown(): Promise<void> {
-    this.shuttingDown = true; this.abort?.abort(); await this.active;
+    this.shuttingDown = true; this.pending = undefined; this.abort?.abort(); await this.active;
   }
 
-  private async session(kind: Kind, shutdown: AbortSignal): Promise<void> {
+  private async localCleanup(work: Promise<void> | undefined): Promise<void> {
+    try { await work; }
+    catch (error) {
+      if (!this.terminalFailed) {
+        this.terminalFailed = true; this.shuttingDown = true; this.pending = undefined; this.abort?.abort();
+        this.fatal();
+      }
+      throw error;
+    }
+  }
+
+  private async session(kind: DoorEvent["kind"], shutdown: AbortSignal, command?: DoorCommand): Promise<void> {
     const started = Date.now();
-    const startupDeadline = started + 15_000;
-    const lifetime = deadlineSignal(started + 45_000, shutdown);
+    const startupDeadline = command ? Math.min(started + 15_000, Date.parse(command.expiresAt)) : started + 15_000;
+    const maximumEnd = started + 45_000;
+    const lifetime = deadlineSignal(maximumEnd, shutdown);
     let remote: RemoteEvent | undefined;
     let encoder: HlsEncoder | undefined;
     let directory: string | undefined;
     let next = 0;
     try {
       log(`Opening live video (${kind}).`);
-      remote = await this.api.createEvent({ eventId: randomUUID(), kind, occurredAt: new Date(started).toISOString() },
+      const event: DoorEvent = command ? { eventId: command.id, kind: "manual", commandId: command.id, occurredAt: new Date(started).toISOString() } :
+        { eventId: randomUUID(), kind: kind as Kind, occurredAt: new Date(started).toISOString() };
+      remote = await this.api.createEvent(event,
         deadlineSignal(Math.min(startupDeadline, Date.now() + 6000), lifetime));
-      const expires = Math.min(started + 45_000, Date.parse(remote.expiresAt) - 3000);
+      lifetime.throwIfAborted();
+      if (Date.now() >= startupDeadline) throw new RelayError("live_startup_expired");
+      const expires = Math.min(maximumEnd, Date.parse(remote.expiresAt) - 3000);
       const source = await this.driver.open(deadlineSignal(startupDeadline, lifetime));
+      lifetime.throwIfAborted();
+      if (Date.now() >= startupDeadline) throw new RelayError("live_startup_expired");
       source.audio.on("error", () => {}); source.audio.resume();
       directory = await mkdtemp(join(this.config.tempDir, "live-"));
-      encoder = new HlsEncoder(this.config.ffmpeg, directory, source.codec, source.fps, source.video, this.config.videoCrop);
+      lifetime.throwIfAborted();
+      if (Date.now() >= startupDeadline) throw new RelayError("live_startup_expired");
+      const crop = command ? (command.camera === "top" ? "top-half" : "bottom-half") : this.config.videoCrop;
+      encoder = new HlsEncoder(this.config.ffmpeg, directory, source.codec, source.fps, source.video, crop);
       live: while (!lifetime.aborted && Date.now() < expires) {
         encoder.check();
-        if (next === 0 && Date.now() >= startupDeadline) throw new RelayError("live_startup_exceeded_15_seconds");
+        if (next === 0 && Date.now() >= startupDeadline) throw new RelayError(command ? "command_expired" : "live_startup_exceeded_15_seconds");
         const endedAtRead = encoder.ended;
         let playlist = "";
         try { playlist = await readFile(join(directory, "playlist.m3u8"), "utf8"); }
         catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw new RelayError("playlist_read_failed"); }
         const entries = playlist ? parsePlaylist(playlist).filter((entry) => entry.sequence >= next) : [];
         for (const entry of entries) {
+          lifetime.throwIfAborted();
           if (entry.sequence !== next) throw new RelayError("missing_segment_abort_without_skipping");
           const path = join(directory, entry.filename);
           const info = await stat(path);
@@ -77,6 +131,7 @@ export class Relay {
           const until = Math.min(info.mtimeMs + 6000, Date.now() + 5000, expires, next === 0 ? startupDeadline : Infinity);
           if (Date.now() >= until) throw new RelayError("segment_no_longer_fresh");
           const video = await readFile(path);
+          lifetime.throwIfAborted();
           try { await this.api.upload(remote.id, next, entry.duration, video, deadlineSignal(until, lifetime)); }
           catch (error) {
             if (Date.now() >= expires && next > 0 && !shutdown.aborted) break live;
@@ -94,10 +149,13 @@ export class Relay {
       log(`Live video finished (${next} segments).`);
     } finally {
       const results = await Promise.allSettled([
-        encoder?.stop(), this.driver.stop(),
-        remote ? this.api.stop(remote.id, deadlineSignal(Date.now() + 3000)) : Promise.resolve(),
+        this.localCleanup(encoder?.stop()), this.localCleanup(this.driver.stop()),
+        remote ? this.api.stop(remote.id, deadlineSignal(Date.now() + 3000)) :
+          command ? this.api.failCommand?.(command.id, deadlineSignal(Date.now() + 3000)) : Promise.resolve(),
       ]);
-      for (const result of results) if (result.status === "rejected") log(`Cleanup: ${errorCode(result.reason)}.`);
+      for (const result of results) if (result.status === "rejected") {
+        log(`Cleanup: ${errorCode(result.reason)}.`);
+      }
       if (directory) {
         try { await rm(directory, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); }
         catch { log("Cleanup: temporary_video_removal_failed."); }

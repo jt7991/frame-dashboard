@@ -19,7 +19,7 @@ assert.equal(init.status,0,init.stderr);
 const encode=spawnSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','testsrc2=size=640x360:rate=15','-t','30','-an','-c:v','libx264','-preset','ultrafast','-profile:v','baseline','-pix_fmt','yuv420p','-g','30','-sc_threshold','0','-f','hls','-hls_time','2','-hls_list_size','0','-hls_segment_filename',resolve(dir,'segment-%03d.ts'),resolve(dir,'video.m3u8')],{encoding:'utf8'});
 assert.equal(encode.status,0,'FFmpeg is required: '+encode.stderr);
 const server=spawn(binary,['serve','--http=127.0.0.1:18092','--publicDir='+resolve('dist'),'--hooksWatch=false',...options],{stdio:'ignore'});
-let browser,uploading,closing=false;
+let browser,uploading,heartbeat,closing=false;
 const playlists=[];
 try {
   for(let attempt=0;attempt<100;attempt++){
@@ -68,6 +68,10 @@ try {
     await page.goto(pairedURL);
     await page.getByRole('main',{name:'Published dashboard'}).waitFor();
     assert.equal(await page.locator('video').count(),0);
+    await page.getByRole('button',{name:'Show top camera',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Show top camera',exact:true}).click();
+    await page.getByText('Start or update the Windows bridge, then try again.',{exact:true}).waitFor();
+    assert.equal(await page.locator('video').count(),0,'an old/offline bridge must not open an empty player');
     const assertDashboardLoading=async target=>{
       const state=await target.locator('.camera video').evaluate(video=>({
         opacity:getComputedStyle(video).opacity,controls:video.controls,hidden:video.getAttribute('aria-hidden'),tabIndex:video.tabIndex,
@@ -79,11 +83,12 @@ try {
       assert.equal(await target.getByRole('main',{name:'Published dashboard'}).isVisible(),true);
       assert.equal(await target.getByRole('button',{name:'Play doorbell video',exact:true}).count(),0,'slow loading is not an autoplay rejection');
     };
-    const uploadVideo=async eventId=>{
+    const uploadVideo=async (eventId,onFirstUpload)=>{
       for(let sequence=0;sequence<15&&!closing;sequence++){
         const form=new FormData();form.set('sequence',String(sequence));form.set('duration','2');
         form.set('video',new Blob([await readFile(resolve(dir,`segment-${String(sequence).padStart(3,'0')}.ts`))],{type:'video/mp2t'}),'segment.ts');
         await relay.send('/api/frame/door-stream/'+eventId+'/segments',{method:'POST',body:form});
+        if(sequence===0)onFirstUpload?.();
         await new Promise(done=>setTimeout(done,2000));
       }
     };
@@ -144,6 +149,7 @@ try {
     await page.unroute(mediaURL,holdBuffer);
     await page.locator('video').evaluate(video=>video.pause());
     await page.getByText('Live view paused · press Play to resume',{exact:true}).waitFor();
+    assert.equal(await page.locator('.camera .feedback').evaluate(feedback=>feedback.getBoundingClientRect().bottom<=document.querySelector('.door-controls').getBoundingClientRect().top),true,'pause/error feedback must not overlap camera controls');
     await page.locator('video').evaluate(video=>{video.muted=false;});
     await page.waitForFunction(()=>document.querySelector('video').muted);
     await page.locator('video').evaluate(video=>video.play());
@@ -241,16 +247,138 @@ try {
     closing=true;await uploading;
     await relay.send('/api/frame/door-stream/'+unavailable.id+'/stop',{method:'POST'});
     await blocked.close();
+    await page.waitForFunction(()=>!document.querySelector('.door-alert'),{},{timeout:6000});
     const expires=await relay.send('/api/frame/door-events',{method:'POST',body:{eventId:'synthetic-expiry',kind:'ring',occurredAt:new Date().toISOString()}});
     await page.getByRole('region',{name:'Someone is at the door'}).waitFor();
     await assertDashboardLoading(page);
     await admin.collection('door_events').update(expires.id,{expiresAt:new Date(Date.now()-1000).toISOString()});
     await page.waitForFunction(()=>!document.querySelector('.door-alert'),{},{timeout:6000});
     assert.equal(await page.locator('video').count(),0,'expired event closes automatically');
+    await relay.send('/api/frame/door-commands/poll',{method:'POST',body:{version:1}});
+    heartbeat=setInterval(()=>void relay.send('/api/frame/door-commands/poll',{method:'POST',body:{version:1},requestKey:null}).catch(()=>{}),4000);
+    const requestCamera=async (camera,target=page)=>{
+      const response=target.waitForResponse(response=>new URL(response.url()).pathname==='/api/frame/door-view'&&response.request().method()==='POST');
+      await target.getByRole('button',{name:`Show ${camera} camera`,exact:true}).click();
+      const result=await response;assert.equal(result.status(),200);
+      const command=await result.json();assert.equal(command.camera,camera);
+      const claimed=await relay.send('/api/frame/door-commands/poll',{method:'POST',body:{version:1}});
+      assert.equal(claimed.command.id,command.id);assert.equal(claimed.command.camera,camera);
+      return command;
+    };
+    const manualEvent=command=>relay.send('/api/frame/door-events',{method:'POST',body:{eventId:command.id,commandId:command.id,kind:'manual',occurredAt:new Date().toISOString()}});
+    const assertCameraControls=async()=>{
+      const geometry=await page.getByRole('group',{name:'Door camera',exact:true}).evaluate(group=>{
+        const rect=group.getBoundingClientRect();
+        return {left:rect.left,bottom:innerHeight-rect.bottom,width:rect.width,buttons:[...group.querySelectorAll('button')].map(button=>{
+          const bounds=button.getBoundingClientRect(),label=button.querySelector('span').getBoundingClientRect();
+          return {width:bounds.width,height:bounds.height,labelHeight:label.height,fontSize:getComputedStyle(button).fontSize};
+        })};
+      });
+      assert.ok(geometry.left<=16&&geometry.bottom<=72,'camera controls stay in the bottom-left');
+      assert.ok(geometry.width<=150,'camera controls must remain compact');
+      for(const button of geometry.buttons){assert.ok(button.width>=44&&button.height>=44,'small labels retain touch-sized targets');assert.ok(button.labelHeight<30);assert.equal(button.fontSize,'12px');}
+    };
+    await assertCameraControls();
+    const topCommand=await requestCamera('top');
+    const topLive=await manualEvent(topCommand);
+    await page.getByRole('region',{name:'Door camera live view',exact:true}).waitFor();
+    await assertDashboardLoading(page);
+    let releaseStaleStatus,observedStatus;
+    const firstManualUpload=new Promise(done=>{releaseStaleStatus=done;});
+    const manualStatusRequested=new Promise(done=>{observedStatus=done;});
+    await page.route(url=>url.pathname==='/api/frame/door-view/'+topCommand.id,async route=>{
+      observedStatus();await firstManualUpload;
+      await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({...topCommand,event:topLive.id,state:'claimed',expiresAt:new Date(Date.now()-1000).toISOString()})});
+    },{times:1});
+    await manualStatusRequested;
+    assert.equal(await page.getByRole('button',{name:'Show top camera',exact:true}).getAttribute('aria-busy'),'true','creating an event alone does not complete startup');
+    closing=false;uploading=uploadVideo(topLive.id,releaseStaleStatus);
+    await page.waitForFunction(()=>document.querySelector('.door-alert.ready')&&document.querySelector('video')?.currentTime>.5,{},{timeout:15000});
+    assert.equal(await page.getByRole('button',{name:'Show top camera',exact:true}).getAttribute('aria-pressed'),'true');
+    await page.waitForFunction(()=>!document.querySelector('button[aria-label="Show top camera"]').disabled);
+    assert.equal(await page.getByText('The camera did not start. Check the Windows bridge and try again.',{exact:true}).count(),0,'authoritative streaming status wins over a stale local startup deadline');
+    await page.evaluate(()=>{window.topDoorVideo=document.querySelector('video');});
+    await assertCameraControls();await assertFullscreen();
+    await page.screenshot({path:output+'/manual-top-desktop.png'});
+    await page.setViewportSize({width:390,height:844});
+    await assertCameraControls();
+    const bottomCommand=await requestCamera('bottom');
+    closing=true;await uploading;
+    await relay.send('/api/frame/door-stream/'+topLive.id+'/stop',{method:'POST'});
+    const bottomLive=await manualEvent(bottomCommand);
+    await page.getByRole('heading',{name:'Bottom door camera.',exact:true}).waitFor({state:'attached'});
+    closing=false;uploading=uploadVideo(bottomLive.id);
+    await page.waitForFunction(()=>document.querySelector('.door-alert.ready')&&document.querySelector('video')!==window.topDoorVideo&&document.querySelector('video')?.currentTime>.5,{},{timeout:15000});
+    assert.equal(await page.getByRole('button',{name:'Show bottom camera',exact:true}).getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('video').evaluate(video=>video.muted),true);
+    await assertCameraControls();await assertFullscreen();
+    await page.screenshot({path:output+'/manual-bottom-mobile.png'});
+    let releaseDismissedRequest,observedDismissedRequest;
+    const dismissedPostHeld=new Promise(done=>{releaseDismissedRequest=done;});
+    const dismissedPostRequested=new Promise(done=>{observedDismissedRequest=done;});
+    const holdDismissedPost=async route=>{
+      if(route.request().method()!=='POST')return route.continue();
+      const response=await route.fetch();assert.equal(response.status(),200);
+      observedDismissedRequest(await response.json());await dismissedPostHeld;
+      await route.fulfill({response}).catch(()=>{});
+    };
+    const manualRequestURL=url=>url.pathname==='/api/frame/door-view';
+    await page.route(manualRequestURL,holdDismissedPost);
+    await page.getByRole('button',{name:'Show top camera',exact:true}).click();
+    const dismissedCommand=await dismissedPostRequested;
+    assert.equal(await page.getByRole('button',{name:'Show bottom camera',exact:true}).isDisabled(),true,'serialize unresolved submissions so a stale POST cannot override a newer selection');
+    await page.getByRole('button',{name:'Back to dashboard',exact:true}).click();
+    await page.waitForTimeout(6500);
+    assert.equal(await page.getByRole('button',{name:'Show top camera',exact:true}).isEnabled(),true,'a lost POST response must not leave the buttons disabled');
+    releaseDismissedRequest();
+    await page.unroute(manualRequestURL,holdDismissedPost);
+    const dismissedClaim=await relay.send('/api/frame/door-commands/poll',{method:'POST',body:{version:1}});
+    assert.equal(dismissedClaim.command.id,dismissedCommand.id);
+    closing=true;await uploading;
+    await relay.send('/api/frame/door-stream/'+bottomLive.id+'/stop',{method:'POST'});
+    const dismissedLive=await manualEvent(dismissedCommand);
+    await page.waitForTimeout(2500);
+    assert.equal(await page.locator('video').count(),0,'Back suppresses an accepted switch even when its POST response times out and the event arrives later');
+    await relay.send('/api/frame/door-stream/'+dismissedLive.id+'/stop',{method:'POST'});
+    const failedCommand=await requestCamera('top');
+    await relay.send('/api/frame/door-commands/'+failedCommand.id+'/fail',{method:'POST',body:{}});
+    await page.getByText('The camera did not start. Check the Windows bridge and try again.',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Show top camera',exact:true}).isEnabled(),true,'failed request allows another attempt');
+    await page.waitForTimeout(1100);
+    const expiredCommand=await requestCamera('bottom');
+    await admin.collection('door_commands').update(expiredCommand.id,{expiresAt:new Date(Date.now()-1000).toISOString()});
+    await page.getByText('The camera did not start. Check the Windows bridge and try again.',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('button',{name:'Show bottom camera',exact:true}).isEnabled(),true,'an expired request cannot leave controls stuck loading');
+    const signedOutContext=await browser.newContext({viewport:{width:390,height:844}});
+    const signedOut=await signedOutContext.newPage();
+    await signedOut.goto(pairedURL);
+    await signedOut.getByRole('group',{name:'Door camera',exact:true}).waitFor();
+    let releaseAuthRequest,observedAuthRequest;
+    const authPostHeld=new Promise(done=>{releaseAuthRequest=done;});
+    const authPostRequested=new Promise(done=>{observedAuthRequest=done;});
+    await signedOut.route(manualRequestURL,async route=>{
+      if(route.request().method()!=='POST')return route.continue();
+      observedAuthRequest();await authPostHeld;
+      await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(expiredCommand)}).catch(()=>{});
+    });
+    await signedOut.getByRole('button',{name:'Show top camera',exact:true}).click();
+    await authPostRequested;
+    await signedOut.evaluate(()=>{
+      const oldValue=localStorage.getItem('frame-display');
+      localStorage.removeItem('frame-display');
+      dispatchEvent(new StorageEvent('storage',{key:'frame-display',oldValue,newValue:null,storageArea:localStorage}));
+    });
+    await signedOut.waitForFunction(()=>!document.querySelector('.door-controls'));
+    releaseAuthRequest();await signedOut.waitForTimeout(500);
+    assert.equal(await signedOut.locator('.door-controls, .door-alert').count(),0,'a delayed response cannot restore camera UI after auth invalidation');
+    await signedOutContext.close();
+    clearInterval(heartbeat);heartbeat=undefined;
+    await page.setViewportSize({width:1920,height:1080});
     const eink=await context.newPage();
     await eink.goto(origin+'/display?mode=eink');
     const active=await relay.send('/api/frame/door-events',{method:'POST',body:{eventId:'synthetic-eink',kind:'person',occurredAt:new Date().toISOString()}});
     await eink.waitForTimeout(1000);assert.equal(await eink.locator('video').count(),0);
+    assert.equal(await eink.getByRole('group',{name:'Door camera',exact:true}).count(),0,'e-ink must not show camera controls');
     await relay.send('/api/frame/door-stream/'+active.id+'/stop',{method:'POST'});
     const editor=await context.newPage();
     await editor.goto(origin+'/editor');
@@ -279,8 +407,64 @@ try {
     await editor.setViewportSize({width:390,height:844});
     await editor.screenshot({path:output+'/settings-mobile.png',fullPage:true});
     assert.ok(await editor.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'mobile setup must not overflow');
+    const otherSurface=await api.collection('dashboards').create({owner:user.id,title:'Other phone surface',draft:initialLayout()});
+    const phoneContext=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    const phone=await phoneContext.newPage();
+    phone.on('pageerror',error=>errors.push(error.message));
+    await phone.addInitScript(({token,record})=>localStorage.setItem('frame-editor',JSON.stringify({token,record})),{token:api.authStore.token,record:user});
+    await phone.goto(origin+'/editor?surface='+surface.id);
+    await phone.getByRole('button',{name:'Show top camera',exact:true}).waitFor();
+    assert.equal(await phone.evaluate(()=>localStorage.getItem('frame-display')),null,'phone camera access uses editor login, never display pairing');
+    await relay.send('/api/frame/door-commands/poll',{method:'POST',body:{version:1}});
+    heartbeat=setInterval(()=>void relay.send('/api/frame/door-commands/poll',{method:'POST',body:{version:1},requestKey:null}).catch(()=>{}),4000);
+    const phoneRing=await relay.send('/api/frame/door-events',{method:'POST',body:{eventId:'phone-no-automatic-popup',kind:'ring',occurredAt:new Date().toISOString()}});
+    await phone.waitForTimeout(1500);
+    assert.equal(await phone.locator('.door-alert').count(),0,'automatic alerts must not interrupt the phone editor');
+    await relay.send('/api/frame/door-stream/'+phoneRing.id+'/stop',{method:'POST'});
+    const originalTitle=await phone.getByRole('textbox',{name:'Surface name',exact:true}).inputValue();
+    await phone.getByRole('textbox',{name:'Surface name',exact:true}).fill('Unsaved phone draft');
+    const phoneTop=await requestCamera('top',phone);
+    const phoneLive=await manualEvent(phoneTop);
+    await phone.getByRole('region',{name:'Door camera live view',exact:true}).waitFor();
+    assert.equal(await phone.locator('video').evaluate(video=>!video.controls&&getComputedStyle(video).opacity==='0'),true,'phone keeps the empty player hidden');
+    await phone.locator('.loading-indicator').waitFor();
+    const phoneToken=await phone.evaluate(()=>JSON.parse(localStorage.getItem('frame-editor')).token);
+    let editorPlaylistAuth=false;
+    phone.on('request',request=>{
+      if(new URL(request.url()).pathname.endsWith('/playlist'))editorPlaylistAuth=request.headers().authorization===phoneToken;
+    });
+    closing=false;uploading=uploadVideo(phoneLive.id);
+    await phone.waitForFunction(()=>document.querySelector('.door-alert.ready')&&document.querySelector('video')?.currentTime>.5,{},{timeout:15000});
+    assert.equal(editorPlaylistAuth,true,'phone HLS playlist must use the isolated editor auth store');
+    assert.equal(await phone.locator('video').evaluate(video=>video.muted&&video.playsInline&&video.disableRemotePlayback),true);
+    const phoneTime=await phone.locator('video').evaluate(video=>video.currentTime);
+    await phone.waitForFunction(time=>document.querySelector('video').currentTime>time+.5,phoneTime,{timeout:8000});
+    await phone.screenshot({path:output+'/phone-editor-top.png'});
+    const phoneBottom=await requestCamera('bottom',phone);
+    closing=true;await uploading;
+    await relay.send('/api/frame/door-stream/'+phoneLive.id+'/stop',{method:'POST'});
+    const phoneBottomLive=await manualEvent(phoneBottom);
+    await phone.getByRole('heading',{name:'Bottom door camera.',exact:true}).waitFor({state:'attached'});
+    closing=false;uploading=uploadVideo(phoneBottomLive.id);
+    await phone.waitForFunction(()=>document.querySelector('.door-alert.ready')&&document.querySelector('video')?.currentTime>.5,{},{timeout:15000});
+    assert.equal(await phone.getByRole('button',{name:'Show bottom camera',exact:true}).getAttribute('aria-pressed'),'true');
+    await phone.getByRole('button',{name:'Back to editor',exact:true}).click();
+    closing=true;await uploading;
+    await relay.send('/api/frame/door-stream/'+phoneBottomLive.id+'/stop',{method:'POST'});
+    await phone.waitForTimeout(2200);
+    assert.equal(await phone.locator('video').count(),0);
+    assert.equal(await phone.getByRole('textbox',{name:'Surface name',exact:true}).inputValue(),'Unsaved phone draft','live view must not discard editor drafts');
+    assert.equal(new URL(phone.url()).pathname,'/editor','live view never redirects the phone to the paired display');
+    await phone.getByRole('textbox',{name:'Surface name',exact:true}).fill(originalTitle);
+    await phone.getByRole('combobox',{name:'Choose surface',exact:true}).selectOption(otherSurface.id);
+    await phone.waitForFunction(()=>!document.querySelector('.door-controls, .door-alert'));
+    await phone.getByRole('button',{name:'Sign out',exact:true}).click();
+    await phone.waitForFunction(()=>!document.querySelector('.editor-shell'));
+    assert.equal(await phone.locator('.door-controls, .door-alert').count(),0,'surface changes and sign-out remove phone camera state');
+    clearInterval(heartbeat);heartbeat=undefined;
+    await phoneContext.close();
     assert.deepEqual(errors,[]);
-    console.log('Door browser checks passed: dashboard corner loading on delayed startup, no empty/native player before a real frame, frame-aware fullscreen transition, last-frame buffering, keyboard autoplay fallback without requestVideoFrameCallback, moving muted protected HLS, auth refresh, pause/resume, dismissal, expiry, e-ink exclusion, responsive setup and safe prompt copying. Synthetic video only; no real credentials or private display links.');
+    console.log('Door browser checks passed: frame-aware loading/fullscreen, buffering, keyboard autoplay fallback, moving muted protected HLS, auth refresh, pause/resume, dismissal/expiry, subtle top/bottom controls, offline/failure recovery, manual switching, e-ink exclusion, responsive setup, safe prompt copying, phone editor-only login/playback/switching, preserved drafts, surface changes and sign-out. Synthetic video only; no real credentials or private display links.');
   }
 } catch(error) {
   console.error(playlists.slice(-5));
@@ -290,7 +474,7 @@ try {
   }
   throw error;
 } finally {
-  closing=true;await uploading?.catch(()=>{});await browser?.close();
+  clearInterval(heartbeat);closing=true;await uploading?.catch(()=>{});await browser?.close();
   if(server.exitCode===null){server.kill('SIGTERM');await new Promise(done=>server.once('exit',done));}
   await rm(dir,{recursive:true,force:true});
 }

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type Hls from 'hls.js';
-  import { displayPB as pb } from './pb';
-  let { eventId, onframe }: {eventId:string; onframe?:(eventId:string)=>void} = $props();
+  import type PocketBase from 'pocketbase';
+  import { displayPB } from './pb';
+  let { eventId, onframe, pb = displayPB }: {eventId:string; onframe?:(eventId:string)=>void; pb?:PocketBase} = $props();
   let video: HTMLVideoElement;
   let status = $state('Opening the door camera…');
   let playing = $state(false);
@@ -128,7 +129,7 @@
 </script>
 
 <div class="camera" class:has-frame={hasFrame} class:failed aria-busy={loading}>
-  <video bind:this={video!} muted playsinline controls={hasFrame && !failed} tabindex={hasFrame && !failed ? 0 : -1} aria-hidden={!hasFrame || failed} aria-label="Doorbell live camera, muted" onvolumechange={()=>{if(video&&!video.muted)video.muted=true;}}></video>
+  <video bind:this={video!} muted playsinline disableremoteplayback controls={hasFrame && !failed} tabindex={hasFrame && !failed ? 0 : -1} aria-hidden={!hasFrame || failed} aria-label="Doorbell live camera, muted" onvolumechange={()=>{if(video&&!video.muted)video.muted=true;}}></video>
   {#if loading}<span class="loading-indicator" aria-hidden="true"></span>{/if}
   <div class="feedback" class:quiet={playing || loading}>
     <p role="status">{status}</p>
@@ -142,7 +143,7 @@
   video { display:block; width:100%; height:100%; object-fit:cover; border:0; border-radius:0; opacity:0; pointer-events:none; }
   .has-frame video { opacity:1; pointer-events:auto; }
   .failed video { visibility:hidden; }
-  .feedback { position:absolute; bottom:80px; left:16px; right:16px; padding:10px 14px; background:#000e; color:#fff; border-radius:6px; font-size:clamp(14px,1.6vw,24px); line-height:1.5; }
+  .feedback { position:absolute; bottom:128px; left:16px; right:16px; padding:10px 14px; background:#000e; color:#fff; border-radius:6px; font-size:clamp(14px,1.6vw,24px); line-height:1.5; }
   .camera:not(.has-frame) .feedback { top:max(12px,env(safe-area-inset-top)); bottom:auto; right:76px; max-width:360px; }
   .feedback.quiet { inset:auto; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; }
   p { margin:0; }

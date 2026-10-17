@@ -44,5 +44,14 @@ export async function delay(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 export type Kind = "ring" | "person";
-export interface DoorEvent { eventId: string; kind: Kind; occurredAt: string }
+export interface DoorCommand { id: string; camera: "top" | "bottom"; expiresAt: string }
+export function validCommand(value: unknown): value is DoorCommand {
+  if (!value || typeof value !== "object") return false;
+  const command = value as Partial<DoorCommand>;
+  return typeof command.id === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(command.id) &&
+    (command.camera === "top" || command.camera === "bottom") &&
+    typeof command.expiresAt === "string" && Number.isFinite(Date.parse(command.expiresAt));
+}
+export type DoorEvent = { eventId: string; occurredAt: string } &
+  ({ kind: Kind } | { kind: "manual"; commandId: string });
 export interface RemoteEvent { id: string; expiresAt: string }

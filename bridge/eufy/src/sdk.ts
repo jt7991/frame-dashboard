@@ -81,6 +81,9 @@ export class EufyDriver implements LiveDriver {
   private live?: LiveSource;
   private retired = false;
   private opening = false;
+  private starting?: Promise<void>;
+  private stopping?: Promise<void>;
+  private streamPending = false;
   constructor(private readonly client: EufySecurity, private readonly serial: string,
     signal: (serial: string, state: boolean, kind: Kind) => void, private readonly fatal: () => void) {
     client.setCameraMaxLivestreamDuration(45);
@@ -88,6 +91,7 @@ export class EufyDriver implements LiveDriver {
     client.on("device person detected", (device, state, _person) => signal(device.getSerial(), state, "person"));
     client.on("station livestream start", (_station, device, metadata, video, audio) => {
       if (device.getSerial() !== serial) return;
+      this.streamPending = true;
       video.on("error", () => {});
       audio.on("error", () => {}); audio.resume();
       if (this.live?.video === video) return;
@@ -103,7 +107,9 @@ export class EufyDriver implements LiveDriver {
       this.pending.resolve(source);
     });
     client.on("station livestream stop", (_station, device) => {
-      if (device.getSerial() === serial && !this.live) this.pending?.reject(new RelayError("eufy_stream_stopped_before_start"));
+      if (device.getSerial() !== serial) return;
+      this.streamPending = false;
+      if (!this.live) this.pending?.reject(new RelayError("eufy_stream_stopped_before_start"));
     });
     client.on("connection error", () => log("Eufy connection error; check connectivity and account status."));
     client.on("station connection error", () => log("Eufy station connection error."));
@@ -128,25 +134,59 @@ export class EufyDriver implements LiveDriver {
 
   async open(signal: AbortSignal): Promise<LiveSource> {
     if (this.retired) throw new RelayError("sdk_retired_restart_required");
-    if (this.opening || this.live) throw new RelayError("sdk_already_streaming");
+    if (this.opening || this.live || this.stopping) throw new RelayError("sdk_already_streaming");
     signal.throwIfAborted(); this.opening = true;
+    this.streamPending = true;
     const ready = new Promise<LiveSource>((resolve, reject) => { this.pending = { resolve, reject }; });
+    const starting = this.starting = this.command(this.client.startStationLivestream(this.serial), deadlineSignal(Date.now() + 5000));
     try {
       const [, source] = await Promise.all([
-        this.command(this.client.startStationLivestream(this.serial), deadlineSignal(Date.now() + 5000, signal)),
+        starting,
         bounded(ready, signal, "live_startup_exceeded_15_seconds"),
       ]);
       return source;
     } finally {
+      await starting.catch(() => {});
+      this.starting = undefined;
       this.pending?.reject(new RelayError("eufy_stream_request_finished"));
       this.pending = undefined; this.opening = false;
     }
   }
 
   async stop(): Promise<void> {
+    this.stopping ??= Promise.resolve().then(() => this.stopLive()).finally(() => { this.stopping = undefined; });
+    await this.stopping;
+  }
+
+  private async stopLive(): Promise<void> {
     this.pending?.reject(new RelayError("eufy_stream_cancelled"));
     this.pending = undefined;
+    await this.starting?.catch(() => {});
     this.live?.video.destroy(); this.live?.audio.destroy(); this.live = undefined;
-    await this.command(this.client.stopStationLivestream(this.serial), deadlineSignal(Date.now() + 3000));
+    if (this.retired) return;
+    const deadline = deadlineSignal(Date.now() + 3000);
+    let stopped = false;
+    let confirm!: () => void;
+    const confirmation = new Promise<void>((resolve) => { confirm = resolve; });
+    const onStop = (_station: unknown, device: { getSerial(): string }) => {
+      if (device.getSerial() === this.serial) { stopped = true; confirm(); }
+    };
+    this.client.on("station livestream stop", onStop);
+    try {
+      const device = await bounded(this.client.getDevice(this.serial), deadline, "sdk_stop_state_timeout_restart_required");
+      const station = await bounded(this.client.getStation(device.getStationSerial()), deadline, "sdk_stop_state_timeout_restart_required");
+      const needsConfirmation = this.streamPending || station.isLiveStreaming(device);
+      await this.command(this.client.stopStationLivestream(this.serial), deadline);
+      if (needsConfirmation && !stopped) {
+        await bounded(confirmation, deadline, "sdk_stop_confirmation_timeout_restart_required");
+      }
+      if (this.streamPending || station.isLiveStreaming(device)) throw new RelayError("sdk_stop_not_confirmed_restart_required");
+    } catch (error) {
+      this.retire("sdk_stop_not_confirmed_restart_required");
+      if (error instanceof RelayError) throw error;
+      throw new RelayError("sdk_stop_not_confirmed_restart_required");
+    } finally {
+      this.client.off("station livestream stop", onStop);
+    }
   }
 }

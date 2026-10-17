@@ -12,6 +12,7 @@
   import WeatherSettings from './lib/WeatherSettings.svelte';
   import SeasonalSettings from './lib/SeasonalSettings.svelte';
   import DoorSettings from './lib/DoorSettings.svelte';
+  import DoorAlert from './lib/DoorAlert.svelte';
   import { editorLocationURL, readEditorLocation, type EditorLocation } from './lib/editor-navigation';
   import { editorPB as pb, photoUrls, errorMessage, type RecordModel } from './lib/pb';
   import { newPresetSettings, type PresetView, initialLayout, newWidget, freePosition, overlaps, type Layout, type WidgetType } from './lib/layout';
@@ -178,6 +179,7 @@
 
 <svelte:head><title>Frame Dashboard · Editor</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
 <svelte:window onbeforeunload={beforeUnload} />
+{#if user && surfaceId && !opening}{#key `${user.id}:${surfaceId}`}<DoorAlert {pb} {surfaceId}/>{/key}{/if}
 {#if !user}<Login />{:else}
 <div class="editor-shell">
   <header class="topbar"><a href="/editor" class="brand" onclick={e=>{e.preventDefault();void navigate({tab:'layout'});}}><span class="brand-mark"><Icon name="frame" size={23} /></span><span class="brand-wordmark">Frame<span>Dashboard</span></span></a><div class="surface-picker"><label class="sr-only" for="surface-picker">Choose surface</label><select id="surface-picker" value={surfaceId} onchange={async e=>{const select=e.currentTarget;await openSurface(select.value);select.value=surfaceId;}} disabled={busy||opening}>{#if !surfaceId}<option value="">New surface</option>{/if}{#each surfaces as surface}<option value={surface.id}>{surface.title}</option>{/each}</select><button class="quiet" onclick={newSurface} disabled={busy||opening} aria-label="Create surface"><Icon name="plus" size={15} /> New</button></div><span class="save-state" class:unsaved={dirty} class:published={!dirty&&!hasUnpublished}>{dirty?'Unsaved changes':hasUnpublished?'Draft · not published':'Published'}</span><div class="top-actions"><button onclick={saveDraft} disabled={busy||opening}><Icon name="save" size={16} />{busy?'Working…':'Save draft'}</button><button class="primary" onclick={publish} disabled={busy||opening}><Icon name="publish" size={16} />Publish surface</button><button class="quiet signout" onclick={logout}>Sign out</button></div></header>

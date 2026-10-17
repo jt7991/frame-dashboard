@@ -88,3 +88,68 @@ test('segment bounds are enforced before network access', async () => {
     await assert.rejects(api.upload('id', sequence, duration, new Uint8Array(size), deadlineSignal(Date.now() + 1000)), /invalid_segment/);
   }
 });
+
+test('version-one command polling and sanitized failure use the bridge safe POST action', async () => {
+  const command = { id: 'command123', camera: 'bottom', expiresAt: new Date(Date.now() + 25_000).toISOString() };
+  const calls = [];
+  const api = new FrameApi(config, async (url, init) => {
+    assert.equal(init.method, 'POST'); assert.equal(init.redirect, 'error');
+    if (url.endsWith('/auth-with-password')) return json({ token: 'bridge-token' });
+    assert.equal(init.headers.Authorization, 'Bearer bridge-token');
+    assert.equal(init.headers['Content-Type'], 'application/json');
+    calls.push([new URL(url).pathname, JSON.parse(init.body)]);
+    return json(url.endsWith('/poll') ? { command } : { accepted: true });
+  });
+  assert.deepEqual(await api.pollCommand(deadlineSignal(Date.now() + 2000)), command);
+  await api.failCommand(command.id, deadlineSignal(Date.now() + 2000));
+  assert.deepEqual(calls, [['/api/frame/door-commands/poll', { version: 1 }], ['/api/frame/door-commands/command123/fail', {}]]);
+});
+
+test('poll validates camera, command ID, and expiry; stale responses never dispatch', async () => {
+  const command = { id: 'safe-id', camera: 'top', expiresAt: new Date(Date.now() + 25_000).toISOString() };
+  for (const response of [{}, null, { command: {} }, { command: { ...command, id: '../private' } },
+    { command: { ...command, id: 'a'.repeat(101) } }, { command: { ...command, camera: 'side' } },
+    { command: { ...command, expiresAt: 'not-a-date' } }, { command: { ...command, expiresAt: 123 } }]) {
+    const api = new FrameApi(config, async (url) => json(url.endsWith('/auth-with-password') ? { token: 'token' } : response));
+    await assert.rejects(api.pollCommand(deadlineSignal(Date.now() + 1000)), /^Error: frame_invalid_command_response$/);
+  }
+  for (const response of [{ command: null }, { command: { ...command, expiresAt: new Date(Date.now() - 1).toISOString() } }]) {
+    const api = new FrameApi(config, async (url) => json(url.endsWith('/auth-with-password') ? { token: 'token' } : response));
+    assert.equal(await api.pollCommand(deadlineSignal(Date.now() + 1000)), null);
+  }
+});
+
+test('poll refresh and fail retries retain exact safe payloads; invalid IDs fail before access', async () => {
+  const attempts = [];
+  let auth = 0;
+  const api = new FrameApi(config, async (url, init) => {
+    if (url.endsWith('/auth-with-password')) return json({ token: `token-${++auth}` });
+    attempts.push([new URL(url).pathname, init.body]);
+    if (attempts.length === 1) return json({}, 401);
+    if (attempts.length === 3) throw new TypeError('private network detail');
+    return json(url.endsWith('/poll') ? { command: null } : { accepted: true });
+  });
+  assert.equal(await api.pollCommand(deadlineSignal(Date.now() + 2000)), null);
+  await api.failCommand('command-id', deadlineSignal(Date.now() + 2000));
+  assert.equal(auth, 2);
+  assert.deepEqual(attempts.map((entry) => entry[1]), ['{"version":1}', '{"version":1}', '{}', '{}']);
+  assert.equal(attempts[2][0], attempts[3][0]);
+  const untouched = new FrameApi(config, async () => assert.fail('invalid command ID must not reach network'));
+  for (const id of ['../private', '', undefined, null, 123]) {
+    await assert.rejects(untouched.failCommand(id, deadlineSignal(Date.now() + 1000)), /invalid_command_id/);
+  }
+});
+
+test('fail rejects invalid acknowledgements and manual event retries retain command identity', async () => {
+  const payload = { eventId: 'command-id', commandId: 'command-id', kind: 'manual', occurredAt: new Date().toISOString() };
+  const bodies = [];
+  const api = new FrameApi(config, async (url, init) => {
+    if (url.endsWith('/auth-with-password')) return json({ token: 'token' });
+    if (url.endsWith('/fail')) return json({ accepted: 'true', message: 'private' });
+    bodies.push(JSON.parse(init.body));
+    return bodies.length === 1 ? json({}, 503) : json(remote());
+  });
+  await assert.rejects(api.failCommand('command-id', deadlineSignal(Date.now() + 2000)), /^Error: frame_invalid_fail_response$/);
+  await api.createEvent(payload, deadlineSignal(Date.now() + 2000));
+  assert.deepEqual(bodies, [payload, payload]);
+});

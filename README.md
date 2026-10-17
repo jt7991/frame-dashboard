@@ -43,6 +43,10 @@ Open **Integrations** on a saved surface to create revocable Windows bridge cred
 
 Follow [the Windows bridge setup and hardware test](docs/eufy-bridge.md). The always-on Windows PC needs Node 24+ and FFmpeg. Eufy credentials remain on that PC. Short-lived HLS video segments travel outbound over HTTPS to this backend; no HomeBase/router ports or production Node service are needed. Every segment requires a paired-device or owning-editor file token. Video expires after at most 60 seconds; at most eight segments are retained per session, with expired session cleanup each minute. Video temporarily passes through VPS storage and bandwidth, so do not treat this as a local-only integration or recording archive.
 
+Paired displays also offer subtle bottom-left **Top / Bottom** buttons for on-demand live video and switching the stacked camera view. These require the updated Windows relay to be rebuilt, restarted and online; no inbound Windows ports are used. Existing local relay changes must be preserved when updating.
+
+On your phone, sign in to `/editor`, select the surface with your bridge, and use the same **Top / Bottom** buttons. No display pairing or private display link is needed; closing live video returns to your unsaved editor draft.
+
 The community SDK warns of Eufy legacy-service retirement. Device listings do not prove current firmware compatibility: verify real person/ring events, repeated moving-video starts, latency and session renewal before relying on this feature. A generated-video browser check is not a hardware test. Existing frame URLs and production accounts are not changed by this implementation.
 
 ## E-ink display
@@ -118,6 +122,7 @@ npm test                            # layout validation + real PocketBase API/se
 npm run build
 npm run test:browser                 # disposable database; includes a real second-build update
 npm run test:door                    # FFmpeg + Chromium; synthetic HLS, auth, expiry and setup UI
+npm run test:door-api                # disposable PocketBase; manual camera commands, auth and expiry
 npm run test:navigation              # disposable database; deep links, history and unsaved-draft guards
 ```
 

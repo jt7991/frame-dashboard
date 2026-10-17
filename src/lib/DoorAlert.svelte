@@ -1,38 +1,58 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { displayPB as pb, type RecordModel } from './pb';
+  import type PocketBase from 'pocketbase';
+  import { displayPB, type RecordModel } from './pb';
   import DoorVideo from './DoorVideo.svelte';
+  import DoorControls from './DoorControls.svelte';
+  let { pb = displayPB, surfaceId = '' }: {pb?:PocketBase;surfaceId?:string} = $props();
+  let requestedId = '';
+  let requestCamera = $state<(requestId:string)=>void>(()=>{});
+  const editor = $derived(pb!==displayPB);
+  const backLabel = $derived(editor?'Back to editor':'Back to dashboard');
   let event = $state<RecordModel | null>(null);
   let readyEventId = $state('');
+  let controls: {dismissPending:()=>void};
+  const dismissedRequests = new Set<string>();
+  function suppressRequest(requestId:string) {
+    dismissedRequests.add(requestId);
+    if (event?.requestId===requestId) setEvent(null);
+  }
   function setEvent(next:RecordModel|null) {
     if (!next || next.id !== event?.id) readyEventId = '';
     event = next;
   }
   onMount(() => {
     let disposed = false, loading = false, subscribing = false;
-    let lastCheck = 0;
+    let lastCheck = 0, requestUntil = 0;
     let unsubscribe: (()=>void) | undefined;
-    const identity = () => pb.authStore.isValid && pb.authStore.record?.collectionName === 'devices'
-      ? `${pb.authStore.record.id}:${pb.authStore.record.dashboard}` : '';
+    const identity = () => {
+      const record=pb.authStore.record;
+      if (!pb.authStore.isValid || !record) return '';
+      if (!editor && record.collectionName==='devices') return `devices:${record.id}:${record.dashboard}`;
+      return editor && record.collectionName==='users' && surfaceId ? `users:${record.id}:${surfaceId}` : '';
+    };
     let deviceIdentity = identity();
     const dismissed = new Set<string>();
     async function load() {
       if (disposed || loading) return;
-      if (pb.authStore.record?.collectionName !== 'devices') { setEvent(null); return; }
+      if (!identity() || (editor && !requestedId)) { setEvent(null); return; }
       loading = true;
       lastCheck = Date.now();
+      const currentIdentity=identity(), currentRequest=requestedId;
       try {
+        let filter=pb.filter('expiresAt > {:now} && state != "ended"',{now:new Date().toISOString().replace('T',' ')});
+        if (editor) filter+=' && '+pb.filter('dashboard = {:dashboard} && kind = "manual" && requestId = {:requestId}',{dashboard:surfaceId,requestId:currentRequest});
         const result = await pb.collection('door_events').getList(1,1,{
-          filter:pb.filter('expiresAt > {:now} && state != "ended"',{now:new Date().toISOString().replace('T',' ')}),
+          filter,
           sort:'-occurredAt',requestKey:null,
         });
-        if (!disposed) setEvent(result.items.find(record=>!dismissed.has(record.id)) || null);
+        if (!disposed && currentIdentity===identity() && currentRequest===requestedId) setEvent(result.items.find(record=>!dismissed.has(record.id) && !dismissedRequests.has(record.requestId)) || null);
       } catch (error) {
-        if ([401,403].includes((error as {status:number}).status) || !pb.authStore.isValid) setEvent(null);
+        if (!disposed && currentIdentity===identity() && ([401,403].includes((error as {status:number}).status) || !pb.authStore.isValid)) setEvent(null);
       } finally { loading = false; }
     }
     async function subscribe() {
-      if (pb.authStore.record?.collectionName !== 'devices' || unsubscribe || subscribing) return;
+      if (!identity() || unsubscribe || subscribing) return;
       subscribing = true;
       try {
         const remove = await pb.collection('door_events').subscribe('*',()=>void load());
@@ -42,19 +62,20 @@
     const removeAuth = pb.authStore.onChange(()=>{
       const nextIdentity = identity();
       if (nextIdentity !== deviceIdentity) {
-        setEvent(null);unsubscribe?.();unsubscribe=undefined;deviceIdentity=nextIdentity;
+        setEvent(null);requestedId='';dismissedRequests.clear();dismissed.clear();unsubscribe?.();unsubscribe=undefined;deviceIdentity=nextIdentity;
       }
       void load();void subscribe();
     });
     void load(); void subscribe();
+    requestCamera = requestId => { requestedId=requestId;requestUntil=Date.now()+30000;void load(); };
     const poll = setInterval(()=>{
-      if (event || !pb.realtime.isConnected || Date.now()-lastCheck>=15000) void load();
+      if (event || (requestedId && Date.now()<requestUntil) || !pb.realtime.isConnected || Date.now()-lastCheck>=15000) void load();
       void subscribe();
     },2000);
     const expiry = setInterval(()=>{
       if (event && (Date.parse(event.expiresAt)<=Date.now() || !pb.authStore.isValid)) setEvent(null);
     },500);
-    const dismiss = () => { if (event) { dismissed.add(event.id); setEvent(null); } };
+    const dismiss = () => { controls?.dismissPending();if (event) { dismissed.add(event.id); setEvent(null); } };
     const keydown = (key:KeyboardEvent) => { if (key.key==='Escape') dismiss(); };
     window.addEventListener('keydown',keydown);
     dismissAlert = dismiss;
@@ -64,12 +85,13 @@
 </script>
 
 {#if event}
-  <section class="door-alert" class:ready={readyEventId===event.id} aria-label="Someone is at the door">
-    <h1 class="sr-only">{event.kind==='ring'?'Someone rang the doorbell.':'Someone is at the door.'}</h1>
-    {#key event.id}<DoorVideo eventId={event.id} onframe={id=>readyEventId=id}/>{/key}
-    <button class="dismiss" onclick={dismissAlert} aria-label="Back to dashboard" title="Back to dashboard"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
+  <section class="door-alert" class:ready={readyEventId===event.id} aria-label={event.kind==='manual'?'Door camera live view':'Someone is at the door'}>
+    <h1 class="sr-only">{event.kind==='manual'?`${event.camera==='bottom'?'Bottom':'Top'} door camera.`:event.kind==='ring'?'Someone rang the doorbell.':'Someone is at the door.'}</h1>
+    {#key event.id}<DoorVideo {pb} eventId={event.id} onframe={id=>readyEventId=id}/>{/key}
+    <button class="dismiss" onclick={dismissAlert} aria-label={backLabel} title={backLabel}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
   </section>
 {/if}
+<DoorControls {pb} {surfaceId} bind:this={controls!} onrequest={editor?requestCamera:undefined} onsuppress={suppressRequest} activeCamera={event?.camera || ''} showing={!!event && readyEventId===event.id} />
 
 <style>
   .door-alert { position:fixed; inset:0; z-index:100; background:transparent; color:#fff; padding:0; overflow:hidden; pointer-events:none; }

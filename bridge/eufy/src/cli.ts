@@ -6,6 +6,7 @@ import { readConfig } from "./config.js";
 import { errorCode, log, RelayError, silenceThirdPartyConsole } from "./core.js";
 import { checkFfmpeg } from "./media.js";
 import { Relay } from "./relay.js";
+import { pollCommands } from "./poll.js";
 import { EufyDriver, initializeSdk, loginSdk } from "./sdk.js";
 
 async function lock(path: string): Promise<() => Promise<void>> {
@@ -32,7 +33,7 @@ async function main(): Promise<void> {
   if (args.some((arg) => arg !== "--test-live" && arg !== "--help")) throw new RelayError("unknown_argument");
   if (args.includes("--help")) {
     process.stdout.write("Experimental Eufy T8213/HomeBase2 Windows relay (hardware-unverified).\n" +
-      "npm start                 Wait for ring/person push signals.\n" +
+      "npm start                 Wait for ring/person signals and tablet Top/Bottom requests.\n" +
       "npm start -- --test-live   Request one REAL silent live session as kind ring, then exit.\n" +
       "Configure .env first. No account connections are made by --help.\n");
     return;
@@ -46,13 +47,16 @@ async function main(): Promise<void> {
   const unlock = await lock(join(config.stateDir, "relay.lock"));
   let client: EufySecurity | undefined;
   let relay: Relay | undefined;
+  const pollAbort = new AbortController();
+  let polling: Promise<void> | undefined;
   let closing = false;
   const close = async (code: number): Promise<void> => {
     if (closing) return;
     closing = true;
-    const watchdog = setTimeout(() => process.exit(code || 1), 6000);
+    pollAbort.abort();
+    const watchdog = setTimeout(() => process.exit(code || 1), 10_000);
     try {
-      await relay?.shutdown();
+      await Promise.all([relay?.shutdown(), polling]);
       try { client?.close(); } catch { log("Cleanup: sdk_close_failed."); }
       await unlock().catch(() => {});
     } finally { clearTimeout(watchdog); process.exit(code); }
@@ -72,7 +76,8 @@ async function main(): Promise<void> {
     if (closing) return;
     const driver = new EufyDriver(client, config.serial,
       (serial, state, kind) => { relay?.signal(serial, state, kind); }, () => { void close(1); });
-    relay = new Relay(config, driver, new FrameApi(config));
+    const api = new FrameApi(config);
+    relay = new Relay(config, driver, api, undefined, () => { void close(1); });
     log(client.isPushConnected() ? "Waiting for a ring or person signal; push connected." :
       "Waiting for Eufy push connectivity; automatic alerts need push connected.");
     if (args.includes("--test-live")) {
@@ -80,6 +85,8 @@ async function main(): Promise<void> {
       relay.signal(config.serial, true, "ring");
       const success = await relay.idle();
       await close(success ? 0 : 1);
+    } else {
+      polling = pollCommands(api, relay, pollAbort.signal);
     }
   } catch (error) {
     log(`Fatal: ${errorCode(error)}.`);

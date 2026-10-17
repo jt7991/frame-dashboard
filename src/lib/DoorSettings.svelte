@@ -53,6 +53,7 @@
 <section class="door-settings" aria-labelledby="door-heading">
   <div class="heading"><h2 id="door-heading">See who’s at the door.</h2><span>Experimental · hardware test required</span></div>
   <p>A doorbell ring or person detection opens a temporary, muted live camera view on this surface’s paired displays, then returns to your dashboard.</p>
+  <p>On your phone, sign in to this editor, select the surface with your doorbell, and use the small Top / Bottom buttons at the bottom-left to watch live video. No display pairing is needed. Keep the Windows bridge running.</p>
   <p>Your T8213 and HomeBase 2 need an always-on Windows bridge with Node 24+ and FFmpeg. Video travels outbound over HTTPS; no router ports need opening. The community Eufy integration may be affected by Eufy service changes.</p>
   <div class="ai-setup">
     <h3>Let an AI handle setup.</h3>
