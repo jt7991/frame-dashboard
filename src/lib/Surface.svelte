@@ -6,23 +6,25 @@
   import { themeStyle, type Layout } from './layout';
   import { einkFrame } from './eink';
   import './eink.css';
+  import type { WeatherSource } from './weather';
   let { layout, urls, label = 'Published dashboard', mode='display' }: { layout: Layout; urls: Record<string,string>; label?: string; mode?:'editor'|'display' } = $props();
   const eink = einkFrame(location.search);
-  let forecastOpen=$state(false),deadline=$state(0);
+  let forecastSource=$state<WeatherSource|null>(null),deadline=$state(0);
+  const forecastOpen=$derived(forecastSource!==null);
   let opener:HTMLElement|null=null;
   const navigationKey=$derived(`${layout.theme.presentation || 'grid'}:${layout.theme.horizonView || 'everyday'}`);
-  async function openForecast(){
+  async function openForecast(source:WeatherSource){
     if (eink) return;
     opener=document.activeElement instanceof HTMLElement?document.activeElement:null;
-    forecastOpen=true;deadline=Date.now()+5*60*1000;
+    forecastSource=source;deadline=Date.now()+5*60*1000;
     await tick();document.querySelector<HTMLButtonElement>('.forecast-overlay .back-button')?.focus({preventScroll:true});
   }
   async function back(){
-    forecastOpen=false;deadline=0;
+    forecastSource=null;deadline=0;
     await tick();if(opener?.isConnected)opener.focus({preventScroll:true});
   }
   function activity(){if(forecastOpen)deadline=Date.now()+5*60*1000;}
-  $effect(()=>{if(navigationKey){forecastOpen=false;deadline=0;}});
+  $effect(()=>{if(navigationKey){forecastSource=null;deadline=0;}});
   $effect(()=>{
     if(!forecastOpen||!deadline)return;
     const timer=setTimeout(()=>void back(),Math.max(0,deadline-Date.now()));
@@ -41,19 +43,19 @@
 {:else}
 <div class="base-view" class:covered={forecastOpen} inert={forecastOpen} aria-hidden={forecastOpen}>
   {#if layout.theme.presentation === 'horizon'}
-    <main class="horizon-display" aria-label={label}><Horizon {layout} {urls} {mode} paused={forecastOpen} onforecast={openForecast}/></main>
+    <main class="horizon-display" aria-label={label}><Horizon {layout} {urls} {mode} paused={forecastOpen} onforecast={(widget,preset)=>openForecast({widget,preset})}/></main>
   {:else}
     <main class="display" style={themeStyle(layout)} aria-label={label}>
       {#each layout.widgets as widget (widget.id)}
         <section style:grid-column={`${widget.x+1} / span ${widget.w}`} style:grid-row={`${widget.y+1} / span ${widget.h}`} aria-label={widget.settings.title}>
-          <WidgetView {widget} {urls} season={layout.theme.holiday || 'none'} weatherMode={mode} onforecast={openForecast}/>
+          <WidgetView {widget} {urls} season={layout.theme.holiday || 'none'} weatherMode={mode} onforecast={()=>openForecast({widget})}/>
         </section>
       {/each}
       <SeasonalEffects theme={layout.theme} motion={!forecastOpen}/>
     </main>
   {/if}
 </div>
-{#if forecastOpen}<main class="forecast-overlay" aria-label="Forecast"><Horizon {layout} {urls} {mode} forcedView="forecast" onback={back}/></main>{/if}
+{#if forecastSource}<main class="forecast-overlay" aria-label="Forecast"><Horizon {layout} {urls} {mode} forcedView="forecast" weatherSource={forecastSource} onback={back}/></main>{/if}
 {/if}
 <style>
   .base-view.covered { visibility:hidden;pointer-events:none; }

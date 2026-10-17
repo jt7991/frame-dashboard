@@ -32,6 +32,11 @@ try {
    preset.photos.photoIds=[photo.id];
    preset.weather={...layout.widgets.find(w=>w.type==='weather').settings};
  }
+ // Navigation must retain the clicked weather source, rather than the separate Forecast preset.
+ const boston={title:'Weather',latitude:42.3576,longitude:-71.0728,location:'Boston, Massachusetts 02108, United States',unit:'celsius'};
+ layout.widgets.find(w=>w.type==='weather').settings={...boston};
+ layout.presets.everyday.weather={...boston};
+ await admin.collection('weather_cache').create({key:'forecast-v2:42.3576:-71.0728:celsius',payload:{temperature:22,feelsLike:21,code:2,isDay:true,wind:10,observedAt:Date.now(),timezone:'America/New_York',days:[0,1,2,3].map(i=>({time:1792065600+i*86400,code:[2,0,3,61][i],high:[28,31,32,33][i],low:[18,19,20,21][i],rain:[35,40,50,60][i]}))},fetchedAt:Date.now(),retryAt:0,touchedAt:Date.now()});
  // Photo belongs only to presets: verify it remains authorized on the published frame.
  layout.widgets.find(w=>w.type==='photos').settings.photoIds=[];
  const surface=await api.collection('dashboards').create({owner:user.id,title:'Horizon test fixture',draft:layout});
@@ -46,11 +51,35 @@ try {
  await editor.getByText('Opened your existing weather settings. No duplicate added.').waitFor();
  assert.equal(await editor.locator('.inspector-heading span').textContent(),'weather');
  const device=await context.newPage();await device.clock.install({time:new Date('2026-10-15T14:42:00Z')});await device.goto(origin+'/display#'+new URLSearchParams({email:pairing.email,password:pairing.password}));await device.locator('.device-widget').first().waitFor();
+ async function assertBostonForecast(page){
+   const overlay=page.locator('.forecast-overlay');
+   await overlay.locator('.days section').first().waitFor();
+   assert.equal(await overlay.locator('.days section').count(),3);
+   assert.deepEqual(await overlay.locator('.temperatures strong').allTextContents(),['31°','19°','32°','20°','33°','21°'],'three future days must retain the selected ZIP and Celsius units');
+   assert.match(await overlay.locator('.source').innerText(),/Boston/);
+   assert.deepEqual(await overlay.locator('.rain').allTextContents(),['Rain 40%','Rain 50%','Rain 60%']);
+ }
  await device.getByRole('button',{name:'Open forecast',exact:true}).click();
  await device.getByRole('button',{name:'Back to previous view'}).waitFor();
+ await assertBostonForecast(device);
  await device.getByRole('button',{name:'Back to previous view'}).click();
  assert.equal(await device.locator('.forecast-overlay').count(),0);
  assert.equal(await device.locator('.base-view').getAttribute('aria-hidden'),'false');
+ assert.equal(await device.getByRole('button',{name:'Open forecast',exact:true}).evaluate(el=>el===document.activeElement),true,'Back restores focus to the clicked widget');
+ const forecastWeather=layout.presets.forecast.weather;
+ layout.presets.forecast.weather={title:'Weather',unit:'celsius'};
+ await api.collection('dashboards').update(surface.id,{draft:layout});await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
+ await device.route('**/api/frame/weather/*',async route=>{await new Promise(r=>setTimeout(r,500));await route.continue();});
+ const initialWeather=device.waitForRequest('**/api/frame/weather/*');
+ await device.reload();await initialWeather;
+ await device.getByRole('button',{name:'Open forecast',exact:true}).click();
+ await assertBostonForecast(device);
+ await device.getByRole('button',{name:'Back to previous view'}).click();
+ await device.locator('.temperature strong').filter({hasText:'22°'}).waitFor({timeout:2500});
+ await device.unroute('**/api/frame/weather/*');
+ layout.presets.forecast.weather=forecastWeather;
+ await api.collection('dashboards').update(surface.id,{draft:layout});await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
+ await device.reload();
  await device.getByRole('button',{name:'Open forecast',exact:true}).click();
  await device.clock.fastForward(299000);assert.equal(await device.locator('.forecast-overlay').count(),1);
  await device.getByRole('heading',{name:'Next three days'}).click();
@@ -110,14 +139,15 @@ try {
  const clockContent=await preview.locator('.clock-area time').boundingBox();
  assert.ok(Math.abs(tightClock.width-clockContent.width)<2,'clock control hugs the rendered content');
  await preview.getByRole('button',{name:'Open forecast',exact:true}).click();await preview.getByRole('button',{name:'Back to previous view'}).waitFor();
+ await assertBostonForecast(preview);
  await preview.locator('.forecast-overlay .days section').first().waitFor();
  await preview.waitForFunction(()=>[...document.querySelectorAll('.forecast-overlay .weather-symbol')].every(image=>image.complete&&image.naturalWidth>0));
  await preview.screenshot({path:output+'/forecast-navigation.png'});
  await preview.getByRole('button',{name:'Back to previous view'}).click();
  await preview.locator('.current strong').waitFor();
  await preview.screenshot({path:output+'/photo-clock.png'});
- assert.match(await preview.locator('.today').innerText(),/High 75°.*Low 58°/);
- assert.match(await preview.locator('.rain').innerText(),/Rain 10%/);
+ assert.match(await preview.locator('.today').innerText(),/High 28°.*Low 18°/);
+ assert.match(await preview.locator('.rain').innerText(),/Rain 35%/);
  await editor.getByLabel('Preset view').selectOption('rotate');await editor.getByRole('button',{name:'Save draft',exact:true}).click();await editor.getByText('Draft saved. Your displays are unchanged.').waitFor();
  await preview.reload();await preview.locator('.current strong').waitFor();await preview.clock.fastForward(61000);await preview.locator('.days section').first().waitFor();
  await preview.clock.fastForward(60000);await preview.locator('.current strong').waitFor();
@@ -146,6 +176,12 @@ try {
    assert.equal(await device.locator('.seasonal-webs svg').count(),2);
    if(view==='grid')assert.equal(await device.locator('.device-widget[data-holiday="halloween"]').count(),5);
    else assert.equal(await device.locator('.horizon').getAttribute('data-holiday'),'halloween');
+   if(view==='everyday'){
+     await device.getByRole('button',{name:'Open forecast',exact:true}).click();
+     await assertBostonForecast(device);
+     await device.getByRole('button',{name:'Back to previous view'}).click();
+     await device.locator('.current strong').waitFor();
+   }
  }
  const clockBox=await device.locator('.horizon time').boundingBox();
  const webBox=await device.locator('.seasonal-webs svg').first().boundingBox();
@@ -160,5 +196,5 @@ try {
  await device.waitForFunction(()=>!document.querySelector('.horizon')?.hasAttribute('data-holiday'));
  assert.equal(await device.locator('.seasonal-webs svg').count(),0);
  assert.deepEqual(errors,[]);
- console.log('PASS: presets, three future days, photo backdrop, mobile editor, draft isolation, publishing, rotation and widget preservation.');
+ console.log('PASS: selected ZIP forecast navigation, independent weather requests, presets, three future days, photo backdrop, mobile editor, draft isolation, publishing, rotation and widget preservation.');
 } finally {await browser?.close();server.kill();await new Promise(r=>server.once('exit',r));await rm(dir,{recursive:true,force:true});}

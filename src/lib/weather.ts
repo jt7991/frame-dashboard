@@ -1,3 +1,10 @@
+import type { PresetView, Widget } from './layout';
+
+export interface WeatherSource {
+  widget: Widget;
+  preset?: PresetView;
+}
+
 export interface WeatherData {
   temperature:number; feelsLike:number|null; code:number; isDay:boolean; wind:number|null; observedAt:number|null;
   timezone:string; fetchedAt:number; stale:boolean; unit:'celsius'|'fahrenheit';

@@ -5,12 +5,13 @@
   import WeatherSymbol from './WeatherSymbol.svelte';
   import HorizonWeather from './HorizonWeather.svelte';
   let {widget,mode='display',eink=false,horizonView,preset,onforecast}:{widget:Widget;mode?:'editor'|'display';eink?:boolean;horizonView?:'everyday'|'forecast';preset?:'everyday'|'forecast';onforecast?:()=>void}=$props();
+  const instanceId=$props.id();
   let data=$state<WeatherData|null>(null),loading=$state(false),error=$state('');
   const configured=$derived(Number.isFinite(widget.settings.latitude)&&Number.isFinite(widget.settings.longitude)&&Boolean(widget.settings.location));
   const requestSettings=$derived(JSON.stringify({latitude:widget.settings.latitude,longitude:widget.settings.longitude,location:widget.settings.location,unit:widget.settings.unit,id:widget.id,mode,preset}));
   $effect(()=>{
     const {latitude,longitude,location,unit,id,mode:requestMode,preset:requestPreset}=JSON.parse(requestSettings) as Pick<Widget['settings'],'latitude'|'longitude'|'location'|'unit'> & {id:string;mode:'editor'|'display';preset?:'everyday'|'forecast'};
-    const client=requestMode==='editor'?editorPB:displayPB,key=`weather:${requestMode}:${requestPreset || 'widget'}:${id}`;
+    const client=requestMode==='editor'?editorPB:displayPB,key=`weather:${instanceId}:${requestMode}:${requestPreset || 'widget'}:${id}`;
     let disposed=false,timer:ReturnType<typeof setTimeout>;
     data=null;error='';
     if(!configured){loading=false;return;}

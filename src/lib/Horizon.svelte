@@ -6,7 +6,8 @@
   import SeasonalEffects from './SeasonalEffects.svelte';
   import { resolveHoliday } from './holiday-calendar';
   import { horizonSeasonStyle } from './holidays';
-  let { layout, urls, mode = 'display', preview = false, forcedView, paused=false, onforecast, onback, onposition }: { layout: Layout; urls: Record<string,string>; mode?: 'editor'|'display'; preview?: boolean; forcedView?:PresetView; paused?:boolean; onforecast?:()=>void; onback?:()=>void; onposition?:(view:PresetView,region:OverlayRegion,position:OverlayPosition)=>void } = $props();
+  import type { WeatherSource } from './weather';
+  let { layout, urls, mode = 'display', preview = false, forcedView, paused=false, weatherSource, onforecast, onback, onposition }: { layout: Layout; urls: Record<string,string>; mode?: 'editor'|'display'; preview?: boolean; forcedView?:PresetView; paused?:boolean; weatherSource?:WeatherSource; onforecast?:(widget:Widget,preset:PresetView)=>void; onback?:()=>void; onposition?:(view:PresetView,region:OverlayRegion,position:OverlayPosition)=>void } = $props();
   let height = $state(1080);
   let width = $state(1920), now = $state(new Date()), index = $state(0), rotated = $state(false), failed = $state('');
   const holidayDay = $derived(`${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`);
@@ -18,7 +19,8 @@
   const settings = $derived(layout.presets?.[view] || newPresetSettings());
   const photos = $derived({settings:settings.photos});
   const clock = $derived({settings:settings.clock});
-  const weather: Widget = $derived({id:`preset-${view}`,type:'weather',x:0,y:0,w:12,h:8,settings:settings.weather});
+  const weather: Widget = $derived(weatherSource?.widget || {id:`preset-${view}`,type:'weather',x:0,y:0,w:12,h:8,settings:settings.weather});
+  const weatherPreset = $derived(weatherSource ? weatherSource.preset : view);
   const ids = $derived(photos?.settings.photoIds || []);
   const image = $derived(urls[ids[index % Math.max(1, ids.length)]]);
   const formatter = $derived.by(() => {
@@ -50,7 +52,7 @@
   <div class="content">
     <header><div class="clock-area"><FloatingRegion position={settings.positions?.clock} label="clock" editable={Boolean(onposition)} onmove={position=>onposition?.(view,'clock',position)}><time datetime={now.toISOString()} aria-label={formatter.format(now)}>{time}<span>{period || ''}</span></time></FloatingRegion></div>{#if view === 'forecast'}<div class="forecast-heading">{#if onback}<button class="back-button" onclick={onback} aria-label="Back to previous view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg>Back</button>{/if}<h1>Next three days</h1></div>{/if}</header>
     <div class="weather-area"><FloatingRegion position={settings.positions?.weather} label="weather" defaultAlign={view==='forecast'?'left':'right'} contentWidth={view==='forecast'?width*.9:undefined} anchorRight={view==='everyday'} anchorBottom editable={Boolean(onposition)} onmove={position=>onposition?.(view,'weather',position)}>
-      <Weather widget={weather} {mode} horizonView={view} preset={view} onforecast={view==='everyday'?onforecast:undefined}/>
+      <Weather widget={weather} {mode} horizonView={view} preset={weatherPreset} onforecast={view==='everyday'&&onforecast?()=>onforecast?.(weather,view):undefined}/>
     </FloatingRegion></div>
     {#if preview && (!image || image === failed)}<p class="photo-hint">{image === failed && image ? 'Photo unavailable' : 'Choose background photos in this view’s settings.'}</p>{/if}
   </div>
