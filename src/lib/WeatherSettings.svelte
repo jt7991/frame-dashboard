@@ -2,7 +2,7 @@
   import {editorPB as pb,errorMessage} from './pb';
   import type {Widget} from './layout';
   type Place={label:string;latitude:number;longitude:number};
-  let {settings=$bindable()}:{settings:Widget['settings']}=$props();
+  let {settings=$bindable(),preset=false}:{settings:Widget['settings'];preset?:boolean}=$props();
   let query=$state(''),results=$state<Place[]>([]),busy=$state(false),notice=$state('');
   async function search(event:SubmitEvent){
     event.preventDefault();if(query.trim().length<2)return;
@@ -19,7 +19,7 @@
   {#if notice}<p class="hint" role="status">{notice}</p>{/if}
   {#if results.length}<ul aria-label="Matching locations">{#each results as place,i (i)}<li><button type="button" onclick={()=>choose(place)}>{place.label}</button></li>{/each}</ul>{/if}
   <label>Temperature unit<select aria-label="Temperature unit" bind:value={settings.unit}><option value="celsius">Celsius · °C</option><option value="fahrenheit">Fahrenheit · °F</option></select></label>
-  <p class="hint">Location and units belong to this widget. Changes reach the frame only after publishing. Make it at least four rows tall to show the three-day outlook.</p>
+  <p class="hint">{preset ? 'Location and units belong only to this view. Save and publish to update the frame.' : 'Location and units belong to this widget. Changes reach the frame only after publishing. Make it at least four rows tall to show the three-day outlook.'}</p>
   <p class="attribution">Weather: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> · Places: <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> · ZIPs: <a href="https://www.zippopotam.us/" target="_blank" rel="noreferrer">Zippopotam.us</a></p>
 </section>
 <style>

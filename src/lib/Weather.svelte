@@ -3,20 +3,21 @@
   import type {Widget} from './layout';
   import {conditions,weatherDay,degrees,type WeatherData} from './weather';
   import WeatherSymbol from './WeatherSymbol.svelte';
-  let {widget,mode='display',eink=false}:{widget:Widget;mode?:'editor'|'display';eink?:boolean}=$props();
+  import HorizonWeather from './HorizonWeather.svelte';
+  let {widget,mode='display',eink=false,horizonView,preset,onforecast}:{widget:Widget;mode?:'editor'|'display';eink?:boolean;horizonView?:'everyday'|'forecast';preset?:'everyday'|'forecast';onforecast?:()=>void}=$props();
   let data=$state<WeatherData|null>(null),loading=$state(false),error=$state('');
   const configured=$derived(Number.isFinite(widget.settings.latitude)&&Number.isFinite(widget.settings.longitude)&&Boolean(widget.settings.location));
-  const requestSettings=$derived(JSON.stringify({latitude:widget.settings.latitude,longitude:widget.settings.longitude,location:widget.settings.location,unit:widget.settings.unit,id:widget.id,mode}));
+  const requestSettings=$derived(JSON.stringify({latitude:widget.settings.latitude,longitude:widget.settings.longitude,location:widget.settings.location,unit:widget.settings.unit,id:widget.id,mode,preset}));
   $effect(()=>{
-    const {latitude,longitude,location,unit,id,mode:requestMode}=JSON.parse(requestSettings) as Pick<Widget['settings'],'latitude'|'longitude'|'location'|'unit'> & {id:string;mode:'editor'|'display'};
-    const client=requestMode==='editor'?editorPB:displayPB,key=`weather:${requestMode}:${id}`;
+    const {latitude,longitude,location,unit,id,mode:requestMode,preset:requestPreset}=JSON.parse(requestSettings) as Pick<Widget['settings'],'latitude'|'longitude'|'location'|'unit'> & {id:string;mode:'editor'|'display';preset?:'everyday'|'forecast'};
+    const client=requestMode==='editor'?editorPB:displayPB,key=`weather:${requestMode}:${requestPreset || 'widget'}:${id}`;
     let disposed=false,timer:ReturnType<typeof setTimeout>;
     data=null;error='';
     if(!configured){loading=false;return;}
     async function refresh(){
       loading=true;
       try{
-        const next=await client.send<WeatherData>(requestMode==='editor'?'/api/frame/weather-preview':`/api/frame/weather/${encodeURIComponent(id)}`,{method:requestMode==='editor'?'POST':'GET',...(requestMode==='editor'?{body:{latitude,longitude,location,unit}}:{}),requestKey:key});
+        const next=await client.send<WeatherData>(requestMode==='editor'?'/api/frame/weather-preview':requestPreset?`/api/frame/preset-weather/${requestPreset}`:`/api/frame/weather/${encodeURIComponent(id)}`,{method:requestMode==='editor'?'POST':'GET',...(requestMode==='editor'?{body:{latitude,longitude,location,unit}}:{}),requestKey:key});
         if(!disposed){data=next;error='';}
       }catch{
         if(!disposed){error='Weather unavailable. Retrying automatically.';if(data&&Date.now()-data.fetchedAt>6*60*60*1000)data=null;}
@@ -27,6 +28,14 @@
   });
   const stale=$derived(Boolean(data?.stale||error));
 </script>
+<div class="weather-interaction">
+{#if horizonView}
+  {#if data}
+    <HorizonWeather {data} view={horizonView} {stale} location={widget.settings.location || ''}/>
+  {:else}
+    <div class="horizon-status" role="status">{!configured?'Choose a weather location in the editor.':loading?'Getting the forecast…':'Weather unavailable. Retrying automatically.'}</div>
+  {/if}
+{:else}
 <div class="weather" class:snowy={Boolean(data && conditions(data.code).icon==='snow')} class:compact={widget.h<4} class:tiny={widget.h===1} aria-label={`${widget.settings.title} · ${widget.settings.location || 'Choose a location'}`} aria-busy={loading&&!data}>
   {#if data}
     <p class="location" title={widget.settings.location}>{widget.settings.title!=='Weather'?`${widget.settings.title} · `:''}{widget.settings.location?.split(',')[0]}</p>
@@ -44,7 +53,15 @@
     <div class="empty" role="status"><span class="empty-symbol"><WeatherSymbol code={2} {eink}/></span><h3>{!configured?'Your weather, wherever home is.':loading?'Getting the forecast…':'Weather unavailable'}</h3><p>{!configured?'Choose a location in the widget settings.':error||'Current conditions and a three-day outlook.'}</p></div>
   {/if}
 </div>
+{/if}
+{#if onforecast}<button type="button" class="forecast-link" aria-label="Open forecast" title="Open forecast" data-open-forecast onclick={onforecast}></button>{/if}
+</div>
 <style>
+  .weather-interaction { position:relative;width:100%;height:100%; }
+  .forecast-link { position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:inherit;background:transparent;box-shadow:none;cursor:pointer; }
+  .forecast-link:hover { background:#ffffff08; }
+  .forecast-link:focus-visible { outline:3px solid #80d9cb;outline-offset:3px; }
+  .horizon-status { font-size:calc(var(--hu)*3);line-height:1.4;max-width:24ch; }
   /* One unit keeps the editor miniature and full-screen frame in proportion. */
   .weather { --wu:1vw;width:100%;padding:calc(var(--wu)*1.3);font-family:var(--screen-font);color:var(--screen-fg); }
   :global(.preview) .weather { --wu:1cqw; }

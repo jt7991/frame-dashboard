@@ -1,7 +1,7 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import weather from '../pb_hooks/lib/weather.js';import validator from '../pb_hooks/lib/layout.js';
 import {readdirSync} from 'node:fs';
-import {initialLayout,newWidget,freePosition} from '../src/lib/layout.ts';import {conditions,weatherDay,weatherIcon,weatherCodes} from '../src/lib/weather.ts';
+import {initialLayout,newWidget,freePosition} from '../src/lib/layout.ts';import {conditions,weatherDay,weatherIcon,einkIcon,weatherCodes} from '../src/lib/weather.ts';
 const settings={latitude:51.5074,longitude:-.1278,location:'London',unit:'celsius'};
 const base=()=>{const l=initialLayout();l.widgets=[newWidget('weather')];return l;};
 test('weather may be unconfigured without inventing a location',()=>{const l=base();assert.deepEqual(validator.validateLayout(l),[]);assert.equal(l.widgets[0].settings.latitude,undefined);assert.equal(weather.configured(l.widgets[0].settings),false);});
@@ -19,20 +19,20 @@ test('every handled Open-Meteo code maps to a bundled Meteocons icon',()=>{
   for(const code of weatherCodes){
     assert.notEqual(conditions(code).label,'Conditions unavailable');
     for(const day of [true,false]){
-      const file=`${weatherIcon(code,day)}.svg`;
+      const file=`${einkIcon(code,day)}.svg`;
       assert.equal(flat.has(file),true,file);
       assert.equal(mono.has(file),true,file);
     }
   }
-  assert.equal(weatherIcon(0,true),'clear-day');
-  assert.equal(weatherIcon(0,false),'clear-night');
-  assert.equal(weatherIcon(2,false),'partly-cloudy-night');
-  assert.equal(weatherIcon(51,true),'drizzle');
-  assert.equal(weatherIcon(56,true),'sleet');
-  assert.equal(weatherIcon(66,false),'sleet');
-  assert.equal(weatherIcon(95,false),'thunderstorms-night');
-  assert.equal(weatherIcon(96,true),'thunderstorms-day-hail');
-  assert.equal(weatherIcon(99,true),'extreme-thunderstorms-hail');
+  assert.equal(einkIcon(0,true),'clear-day');
+  assert.equal(einkIcon(0,false),'clear-night');
+  assert.equal(einkIcon(2,false),'partly-cloudy-night');
+  assert.equal(einkIcon(51,true),'drizzle');
+  assert.equal(einkIcon(56,true),'sleet');
+  assert.equal(einkIcon(66,false),'sleet');
+  assert.equal(einkIcon(95,false),'thunderstorms-night');
+  assert.equal(einkIcon(96,true),'thunderstorms-day-hail');
+  assert.equal(einkIcon(99,true),'extreme-thunderstorms-hail');
 });
 test('free position honors weather widget height',()=>{const obstacle=newWidget('note');obstacle.w=12;obstacle.h=5;assert.equal(freePosition([obstacle],4,4),null);assert.deepEqual(freePosition([obstacle],4,2),{x:0,y:5});});
 test('photo presentation is optional, validated and backwards compatible',()=>{for(const photoStyle of [undefined,'full-bleed','polaroid']){const l=initialLayout();l.widgets.find(w=>w.type==='photos').settings.photoStyle=photoStyle;assert.deepEqual(validator.validateLayout(l),[]);}const l=initialLayout();l.widgets.find(w=>w.type==='photos').settings.photoStyle='url(evil)';assert.throws(()=>validator.validateLayout(l),/presentation/);});

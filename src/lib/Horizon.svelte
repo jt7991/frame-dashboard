@@ -1,0 +1,84 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { newPresetSettings, type Layout, type Widget, type PresetView, type OverlayRegion, type OverlayPosition } from './layout';
+  import Weather from './Weather.svelte';
+  import FloatingRegion from './FloatingRegion.svelte';
+  import SeasonalEffects from './SeasonalEffects.svelte';
+  import { resolveHoliday } from './holiday-calendar';
+  import { horizonSeasonStyle } from './holidays';
+  let { layout, urls, mode = 'display', preview = false, forcedView, paused=false, onforecast, onback, onposition }: { layout: Layout; urls: Record<string,string>; mode?: 'editor'|'display'; preview?: boolean; forcedView?:PresetView; paused?:boolean; onforecast?:()=>void; onback?:()=>void; onposition?:(view:PresetView,region:OverlayRegion,position:OverlayPosition)=>void } = $props();
+  let height = $state(1080);
+  let width = $state(1920), now = $state(new Date()), index = $state(0), rotated = $state(false), failed = $state('');
+  const holidayDay = $derived(`${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`);
+  const holiday = $derived.by(()=>{
+    const [year,month,day]=holidayDay.split('-').map(Number);
+    return resolveHoliday(layout.theme.holiday,new Date(year,month,day));
+  });
+  const view = $derived(forcedView || (layout.theme.horizonView === 'forecast' || (layout.theme.horizonView === 'rotate' && rotated) ? 'forecast' : 'everyday'));
+  const settings = $derived(layout.presets?.[view] || newPresetSettings());
+  const photos = $derived({settings:settings.photos});
+  const clock = $derived({settings:settings.clock});
+  const weather: Widget = $derived({id:`preset-${view}`,type:'weather',x:0,y:0,w:12,h:8,settings:settings.weather});
+  const ids = $derived(photos?.settings.photoIds || []);
+  const image = $derived(urls[ids[index % Math.max(1, ids.length)]]);
+  const formatter = $derived.by(() => {
+    const options: Intl.DateTimeFormatOptions = {hour:'numeric',minute:'2-digit', ...(clock?.settings.format === '24' ? {hourCycle:'h23' as const} : {hour12:true})};
+    try { return new Intl.DateTimeFormat('en-US', {...options,timeZone:clock?.settings.timezone || undefined}); }
+    catch { return new Intl.DateTimeFormat('en-US', options); }
+  });
+  const parts = $derived(formatter.formatToParts(now));
+  const time = $derived(parts.filter(p => p.type !== 'dayPeriod').map(p => p.value).join('').trim());
+  const period = $derived(parts.find(p => p.type === 'dayPeriod')?.value);
+  onMount(() => { const timer = setInterval(() => now = new Date(), 1000); return () => clearInterval(timer); });
+  $effect(() => {
+    const count = ids.length, interval = Math.max(15, photos?.settings.interval || 30), shuffle = photos?.settings.shuffle;
+    index = 0;
+    if (count < 2) return;
+    const timer = setInterval(() => index = shuffle ? (index + 1 + Math.floor(Math.random()*(count-1))) % count : (index + 1) % count, interval*1000);
+    return () => clearInterval(timer);
+  });
+  $effect(() => { const selectedView=layout.theme.horizonView; if(selectedView)rotated=false; });
+  $effect(() => {
+    if (layout.theme.horizonView !== 'rotate' || paused || forcedView) return;
+    const timer = setInterval(() => rotated = !rotated, 60000);
+    return () => clearInterval(timer);
+  });
+</script>
+<div class="horizon" class:preview class:forecast={view === 'forecast'} bind:clientWidth={width} bind:clientHeight={height} data-holiday={holiday?.id} style={horizonSeasonStyle(holiday)} style:--hu={`${width/100}px`} style:--hv={`${height/100}px`} aria-label={view === 'forecast' ? 'Three-day forecast' : 'Photo clock'}>
+  {#if image && image !== failed}<img class="backdrop" src={image} alt="" style:object-fit={photos?.settings.fit || 'cover'} onerror={() => failed = image}/>{/if}
+  <div class="shade"></div>
+  <div class="content">
+    <header><div class="clock-area"><FloatingRegion position={settings.positions?.clock} label="clock" editable={Boolean(onposition)} onmove={position=>onposition?.(view,'clock',position)}><time datetime={now.toISOString()} aria-label={formatter.format(now)}>{time}<span>{period || ''}</span></time></FloatingRegion></div>{#if view === 'forecast'}<div class="forecast-heading">{#if onback}<button class="back-button" onclick={onback} aria-label="Back to previous view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg>Back</button>{/if}<h1>Next three days</h1></div>{/if}</header>
+    <div class="weather-area"><FloatingRegion position={settings.positions?.weather} label="weather" defaultAlign={view==='forecast'?'left':'right'} contentWidth={view==='forecast'?width*.9:undefined} anchorRight={view==='everyday'} anchorBottom editable={Boolean(onposition)} onmove={position=>onposition?.(view,'weather',position)}>
+      <Weather widget={weather} {mode} horizonView={view} preset={view} onforecast={view==='everyday'?onforecast:undefined}/>
+    </FloatingRegion></div>
+    {#if preview && (!image || image === failed)}<p class="photo-hint">{image === failed && image ? 'Photo unavailable' : 'Choose background photos in this view’s settings.'}</p>{/if}
+  </div>
+  <SeasonalEffects theme={layout.theme} motion={!preview&&!paused}/>
+</div>
+<style>
+  .horizon { position:relative;width:100%;height:100%;overflow:hidden;background:var(--horizon-bg,#253e49);color:#fff;font-family:'Frame Device',system-ui,sans-serif;font-variant-numeric:tabular-nums; }
+  .preview { aspect-ratio:16/9;height:auto; }
+  .backdrop,.shade { position:absolute;inset:0;width:100%;height:100%; }
+  .backdrop { display:block; }
+  .shade { background:linear-gradient(180deg,rgba(var(--horizon-shade,9,22,31),.64) 0%,rgba(var(--horizon-shade,9,22,31),.32) 35%,rgba(var(--horizon-shade,9,22,31),.78) 65%,rgba(var(--horizon-shade,9,22,31),.91) 100%); }
+  .content { position:relative;box-sizing:border-box;height:100%;padding:calc(var(--hu)*3.6) calc(var(--hu)*5);display:block; }
+  header { display:flex;align-items:flex-start;justify-content:space-between;gap:calc(var(--hu)*3); }
+  time { display:block;text-align:var(--overlay-align,left);font-size:calc(var(--hu)*17);line-height:1;font-weight:700;letter-spacing:-.04em;white-space:nowrap; }
+  time span { font-size:calc(var(--hu)*3);letter-spacing:0;margin-left:calc(var(--hu)*1); }
+  h1 { font-size:calc(var(--hu)*3);font-weight:600;margin:0; }
+  .forecast time { font-size:calc(var(--hu)*9); }
+  .clock-area { width:max-content;flex:none; }
+  .weather-area { position:absolute;right:calc(var(--hu)*5);bottom:calc(var(--hu)*3.6);width:max-content; }
+  .forecast .weather-area { left:calc(var(--hu)*5);right:auto; }
+  .forecast-heading { position:relative;z-index:20;display:flex;flex-direction:column;align-items:flex-end;gap:calc(var(--hu)*.8); }
+  .back-button { display:flex;align-items:center;gap:calc(var(--hu)*.7);font:inherit;font-size:calc(var(--hu)*2);color:white;background:#102d3bd9;border:1px solid #ffffff80;border-radius:8px;padding:calc(var(--hu)*.6) calc(var(--hu)*1);min-height:44px;cursor:pointer; }
+  .back-button svg { width:calc(var(--hu)*2);height:calc(var(--hu)*2); }
+  .back-button:hover { background:#244756; }
+  .back-button:focus-visible { outline:3px solid #80d9cb;outline-offset:4px; }
+  /* Leave the clock and heading clear of persistent corner decorations. */
+  .horizon[data-holiday='halloween'] header { padding-left:calc(var(--hu)*6);padding-right:calc(var(--hu)*3); }
+  .horizon :global(.seasonal-webs svg) { width:200px;height:165px; }
+  .horizon :global(.seasonal-webs svg+svg) { width:140px;height:116px; }
+  .photo-hint { position:absolute;bottom:calc(var(--hu)*1);left:calc(var(--hu)*5);font-size:calc(var(--hu)*1);margin:0;color:#e0e8eb; }
+</style>

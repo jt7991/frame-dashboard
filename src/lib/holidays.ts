@@ -33,6 +33,12 @@ export function holidayStyle(holiday: Holiday | undefined): string | undefined {
   if (!holiday) return undefined;
   return `--screen-fg:${holiday.foreground};--screen-muted:${holiday.foreground};--screen-surface:${holiday.surface};--screen-accent:${holiday.accent};--screen-soft:${holiday.soft};--screen-note:${holiday.surface};--screen-weather:${holiday.surface}`;
 }
+// Photo views keep white distance-reading type, even for light seasonal palettes.
+export function horizonSeasonStyle(holiday: Holiday | undefined): string | undefined {
+  if (!holiday) return undefined;
+  const shade = [1,3,5].map((offset,index)=>Math.round(parseInt(holiday.surface.slice(offset,offset+2),16)*.35+[9,22,31][index]*.65));
+  return `--horizon-bg:${holiday.surface};--horizon-shade:${shade.join(',')}`;
+}
 export const motifs: Record<Holiday['motif'], string> = {
   pumpkin:'M31 18q-3-8 4-12 M32 20C8 8 2 49 20 54q12 5 24 0C62 49 56 8 32 20Z M25 22q-10 16 0 29 M39 22q10 16 0 29 M20 33l5-5 4 6 M36 34l4-6 5 5 M24 42q8 9 16 0',
   tree:'M32 7 17 26h8L12 41h12L15 52h34l-9-11h12L39 26h8Z M32 52v8 M27 13h10',

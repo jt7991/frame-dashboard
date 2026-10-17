@@ -5,6 +5,8 @@ function validateLayout(layout) {
   if (!layout.theme || !['background', 'foreground', 'accent', 'surface'].every(k => /^#[0-9a-f]{6}$/i.test(layout.theme[k] || ''))) fail('Theme colors must be six-digit hex colors.');
   if (![0, 8, 16, 24, 32].includes(layout.theme.gap) || ![0, 8, 16, 24].includes(layout.theme.radius)) fail('Invalid spacing or corner size.');
   if (!['system', 'serif', 'rounded'].includes(layout.theme.font)) fail('Invalid font.');
+  if (layout.theme.presentation !== undefined && !['grid','horizon'].includes(layout.theme.presentation)) fail('Invalid presentation.');
+  if (layout.theme.horizonView !== undefined && !['everyday','forecast','rotate'].includes(layout.theme.horizonView)) fail('Invalid horizon view.');
   if (layout.theme.appearance !== undefined && !['classic', 'photo-first', 'device'].includes(layout.theme.appearance)) fail('Invalid display appearance.');
   const seasons = ['none','auto','halloween','christmas','new-year','valentine','lunar-new-year','st-patrick','easter','passover','ramadan','eid','holi','diwali','hanukkah','thanksgiving','independence-us','memorial-us','veterans-us','labor-us','juneteenth','mothers-day','fathers-day','earth-day','pride','birthday','anniversary'];
   if (layout.theme.holiday !== undefined && !seasons.includes(layout.theme.holiday)) fail('Choose a valid surface holiday.');
@@ -49,6 +51,24 @@ function validateLayout(layout) {
   for (let i = 0; i < layout.widgets.length; i++) for (let j = i + 1; j < layout.widgets.length; j++) {
     const a = layout.widgets[i], b = layout.widgets[j];
     if (a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y) fail('Widgets overlap. Move or resize them before publishing.');
+  }
+  if (layout.presets !== undefined) {
+    if (!layout.presets || typeof layout.presets !== 'object' || Array.isArray(layout.presets) || Object.keys(layout.presets).some(key=>!['everyday','forecast'].includes(key))) fail('Invalid preset views.');
+    for (const view of Object.keys(layout.presets)) {
+      const preset=layout.presets[view];
+      if (!preset || typeof preset !== 'object' || Array.isArray(preset) || Object.keys(preset).some(key=>!['clock','photos','weather','positions'].includes(key))) fail('Invalid preset settings.');
+      if(preset.positions!==undefined){
+        if(!preset.positions || typeof preset.positions!=='object' || Array.isArray(preset.positions) || Object.keys(preset.positions).some(key=>!['clock','weather'].includes(key)))fail('Invalid overlay positions.');
+        for(const position of Object.values(preset.positions)){
+          if(!position || typeof position!=='object' || Array.isArray(position) || Object.keys(position).some(key=>!['x','y','scale','align'].includes(key)) || !['x','y'].every(key=>typeof position[key]==='number'&&Number.isFinite(position[key])&&Math.abs(position[key])<=100))fail('Invalid overlay position.');
+          if(position.scale!==undefined && (typeof position.scale!=='number'||!Number.isFinite(position.scale)||position.scale<.35||position.scale>2))fail('Invalid overlay scale.');
+          if(position.align!==undefined && !['left','right'].includes(position.align))fail('Invalid overlay alignment.');
+        }
+      }
+      const widgets=['clock','photos','weather'].map((type,index)=>({id:'preset-'+type,type,x:index*4,y:0,w:4,h:4,settings:preset[type]}));
+      const presetIds=validateLayout({version:1,theme:layout.theme,widgets});
+      for (const id of presetIds) if (!photoIds.includes(id)) photoIds.push(id);
+    }
   }
   return photoIds;
 }

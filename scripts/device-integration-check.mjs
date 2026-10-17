@@ -34,7 +34,7 @@ try {
  Object.assign(layout.widgets.find(w=>w.type==='note').settings,{title:'Movie night',date:'2026-10-31',text:'7:30 PM\nBring your favorite scary movie.'});
  Object.assign(layout.widgets.find(w=>w.type==='countdown').settings,{title:'Halloween',target:'2026-10-31'});
  Object.assign(layout.widgets.find(w=>w.type==='weather').settings,{latitude:51.5074,longitude:-.1278,location:'London',unit:'celsius'});
- await admin.collection('weather_cache').create({key:'forecast:51.5074:-0.1278:celsius',payload:{temperature:18,feelsLike:17,code:2,isDay:true,wind:10,observedAt:Date.now(),timezone:'Europe/London',days:[0,1,2].map(i=>({time:Math.floor(Date.now()/1000)+i*86400,code:2,high:19+i,low:11+i,rain:10}))},fetchedAt:Date.now(),retryAt:0,touchedAt:Date.now()});
+ await admin.collection('weather_cache').create({key:'forecast-v2:51.5074:-0.1278:celsius',payload:{temperature:18,feelsLike:17,code:2,isDay:true,wind:10,observedAt:Date.now(),timezone:'Europe/London',days:[0,1,2].map(i=>({time:Math.floor(Date.now()/1000)+i*86400,code:2,high:19+i,low:11+i,rain:10}))},fetchedAt:Date.now(),retryAt:0,touchedAt:Date.now()});
  const surface=await api.collection('dashboards').create({owner:user.id,title:'Integration fixture',draft:layout});
  await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
  const pairing=await api.send('/api/frame/devices/'+surface.id,{method:'POST'});
@@ -73,7 +73,10 @@ try {
  const pairedId=await display.evaluate(()=>JSON.parse(localStorage.getItem('frame-display') || '{}').record?.id);assert.ok(pairedId);
  await display.emulateMedia({reducedMotion:'reduce'});
  await display.waitForFunction(()=>!document.querySelector('canvas[data-effect=bats]'));assert.equal(await display.evaluate(canvasHasInk),false);
- assert.equal(await display.locator('.seasonal-webs svg').count(),2);checks.push('reduced motion retains only static webs');
+ assert.equal(await display.locator('.seasonal-webs svg').count(),2);
+ const webStyles=await display.locator('.seasonal-webs svg').evaluateAll(nodes=>nodes.map(el=>{const s=getComputedStyle(el);return {width:s.width,opacity:s.opacity,stroke:el.querySelector('.web-silk').getAttribute('stroke-width'),outline:el.querySelector('.web-outline').getAttribute('stroke-width'),pointerEvents:s.pointerEvents};}));
+ assert.deepEqual(webStyles,[{width:'460px',opacity:'1',stroke:'1.9',outline:'5',pointerEvents:'none'},{width:'276px',opacity:'0.92',stroke:'1.9',outline:'5',pointerEvents:'none'}]);
+ checks.push('pronounced corner webs remain static, non-interactive and visible with reduced motion');
  const editor=await context.newPage();await editor.clock.install({time:new Date('2026-10-15T14:42:00Z')});
  await editor.addInitScript(data=>localStorage.setItem('frame-editor',JSON.stringify(data)),{token:api.authStore.token,record:api.authStore.record});
  await editor.goto(origin+'/editor');await editor.getByLabel('Surface name',{exact:true}).waitFor();
@@ -89,6 +92,23 @@ try {
  const fullGeometry=await display.evaluate(photoGeometry),smallGeometry=await editor.evaluate(photoGeometry);
  assert.ok(Math.abs(fullGeometry.w-smallGeometry.w)<.03 && Math.abs(fullGeometry.h-smallGeometry.h)<.03,'editor photo framing must scale with its widget, not the viewport');
  checks.push('editor, saved-draft preview and display share useful content, renderer and proportional photo framing');
+ await editor.getByRole('button',{name:'Surface style',exact:true}).click();
+ await editor.getByLabel('Corners',{exact:true}).selectOption('square');
+ await editor.getByRole('button',{name:'Save draft',exact:true}).click();
+ await editor.getByText('Draft saved. Your displays are unchanged.').waitFor();
+ assert.equal((await api.collection('dashboards').getOne(surface.id)).draft.theme.radius,0);
+ const corners=()=>[...document.querySelectorAll('.device-widget')].flatMap(widget=>[...widget.querySelectorAll('.clock-face,.clock-calendar,.device-note,.note-date,.device-countdown,.weather,.forecast>div,.photo-count')]).flatMap(el=>{const s=getComputedStyle(el);return [s.borderTopLeftRadius,s.borderTopRightRadius,s.borderBottomLeftRadius,s.borderBottomRightRadius];});
+ assert.ok((await editor.evaluate(corners)).every(r=>r==='0px'));
+ await preview.reload();await preview.locator('.temperature strong').filter({hasText:'18'}).waitFor();
+ assert.ok((await preview.evaluate(corners)).every(r=>r==='0px'));
+ assert.notEqual(await display.locator('.clock-face').evaluate(el=>getComputedStyle(el).borderTopLeftRadius),'0px','draft corner changes must not leak to display');
+ await editor.getByRole('button',{name:'Publish surface',exact:true}).click();
+ await display.waitForFunction(()=>getComputedStyle(document.querySelector('.clock-face')).borderTopLeftRadius==='0px');
+ assert.ok((await display.evaluate(corners)).every(r=>r==='0px'));await display.screenshot({path:output+'/square-corners.png'});
+ await editor.getByLabel('Corners',{exact:true}).selectOption('rounded');await editor.getByRole('button',{name:'Publish surface',exact:true}).click();
+ await display.waitForFunction(()=>getComputedStyle(document.querySelector('.clock-face')).borderTopLeftRadius!=='0px');
+ assert.ok((await display.evaluate(corners)).every(r=>r!=='0px'));
+ checks.push('Rounded/Square persists, styles inner panels in editor/preview/display, and respects draft/publish isolation');
  await preview.close();
  await editor.getByRole('button',{name:'Select Time & date',exact:true}).click();
  const handle=editor.getByRole('button',{name:'Resize Time & date width',exact:true});await handle.focus();await handle.press('ArrowLeft');
@@ -124,7 +144,10 @@ try {
  await display.clock.runFor(2000);assert.equal(await display.locator('canvas[data-effect=bats]').count(),0);checks.push('Subtle uses twelve bats; hidden tabs cancel and resume with a quiet interval');
  layout.theme.effects={level:'standard',bats:false,spider:true,webs:true,snow:true};await publish();
  await display.waitForFunction(()=>document.querySelectorAll('.spider-rig').length===1);
- await display.clock.runFor(4500);await display.screenshot({path:output+'/spider.png'});await display.clock.runFor(7500);
+ await display.clock.runFor(4500);
+ const spiderCenter=await display.locator('.spider-art').evaluate(el=>{const r=el.getBoundingClientRect();return (r.left+r.width/2)/innerWidth;});
+ assert.ok(spiderCenter>=.34 && spiderCenter<=.66,'spider drops in the middle third');
+ await display.screenshot({path:output+'/spider.png'});await display.clock.runFor(7500);
  assert.equal(await display.locator('.spider-rig').count(),0);checks.push('spider retracts and cleans up');
  layout.theme.holiday='christmas';await publish();
  await display.waitForFunction(()=>document.querySelector('[data-type=photos]')?.getAttribute('data-treatment')==='mantel');
@@ -142,17 +165,23 @@ try {
  checks.push('mobile editor has no horizontal overflow and keeps photo proportions');
  // A real second Vite build exercises the production manifest, asset checks and automatic navigation.
  await editor.getByLabel('Surface name',{exact:true}).fill('Unsaved work must survive an update');
+ for(const presentation of ['grid','horizon']) {
+ layout.theme.presentation=presentation;layout.theme.horizonView='everyday';await publish();
+ await display.locator(presentation==='grid'?'main.display':'main.horizon-display').waitFor();
  const beforeBuild=(await (await fetch(origin+'/version.json')).json()).id;
  const build=spawnSync('npm',['run','build'],{encoding:'utf8'});assert.equal(build.status,0,'Second production build failed');
  const nextBuild=(await (await fetch(origin+'/version.json')).json()).id;assert.notEqual(beforeBuild,nextBuild);
+ // A cached layout renders before startup authentication/subscription finishes.
+ const reconnected=display.waitForResponse(response=>response.url().endsWith('/api/realtime') && response.request().method()==='POST' && response.ok());
  await display.evaluate(()=>window.dispatchEvent(new Event('online')));await editor.evaluate(()=>window.dispatchEvent(new Event('online')));
  await new Promise(r=>setTimeout(r,500));await display.clock.runFor(6000);await editor.clock.runFor(6000);
  await display.waitForURL(url=>url.searchParams.get('release')===nextBuild,{timeout:20000});
- await display.getByRole('main',{name:'Published dashboard'}).waitFor();
+ await display.getByRole('main',{name:'Published dashboard'}).waitFor();await reconnected;
  await editor.locator('.release-notice').waitFor();
  assert.equal(await editor.getByLabel('Surface name',{exact:true}).inputValue(),'Unsaved work must survive an update');
  assert.equal(await display.evaluate(()=>JSON.parse(localStorage.getItem('frame-display') || '{}').record?.id),pairedId);
- checks.push('real deployment automatically refreshes the frame, preserves pairing and does not reload an unsaved editor');
+ checks.push(`real deployment refreshes ${presentation}, preserves pairing and does not reload an unsaved editor`);
+ }
  assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);assert.deepEqual(external,[]);
  await writeFile(output+'/checks.json',JSON.stringify({passed:true,checks,errors,failed,external},null,2));
  console.log('Device renderer integration passed:',checks.join('; '));

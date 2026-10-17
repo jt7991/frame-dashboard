@@ -1,13 +1,15 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import Login from './lib/Login.svelte';
   import Canvas from './lib/Canvas.svelte';
+  import Horizon from './lib/Horizon.svelte';
+  import PresetSettingsPanel from './lib/PresetSettings.svelte';
   import Photos from './lib/Photos.svelte';
   import Icon from './lib/Icon.svelte';
   import WeatherSettings from './lib/WeatherSettings.svelte';
-  import { holidays, holidayTheme } from './lib/holidays';
+  import SeasonalSettings from './lib/SeasonalSettings.svelte';
   import { editorPB as pb, photoUrls, errorMessage, type RecordModel } from './lib/pb';
-  import { initialLayout, newWidget, freePosition, overlaps, type Layout, type WidgetType } from './lib/layout';
+  import { newPresetSettings, type PresetView, initialLayout, newWidget, freePosition, overlaps, type Layout, type WidgetType } from './lib/layout';
   let user = $state(pb.authStore.record);
   let surfaces = $state<RecordModel[]>([]); let surfaceId = $state(''); let title = $state('');
   let layout = $state<Layout>(initialLayout()); let selectedId = $state('');
@@ -18,6 +20,15 @@
   let busy = $state(false); let loading = $state(true); let message = $state(''); let error = $state('');
   let saved = $state(''); let published = $state(''); let loadedUser = '';
   const selected = $derived(layout.widgets.find(w=>w.id===selectedId));
+  let presetEditing = $state<PresetView>('everyday');
+  $effect(()=>{
+    if(layout.theme.presentation==='horizon'){
+      layout.presets ??= {};
+      layout.presets.everyday ??= newPresetSettings();
+      layout.presets.forecast ??= newPresetSettings();
+    }
+  });
+  const editingView = $derived(layout.theme.horizonView==='rotate' ? presetEditing : layout.theme.horizonView==='forecast' ? 'forecast' : 'everyday');
   const fingerprint = $derived(JSON.stringify({title,layout}));
   const dirty = $derived(Boolean(user)&&!loading&&fingerprint!==saved);
   const hasUnpublished = $derived(JSON.stringify(layout)!==published);
@@ -71,11 +82,25 @@
     try{await save();const result=await pb.send(`/api/frame/publish/${surfaceId}`,{method:'POST'});published=JSON.stringify(layout);message=`Published revision ${result.revision}. Connected displays will update.`;}
     catch(e){error=errorMessage(e);}finally{busy=false;}
   }
+  async function selectWidget(id:string){
+    selectedId=id;inspector='widget';
+    await tick();
+    document.querySelector('.inspector')?.scrollIntoView({block:'nearest',behavior:'instant'});
+  }
   function add(type:WidgetType){
     const height=type==='weather'?4:2;
     const position=freePosition(layout.widgets,4,height);
-    if(!position){message=`No 4 × ${height} space available. Resize or remove a widget first.`;return;}
-    const widget=newWidget(type,position.x,position.y);layout.widgets.push(widget);selectedId=widget.id;inspector='widget';
+    const existing=layout.widgets.find(widget=>widget.type===type);
+    if(existing && (layout.theme.presentation==='horizon' || !position)){
+      message=`Opened your existing ${type} settings. No duplicate added.`;
+      void selectWidget(existing.id);return;
+    }
+    if(!position){
+      message=`No 4 × ${height} space available. Switch to Dashboard and resize or remove a widget first.`;
+      window.scrollTo({top:0,behavior:'instant'});return;
+    }
+    const widget=newWidget(type,position.x,position.y);layout.widgets.push(widget);
+    void selectWidget(widget.id);
   }
   function removeSelected(){layout.widgets=layout.widgets.filter(w=>w.id!==selectedId);selectedId='';}
   function resize(key:'x'|'y'|'w'|'h',event:Event){
@@ -123,17 +148,19 @@
   </section>
   {:else}
     <div class="workspace">
-      <aside class="widget-library"><h2>Make room.</h2><p class="muted">Add something useful.</p><div class="widget-list">{#each catalog as item}<button onclick={()=>add(item.type)}><span class="widget-icon" class:clock={item.type==='clock'} class:photos={item.type==='photos'} class:note={item.type==='note'} class:countdown={item.type==='countdown'} class:weather={item.type==='weather'}><Icon name={item.type} size={21} /></span><span class="widget-copy"><span>{item.title}</span><small>{item.description}</small></span><span class="add-symbol"><Icon name="plus" size={15} /></span></button>{/each}</div><div class="library-bottom"><Icon name="pointer" size={22} /><strong>A canvas for everyday.</strong><p>Drag widgets to move them. Drag the edges or corner to resize.</p><p>Use the inspector for precise sizes, or focus a resize handle and use the arrow keys.</p></div></aside>
-      <main class="canvas-workspace"><div class="canvas-heading"><div><label class="sr-only" for="surface-title">Surface name</label><input id="surface-title" class="title-input" maxlength="100" bind:value={title} /><p>{hasUnpublished?'Your draft. Publish when it feels right.':'This is the published layout for this surface.'}</p></div><button class="quiet" class:pressed={inspector==='theme'} onclick={()=>inspector=inspector==='theme'?'widget':'theme'}><Icon name="style" size={16} />Surface style</button></div><Canvas bind:layout bind:selected={selectedId} {urls} onmessage={m=>message=m} /><div class="canvas-footer"><span>12 columns × 8 rows</span>{#if surfaceId&&!dirty}<a href={`/preview?surface=${encodeURIComponent(surfaceId)}`} target="_blank" rel="noreferrer">Open full-screen preview</a>{:else}<span>Save draft for full-screen preview</span>{/if}</div><div class="publish-note"><span class="status-dot" aria-hidden="true"></span><p>{hasUnpublished?'Changes stay here until you publish.':'Published layout · ready for paired displays.'}</p></div></main>
-      <aside class="inspector"><div class="inspector-heading"><h2>{inspector==='theme'?'Surface style':'Widget settings'}</h2>{#if selected&&inspector==='widget'}<span>{selected.type}</span>{/if}</div>
-        {#if inspector==='theme'}
+      {#if layout.theme.presentation !== 'horizon'}<aside class="widget-library"><h2>Make room.</h2><p class="muted">Add something useful.</p><div class="widget-list">{#each catalog as item}<button onclick={()=>add(item.type)}><span class="widget-icon" class:clock={item.type==='clock'} class:photos={item.type==='photos'} class:note={item.type==='note'} class:countdown={item.type==='countdown'} class:weather={item.type==='weather'}><Icon name={item.type} size={21} /></span><span class="widget-copy"><span>{item.title}</span><small>{item.description}</small></span><span class="add-symbol"><Icon name="plus" size={15} /></span></button>{/each}</div><div class="library-bottom"><Icon name="pointer" size={22} /><strong>A canvas for everyday.</strong><p>Drag widgets to move them. Drag the edges or corner to resize.</p><p>Use the inspector for precise sizes, or focus a resize handle and use the arrow keys.</p></div></aside>{:else}<aside class="widget-library"><h2>View settings</h2><p class="muted">Each view has its own clock, weather and photos. No widgets to add or resize.</p><p class="hint">Choose Dashboard to edit your widget layout. Its settings are kept separately.</p></aside>{/if}
+      <main class="canvas-workspace"><div class="canvas-heading"><div><label class="sr-only" for="surface-title">Surface name</label><input id="surface-title" class="title-input" maxlength="100" bind:value={title} /><p>{hasUnpublished?'Your draft. Publish when it feels right.':'This is the published layout for this surface.'}</p></div><button class="quiet" class:pressed={inspector==='theme'} onclick={()=>{if(layout.theme.presentation==='horizon')document.querySelector('.inspector')?.scrollIntoView({block:'start',behavior:'instant'});else inspector=inspector==='theme'?'widget':'theme';}}><Icon name="style" size={16} />{layout.theme.presentation==='horizon'?'View settings':'Surface style'}</button></div><div class="preset-picker"><label>Preset view<select aria-label="Preset view" value={layout.theme.presentation === 'horizon' ? layout.theme.horizonView || 'everyday' : 'grid'} onchange={e=>{const value=e.currentTarget.value;layout.theme.presentation=value==='grid'?'grid':'horizon';if(value!=='grid')layout.theme.horizonView=value as 'everyday'|'forecast'|'rotate';}}><option value="grid">Dashboard · widget layout</option><option value="everyday">Photo clock · today’s weather</option><option value="forecast">Forecast · next three days</option><option value="rotate">Rotate · photo clock + forecast</option></select></label><p class="hint">Save and publish to switch the frame. Rotation changes view every minute.</p></div>{#if layout.theme.presentation === 'horizon'}<Horizon {layout} {urls} mode="editor" preview forcedView={editingView} onposition={(view,region,position)=>{const preset=layout.presets?.[view];if(preset){preset.positions??={};preset.positions[region]=position;}}}/><div class="preset-sources"><button onclick={()=>document.querySelector('.inspector')?.scrollIntoView({block:'start',behavior:'instant'})}>Edit this view’s settings</button></div><p class="hint">Drag the clock or weather to move it; drag a corner to resize. Choose left or right alignment in View settings. Arrow keys also work; Escape cancels a drag. Each view keeps its own layout.</p>{:else}<Canvas bind:layout bind:selected={selectedId} {urls} onmessage={m=>message=m} />{/if}<div class="canvas-footer"><span>{layout.theme.presentation === 'horizon' ? 'Photo horizon · distance-reading preset' : '12 columns × 8 rows'}</span>{#if surfaceId&&!dirty}<a href={`/preview?surface=${encodeURIComponent(surfaceId)}`} target="_blank" rel="noreferrer">Open full-screen preview</a>{:else}<span>Save draft for full-screen preview</span>{/if}</div><div class="publish-note"><span class="status-dot" aria-hidden="true"></span><p>{hasUnpublished?'Changes stay here until you publish.':'Published layout · ready for paired displays.'}</p></div></main>
+      <aside class="inspector"><div class="inspector-heading"><h2>{layout.theme.presentation==='horizon' ? 'View settings' : inspector==='theme'?'Surface style':'Widget settings'}</h2>{#if layout.theme.presentation!=='horizon'&&selected&&inspector==='widget'}<span>{selected.type}</span>{/if}</div>
+        <SeasonalSettings bind:theme={layout.theme}/>
+        {#if layout.theme.presentation==='horizon'}
+          {#if layout.theme.horizonView==='rotate'}<label>Settings for<select aria-label="Settings for" bind:value={presetEditing}><option value="everyday">Photo clock</option><option value="forecast">Forecast</option></select></label>{/if}
+          <h3>{editingView==='forecast'?'Forecast':'Photo clock'}</h3>
+          {#if layout.presets?.[editingView]}{#key editingView}<PresetSettingsPanel bind:settings={layout.presets[editingView]!} view={editingView} {photos} {urls}/>{/key}{/if}
+        {:else if inspector==='theme'}
           <p class="muted">One device-widget design, shared by editor, preview and display.</p>
-          <label>Surface holiday<select aria-label="Surface holiday" value={layout.theme.holiday || 'none'} onchange={e=>layout.theme.holiday=e.currentTarget.value as Layout['theme']['holiday']}><option value="none">None</option><option value="auto">Automatic · next holiday within 30 days</option>{#each holidays as holiday}<option value={holiday.id}>{holiday.name}</option>{/each}</select></label>
-          <p class="hint">Automatic uses the device's local date. Seasonal palettes override the base colors while active.</p>
-          <fieldset><legend>Screen effects</legend><label>Intensity<select aria-label="Effects intensity" value={layout.theme.effects?.level || 'off'} onchange={e=>layout.theme.effects={...layout.theme.effects,level:e.currentTarget.value as 'off'|'subtle'|'standard'}}><option value="off">Off</option><option value="subtle">Subtle</option><option value="standard">Standard</option></select></label>{#each [{key:'bats',label:'Bats'},{key:'spider',label:'Spider'},{key:'webs',label:'Corner webs'},{key:'snow',label:'Snow'}] as effect}<label class="checkbox"><input type="checkbox" checked={layout.theme.effects?.[effect.key as 'bats'|'spider'|'webs'|'snow'] !== false} onchange={e=>layout.theme.effects={...layout.theme.effects,level:layout.theme.effects?.level || 'off',[effect.key]:e.currentTarget.checked}}/>{effect.label}</label>{/each}<p class="hint">Halloween: bats, spider and webs. Christmas: snow. Motion is occasional and honors reduced-motion settings. Save, then open full-screen preview to test it.</p></fieldset>
-          <div class="color-fields">{#each [['background','Background'],['surface','Widget background'],['foreground','Text'],['accent','Accent']] as [key,label]}<label>{label}<input type="color" aria-label={label} bind:value={layout.theme[key as 'background'|'surface'|'foreground'|'accent']} /></label>{/each}</div><label>Spacing<select bind:value={layout.theme.gap}>{#each [0,8,16,24,32] as value}<option {value}>{value} px</option>{/each}</select></label><button onclick={()=>{layout.theme=initialLayout().theme;}}>Reset style</button>
+          <div class="color-fields">{#each [['background','Background'],['surface','Widget background'],['foreground','Text'],['accent','Accent']] as [key,label]}<label>{label}<input type="color" aria-label={label} bind:value={layout.theme[key as 'background'|'surface'|'foreground'|'accent']} /></label>{/each}</div><label>Corners<select aria-label="Corners" value={layout.theme.radius===0?'square':'rounded'} onchange={e=>layout.theme.radius=e.currentTarget.value==='square'?0:24}><option value="rounded">Rounded</option><option value="square">Square</option></select></label><label>Spacing<select bind:value={layout.theme.gap}>{#each [0,8,16,24,32] as value}<option {value}>{value} px</option>{/each}</select></label><button onclick={()=>{layout.theme={...initialLayout().theme,holiday:layout.theme.holiday,effects:layout.theme.effects,presentation:layout.theme.presentation,horizonView:layout.theme.horizonView};}}>Reset dashboard style</button>
         {:else if selected}
-          <fieldset class="holiday-settings"><legend>Holiday theme</legend><label>Celebration<select aria-label="Holiday theme" value={selected.settings.holiday || 'surface'} onchange={e=>{if(e.currentTarget.value==='surface')delete selected.settings.holiday;else selected.settings.holiday=e.currentTarget.value === 'auto' ? 'auto' : holidayTheme(e.currentTarget.value)?.id || 'none';}}><option value="surface">Follow surface holiday</option><option value="none">None</option><option value="auto">Automatic · next holiday within 30 days</option>{#each holidays as holiday}<option value={holiday.id}>{holiday.name}</option>{/each}</select></label>{#if selected.settings.holiday === 'auto'}<p class="hint">Uses this device’s local date and a US holiday calendar. The nearest upcoming holiday wins, up to 30 days ahead. Otherwise, your original style shows.</p><details><summary>Automatic calendar</summary><p class="hint">New Year, Valentine’s Day, St. Patrick’s Day, Gregorian Easter, Earth Day, Mother’s Day, Memorial Day, Juneteenth, Father’s Day, Independence Day, Labor Day, Halloween, Veterans Day, Thanksgiving, and Christmas. Other celebrations remain manually selectable.</p></details>{/if}{#if selected.type === 'photos'}<label class="checkbox"><input type="checkbox" checked={selected.settings.holidayArtwork !== false} onchange={e=>{selected.settings.holidayArtwork=e.currentTarget.checked;}} /> Seasonal photo surround</label>{/if}<button onclick={()=>{if(!selected)return;layout.theme.holiday=selected.settings.holiday || layout.theme.holiday || 'none';for(const widget of layout.widgets){delete widget.settings.holiday;}}}>Apply to all widgets</button><p class="hint">Choose None, Automatic, or a fixed holiday. Save and publish when ready.</p></fieldset>
+          {#if selected.type === 'photos'}<label class="checkbox"><input type="checkbox" checked={selected.settings.holidayArtwork !== false} onchange={e=>{selected.settings.holidayArtwork=e.currentTarget.checked;}} /> Seasonal photo surround</label>{/if}
           <label>Title<input maxlength="100" bind:value={selected.settings.title} /></label><fieldset><legend>Position & size</legend><div class="dimensions">{#each [['x','Column',12],['y','Row',8],['w','Width',12],['h','Height',8]] as [key,label,max]}<label>{label}<input type="number" min="1" {max} value={selected[key as 'x'|'y'|'w'|'h']+(key==='x'||key==='y'?1:0)} onchange={e=>resize(key as 'x'|'y'|'w'|'h',e)} /></label>{/each}</div></fieldset>
           {#if selected.type==='clock'}<label>Timezone<input placeholder="America/New_York" bind:value={selected.settings.timezone} /></label><p class="hint">Use an IANA timezone, such as Europe/London.</p><label>Time format<select bind:value={selected.settings.format}><option value="12">12 hour</option><option value="24">24 hour</option></select></label>
           {:else if selected.type==='note'}<label>Event date (optional)<input type="date" bind:value={selected.settings.date}/></label><label>Message<textarea rows="7" maxlength="4000" bind:value={selected.settings.text}></textarea></label>
@@ -149,6 +176,9 @@
 {/if}
 
 <style>
+  .preset-picker { display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap; }
+  .preset-picker label { display:grid;gap:8px;font-size:13px; }
+  .preset-sources { display:flex;gap:8px;flex-wrap:wrap;margin:16px 0; }
   .editor-shell { min-height:100vh; }
   .topbar { min-height:80px; display:flex; align-items:center; gap:24px; padding:16px 28px; background:var(--panel); border-bottom:1px solid var(--line); }
   .brand { display:flex; align-items:center; gap:10px; color:var(--ink); text-decoration:none; white-space:nowrap; }

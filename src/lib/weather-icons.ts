@@ -1,10 +1,9 @@
-import {weatherIcon} from './weather';
+import {einkIcon} from './weather';
 
-const flat = import.meta.glob('./meteocons/flat/*.svg', {query:'?raw', import:'default', eager:true}) as Record<string, string>;
 const mono = import.meta.glob('./meteocons/mono/*.svg', {query:'?raw', import:'default', eager:true}) as Record<string, string>;
 
-function svg(set:Record<string, string>, slug:string) {
-  const file = Object.entries(set).find(([path]) => path.endsWith(`/${slug}.svg`));
+function svg(slug:string) {
+  const file = Object.entries(mono).find(([path]) => path.endsWith(`/${slug}.svg`));
   if (!file) throw new Error(`Missing weather icon ${slug}`);
   return file[1];
 }
@@ -18,5 +17,6 @@ function scope(markup:string, uid:string) {
 }
 
 export function weatherGlyph(code:number|null, isDay:boolean, eink:boolean, uid:string) {
-  return scope(svg(eink ? mono : flat, weatherIcon(code, isDay)), uid);
+  if (!eink) return '';
+  return scope(svg(einkIcon(code, isDay)), uid);
 }
