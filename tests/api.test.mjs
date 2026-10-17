@@ -69,7 +69,7 @@ test('PocketBase ownership, draft isolation, publishing, protected photos and de
     const secondPub=await editor.collection('publications').getFirstListItem(editor.filter('dashboard = {:id}',{id:second.id}));
     await assert.rejects(()=>device.collection('publications').getOne(secondPub.id),'a paired device must not read another surface');
     // Cached fixtures exercise real hook authorization without contacting a live weather service.
-    const cachedWeather=await admin.collection('weather_cache').create({key:'forecast:51.5074:-0.1278:celsius',payload:{temperature:12,feelsLike:11,code:2,isDay:true,wind:10,observedAt:Date.now(),timezone:'Europe/London',days:[]},fetchedAt:Date.now(),retryAt:0,touchedAt:Date.now()});
+    const cachedWeather=await admin.collection('weather_cache').create({key:'forecast-v2:51.5074:-0.1278:celsius',payload:{temperature:12,feelsLike:11,code:2,isDay:true,wind:10,observedAt:Date.now(),timezone:'Europe/London',days:[]},fetchedAt:Date.now(),retryAt:0,touchedAt:Date.now()});
     await admin.collection('weather_cache').create({key:'search:london',payload:[{label:'London, England, United Kingdom',latitude:51.5074,longitude:-.1278}],fetchedAt:Date.now(),retryAt:0,touchedAt:Date.now()});
     await assert.rejects(()=>editor.collection('weather_cache').getFullList(),'raw caches are private');
     await assert.rejects(()=>anonymous.send('/api/frame/locations',{query:{q:'London'}}));

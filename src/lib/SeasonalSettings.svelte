@@ -1,0 +1,27 @@
+<script lang="ts">
+  import { holidays } from './holidays';
+  import type { Layout } from './layout';
+  let {theme=$bindable()}:{theme:Layout['theme']}=$props();
+</script>
+<details class="seasonal-settings">
+  <summary>Seasonal theme · all views</summary>
+  <p>Shared by Dashboard, Photo clock and Forecast on displays using this surface. Save and publish to apply.</p>
+  <label>Seasonal theme<select aria-label="Seasonal theme" value={theme.holiday || 'none'} onchange={e=>theme.holiday=e.currentTarget.value as Layout['theme']['holiday']}><option value="none">None</option><option value="auto">Automatic · next holiday within 30 days</option>{#each holidays as holiday (holiday.id)}<option value={holiday.id}>{holiday.name}</option>{/each}</select></label>
+  <p>Automatic follows the frame’s local date and the supported US holiday calendar. Photos and weather settings stay independent.</p>
+  <fieldset><legend>Screen effects</legend>
+    <label>Intensity<select aria-label="Effects intensity" value={theme.effects?.level || 'off'} onchange={e=>theme.effects={...theme.effects,level:e.currentTarget.value as 'off'|'subtle'|'standard'}}><option value="off">Off</option><option value="subtle">Subtle</option><option value="standard">Standard</option></select></label>
+    {#each [{key:'bats',label:'Bats'},{key:'spider',label:'Spider'},{key:'webs',label:'Corner webs'},{key:'snow',label:'Snow'}] as effect (effect.key)}<label class="checkbox"><input type="checkbox" checked={theme.effects?.[effect.key as 'bats'|'spider'|'webs'|'snow'] !== false} onchange={e=>theme.effects={...theme.effects,level:theme.effects?.level || 'off',[effect.key]:e.currentTarget.checked}}/>{effect.label}</label>{/each}
+    <p>Halloween: bats, spider and webs. Christmas: snow. Motion respects reduced-motion settings; the editor shows static decorations only.</p>
+  </fieldset>
+</details>
+<style>
+  .seasonal-settings { border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:24px; }
+  summary { cursor:pointer;font-size:13px;font-weight:650;line-height:1.5; }
+  summary:focus-visible { outline:2px solid var(--accent);outline-offset:4px; }
+  p { color:var(--muted);font-size:12px;line-height:1.6;margin:14px 0; }
+  label { display:grid;gap:8px;font-size:12px;margin:16px 0; }
+  select { width:100%;min-width:0; }
+  .checkbox { display:flex;align-items:center;gap:8px; }
+  fieldset { border:0;padding:0;min-width:0;margin:24px 0 0; }
+  legend { font-size:13px;font-weight:650; }
+</style>

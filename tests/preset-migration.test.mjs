@@ -1,0 +1,26 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {initialLayout} from '../src/lib/layout.ts';
+test('legacy horizon migration snapshots photos/weather and resets only preset clocks to local time',()=>{
+  let migrateUp;
+  runInNewContext(readFileSync(new URL('../pb_migrations/1792160000_independent_presets.js',import.meta.url),'utf8'),{migrate:up=>migrateUp=up});
+  const layout=initialLayout();layout.theme.presentation='horizon';
+  layout.widgets.find(w=>w.type==='clock').settings.timezone='UTC';
+  layout.widgets.find(w=>w.type==='photos').settings.photoIds=['aaaaaaaaaaaaaaa'];
+  const before=JSON.stringify(layout.widgets);
+  const values={layout:JSON.stringify(layout),revision:2};
+  const record={getString:k=>values[k],getInt:k=>values[k],set:(k,v)=>values[k]=v};
+  let saves=0;
+  migrateUp({findRecordsByFilter:name=>name==='publications'?[record]:[],save:()=>saves++});
+  assert.equal(saves,1);assert.equal(values.revision,3);
+  assert.equal(JSON.stringify(values.layout.widgets),before);
+  assert.equal(values.layout.presets.everyday.clock.timezone,'');
+  assert.equal(JSON.stringify(values.layout.presets.everyday.photos.photoIds),'["aaaaaaaaaaaaaaa"]');
+  values.layout.presets.everyday.photos.photoIds=[];
+  assert.equal(values.layout.presets.forecast.photos.photoIds.length,1);
+  values.layout=JSON.stringify(values.layout);
+  migrateUp({findRecordsByFilter:name=>name==='publications'?[record]:[],save:()=>saves++});
+  assert.equal(saves,1,'migration must not overwrite already-independent settings');
+});

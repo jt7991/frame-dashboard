@@ -1,6 +1,6 @@
 import { gsap } from 'gsap';
 import { prepareBatAtlas, startBatFlock } from './bat-canvas';
-const web = `<svg viewBox="0 0 330 280" fill="none" xmlns="http://www.w3.org/2000/svg"><g stroke="currentColor" stroke-width=".8"><path d="M0 0L325 29M0 0L306 110M0 0L260 189M0 0L177 246M0 0L69 279M0 0L8 260"/><path d="M38 3Q32 9 36 13Q28 16 31 23Q19 23 21 30Q8 27 9 37Q4 29 1 32M78 7Q68 18 74 27Q57 31 62 45Q42 48 43 60Q21 59 17 73Q8 60 2 65M126 11Q111 30 120 43Q91 51 101 73Q70 78 70 97Q34 95 28 116Q13 97 3 104M176 16Q152 40 166 60Q131 70 143 104Q96 106 96 134Q47 132 38 157Q18 138 5 147M231 21Q202 55 218 78Q172 94 189 137Q128 143 127 177Q61 175 50 204Q26 176 6 192M287 26Q252 68 271 97Q211 117 233 170Q159 177 159 222Q77 217 62 252Q32 220 7 239"/><path opacity=".55" d="M33 10L55 3M148 52L187 4M68 140L29 181M183 90L255 81M109 182L145 240M24 87L3 122"/></g></svg>`;
+import { cornerWeb as web } from './corner-web';
 
 export interface EffectOptions { holiday?: string; level: 'off' | 'subtle' | 'standard'; motion?: boolean; bats?: boolean; spider?: boolean; snow?: boolean; webs?: boolean }
 export function mountEffects(root: HTMLElement, options: EffectOptions) {
@@ -42,7 +42,8 @@ export function mountEffects(root: HTMLElement, options: EffectOptions) {
     // Original silhouette, not the smiling character styling in the CSS references.
     rig.innerHTML = `<div class="thread"></div><svg class="spider-art" viewBox="0 0 72 74"><g class="spider-legs" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M31 34L21 24 11 8M30 37L15 30 3 23M29 41L13 43 2 57M31 45L22 53 19 70M41 34L51 24 61 8M42 37L57 30 69 23M43 41L59 43 70 57M41 45L50 53 53 70"/></g><ellipse cx="36" cy="45" rx="7" ry="11" fill="currentColor"/><ellipse cx="36" cy="32" rx="4.5" ry="6" fill="currentColor"/><path d="M34 28L32 23M38 28L40 23" stroke="currentColor" stroke-width="1.4"/></svg>`;
     actors.append(rig);
-    const x = Math.random() < .5 ? 26 : 1825;
+    // Keep the spider near the middle, with modest variation between visits.
+    const x = random(1920 * .35 - 36, 1920 * .65 - 36);
     gsap.set(rig, { x, y: -780 });
     const tl = gsap.timeline({ onComplete: finish }); state.timeline = tl;
     tl.to(rig, { y: subtle() ? -550 : -405, duration: 3.6, ease: 'power1.inOut' })

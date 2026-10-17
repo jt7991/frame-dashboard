@@ -10,7 +10,7 @@
     if (import.meta.env.PROD) return watchDeployments(__FRAME_BUILD_ID__, release => {
       if (location.pathname.startsWith('/display')) {
         // Never interrupt first pairing while its fragment credentials are in flight.
-        if (!document.querySelector('main.display')) return false;
+        if (!document.querySelector('main.display, main.horizon-display')) return false;
         reloadForRelease(__FRAME_BUILD_ID__, release.id);
       } else update = release.id;
     });

@@ -31,6 +31,17 @@ routerAdd('GET','/api/frame/weather/{widget}',(e)=>{
   try {return e.json(200,weather.weather(e.app,widget.settings));}catch {throw new ApiError(503,'Weather is temporarily unavailable. Retrying automatically.');}
 },$apis.requireAuth('devices'));
 
+routerAdd('GET','/api/frame/preset-weather/{view}',(e)=>{
+  const view=e.request.pathValue('view');
+  if(!['everyday','forecast'].includes(view))throw new NotFoundError('Unknown preset view.');
+  const weather=require(__hooks+'/lib/weather.js');
+  const publication=e.app.findFirstRecordByFilter('publications','dashboard = {:dashboard}',{dashboard:e.auth.getString('dashboard')});
+  const layout=JSON.parse(publication.getString('layout'));
+  const settings=layout.presets && layout.presets[view] && layout.presets[view].weather;
+  if(!weather.configured(settings))throw new BadRequestError('Choose a weather location for this view, then publish.');
+  try {return e.json(200,weather.weather(e.app,settings));}catch {throw new ApiError(503,'Weather is temporarily unavailable. Retrying automatically.');}
+},$apis.requireAuth('devices'));
+
 cronAdd('weather-cache-cleanup','15 3 * * *',()=>{
   const records=$app.findRecordsByFilter('weather_cache','touchedAt < {:cutoff}','',500,0,{cutoff:Date.now()-3*86400000});
   for(const record of records)$app.delete(record);

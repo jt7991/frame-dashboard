@@ -64,6 +64,8 @@ components:
 
 ## Current display contract
 
+Photo horizon is an opt-in distance-reading alternative to the widget dashboard. The editor's **Preset view** selector offers Dashboard, Photo clock, Forecast, and a one-minute rotation between the latter two. Existing publications stay unchanged until the owner selects and publishes a preset. See [docs/photo-horizon.md](docs/photo-horizon.md).
+
 The approved device-inspired renderer supersedes the Classic/Photo-first and illustration treatments described in the historical sections below. The editor's control-desk design remains current. See [docs/device-renderer.md](docs/device-renderer.md) for the authoritative display, photo-treatment, effects, asset and deployment-update contract. Historical studies are archived, not active application views.
 
 ## Overview
@@ -112,6 +114,24 @@ Controls have gently rounded corners, fields slightly tighter corners, and displ
 
 ## Components
 
+### Read-only frame navigation and movable photo overlays
+
+Weather is a large click/tap target on Dashboard and Photo clock, opening Forecast temporarily. An explicit Back control and a five-minute inactivity timer return to the prior view, not a hardcoded default. The underlying view stays mounted but inert/hidden; rotation is paused while covered. Navigation never publishes layout changes. Back uses a high-contrast outlined button and remains above repositioned weather content.
+
+Clock and weather positions in photo presets are independently editable, without introducing dashboard widgets. `FloatingRegion.svelte` renders percentage-of-frame offsets in editor, preview and display. Editor-only dashed outlines support mouse/touch drag and keyboard arrows; drag labels appear on hover/focus so miniature clock digits remain unobscured. Cancellation discards gestures and pointer release commits them. Outlines now hug measured content rather than reserving large invisible boxes. A corner handle scales text and icons proportionally (35–200%, constrained by canvas space), with arrow-key resizing and no frame-side edit controls. View settings offers independent Left justified / Right justified choices for each overlay. Clock/weather placement is independent of flow, so resizing one cannot push the other off-screen. Reset overlay layout restores position, size and alignment for the current preset. Frame viewers see no drag controls. Editor rotation previews are pinned to the view being configured. Dashboard grid geometry remains separate.
+
+### Weather iconography
+
+All weather views use the **Meteocons fill** set by Bas Milius, vendored unmodified from `@meteocons/svg-static@0.1.0`. Thirteen local SVG assets cover sun/moon, partly cloudy day/night, overcast, drizzle, rain, freezing precipitation, snow, fog, thunderstorms and unknown data. The upstream MIT license and provenance live in `public/weather-icons/`. Use the shared `WeatherSymbol.svelte` renderer and WMO mapping in `weather.ts`; do not redraw weather symbols or load icons from a CDN. Assets are static and decorative, with condition text supplied by the surrounding weather UI.
+
+### Photo horizon presets
+
+`Horizon.svelte` supplies the same composition to the editor, saved-draft preview and display. Uploaded photos fill the background; a blue-black `rgba(9,22,31,…)` scrim ranges from .32 to .91 opacity, with .64 at the clock. A solid `#253e49` fallback keeps unconfigured/photo-error states useful. White primary type, `#e0e8eb` supporting text and `#dbe5eb` lows remain independent of widget theme colors. No card borders compete with reading at a distance. The shared display-wide holiday now tints photo-view backgrounds and contrast scrims; white distance-reading type remains fixed. The same bounded seasonal effects run in every full-screen view, with static-only editor previews and reduced-motion support. Photo-view webs use smaller 200/140px corners (on the 1920px stage) and the Halloween header is inset to keep clock digits clear.
+
+The self-hosted Frame Device/Nunito Sans face uses tabular numbers. All dimensions scale from measured surface width, including editor miniatures, without container-query dependence on the frame. Photo clock time is 17% of width; forecast time is 9%, daily temperatures 6.4%, and rain chance 2.8%. These intentionally oversized figures serve the owner's approximately 20-foot viewing distance. Actual-device legibility remains a test gate, not a claim.
+
+The preset preserves the entire widget layout but never reads its content. Photo clock and Forecast each own separate clock, weather and background-photo settings under `layout.presets`. The editor replaces the widget shelf/inspector with a View settings panel for these views. Rotation exposes a Settings for selector. Both clocks default to device-local time (blank timezone); photo selection and weather configuration are independent per view. A one-time migration copies legacy preset photos/weather into separate records without changing dashboard widgets. Its three forecast columns show tomorrow and the following two days, with icons, explicitly labelled highs/lows and rain chance. Today's view shows current temperature and today's range/rain. Unknown readings are dashes; weather failure never becomes fabricated data. Background photos change no faster than 15 seconds. Optional view rotation is once per minute; the clock remains visible in both views.
+
 ### Buttons
 
 Primary publishing is filled teal. Saving is a bordered secondary action. Tab navigation is text with an active underline. Destructive widget removal is a labelled outline action, not an unexplained trash icon. Focus outlines stay clearly visible.
@@ -159,7 +179,7 @@ The owner requested configurable weather and optional Polaroid slideshows; both 
 
 ## Optional holiday illustrations
 
-Holiday styling extends the display only; it never recolors editor chrome or overwrites the saved base palette. Every widget has an optional celebration and a separate illustration toggle, plus an explicit inspector action to copy both preferences to all current widgets. Existing layouts and newly added widgets remain unthemed. The selector offers None, a fixed celebration, or opt-in Automatic. Automatic uses the device-local date and the explicitly listed US calendar to select the nearest upcoming holiday within 30 days (inclusive); otherwise the original style returns. It changes at midnight without republishing. Non-Gregorian and personal occasions outside that calendar remain manual, rather than receiving guessed observance dates.
+Holiday styling extends the display only; it never recolors editor chrome or overwrites the saved base palette. The authoritative celebration is now the shared display-wide holiday, controlled through **Seasonal theme · all views** in every view's inspector. Widget-specific holiday values remain readable for compatibility but no longer override the shared holiday. Photo widgets retain a separate seasonal-surround toggle. This supersedes the earlier per-widget celebration selector and copy-to-all action. Existing layouts and newly added widgets remain unthemed. The selector offers None, a fixed celebration, or opt-in Automatic. Automatic uses the device-local date and the explicitly listed US calendar to select the nearest upcoming holiday within 30 days (inclusive); otherwise the original style returns. It changes at midnight without republishing. Non-Gregorian and personal occasions outside that calendar remain manual, rather than receiving guessed observance dates.
 
 The 25-theme catalogue in `src/lib/holidays.ts` supplies high-contrast foreground, accent, surface, and soft colors. Halloween uses midnight plum, warm ivory, and pumpkin orange; Christmas uses evergreen, candlelight ivory, and gold. Original local SVG assets in `public/holidays/` give Halloween a friendly spider/web and smiling pumpkin, Christmas a rosy Santa and decorated tree, and other celebrations their own botanical, celestial, or festive motifs. Remembrance themes stay restrained. Artwork sits at the bottom-right, is decorative to assistive technology, ignores pointer events, and has no animation or external dependencies. Photos keep their colors and crop settings, with a narrow themed mat and optional corner artwork; Polaroid remains supported. Particularly small or text-heavy widgets can disable artwork while retaining colors.
 
