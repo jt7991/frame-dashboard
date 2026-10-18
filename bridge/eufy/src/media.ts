@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { Transform, type TransformCallback, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { join } from "node:path";
-import { bounded, deadlineSignal, RelayError } from "./core.js";
+import { bounded, deadlineSignal, log, RelayError } from "./core.js";
 
 export interface Segment { sequence: number; duration: number; filename: string }
 export type VideoCrop = "none" | "top-half" | "bottom-half";
@@ -39,6 +39,49 @@ function inputFormat(codec: number): "h264" | "hevc" {
   if (codec === 0) return "h264";
   if (codec === 1) return "hevc";
   throw new RelayError("unsupported_video_codec_requires_H264_or_H265");
+}
+
+export async function probeVideoCodec(video: Readable, reported: number, signal: AbortSignal): Promise<number> {
+  inputFormat(reported);
+  // The SDK can retain its default H.264 metadata for an HEVC event stream.
+  // Inspect only the first NAL header and put every byte back before encoding.
+  let inspect!: () => void;
+  let ended!: () => void;
+  let failed!: () => void;
+  let prefix = Buffer.alloc(0), finished = false;
+  const ready = new Promise<number>((resolve, reject) => {
+    ended = failed = () => reject(new RelayError("video_header_unavailable"));
+    inspect = () => {
+      if (finished) return;
+      while (prefix.length < 6) {
+        const chunk = video.read(6 - prefix.length) as Buffer | null;
+        if (!chunk) { if (video.readableEnded || video.destroyed) ended(); return; }
+        prefix = Buffer.concat([prefix, chunk]);
+      }
+      finished = true;
+      video.unshift(prefix);
+      const offset = prefix.subarray(0, 3).equals(Buffer.from([0, 0, 1])) ? 3 :
+        prefix.subarray(0, 4).equals(Buffer.from([0, 0, 0, 1])) ? 4 : -1;
+      if (offset < 0 || prefix.length < offset + 2 || (prefix[offset]! & 0x80) !== 0) {
+        reject(new RelayError("video_is_not_raw_Annex_B_H264_or_H265")); return;
+      }
+      const header = prefix[offset]!, second = prefix[offset + 1]!;
+      const h264Type = header & 31, hevcType = (header >> 1) & 63;
+      // Parameter-set signatures distinguish the formats; other NAL types retain SDK metadata.
+      const actual = h264Type === 7 || h264Type === 8 ? 0 :
+        hevcType >= 32 && hevcType <= 34 && (header & 1) === 0 && (second >> 3) === 0 && (second & 7) !== 0 ? 1 : reported;
+      resolve(actual);
+    };
+    video.on("readable", inspect); video.on("end", ended); video.on("error", failed);
+    inspect();
+  });
+  try {
+    const actual = await bounded(ready, signal, "live_startup_exceeded_15_seconds");
+    if (actual !== reported) log(`Camera codec metadata corrected from ${inputFormat(reported)} to ${inputFormat(actual)} using its Annex B parameter-set header.`);
+    return actual;
+  } finally {
+    video.off("readable", inspect); video.off("end", ended); video.off("error", failed);
+  }
 }
 
 export function ffmpegArgs(codec: number, fps: number, directory: string, crop: VideoCrop = "none"): string[] {

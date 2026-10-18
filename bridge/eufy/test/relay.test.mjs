@@ -89,6 +89,29 @@ class FakeSdk extends EventEmitter {
 const device = (serial = 'configured') => ({ getSerial: () => serial });
 const metadata = { videoCodec: 0, videoFPS: 15 };
 
+test('push diagnostics expose only configured-device classification and never activate general motion', () => {
+  const sdk = new FakeSdk(), signals = [];
+  new EufyDriver(sdk, 'configured', (...args) => signals.push(args), () => assert.fail('must not retire'));
+  const write = process.stdout.write;
+  let output = '';
+  process.stdout.write = (chunk) => { output += String(chunk); return true; };
+  try {
+    sdk.emit('push message', { device_sn: 'other', event_type: 902 });
+    sdk.emit('push message', { device_sn: 'configured', event_type: 2, content: 'PRIVATE_PAYLOAD_SENTINEL', verify_code: 'PRIVATE_CODE' });
+    sdk.emit('push message', { device_sn: 'configured', event_type: 'PRIVATE_TYPE' });
+    sdk.emit('device motion detected', device('other'), true);
+    sdk.emit('device motion detected', device(), false);
+    sdk.emit('device motion detected', device(), true);
+    sdk.emit('device radar motion detected', device(), true);
+    assert.match(output, /push received \(event 2\)/);
+    assert.match(output, /push received \(event unknown\)/);
+    assert.match(output, /general motion/);
+    assert.match(output, /radar motion/);
+    assert.doesNotMatch(output, /902|PRIVATE_|configured|other/);
+    assert.deepEqual(signals, []);
+  } finally { process.stdout.write = write; }
+});
+
 test('startup diagnostics filter station/channel and never print SDK payloads; observers are removed after failure', async () => {
   const sdk = new FakeSdk(), abort = new AbortController();
   const driver = new EufyDriver(sdk, 'configured', () => {}, () => assert.fail('settled start stays reusable'));

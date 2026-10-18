@@ -88,6 +88,18 @@ export class EufyDriver implements LiveDriver {
   constructor(private readonly client: EufySecurity, private readonly serial: string,
     signal: (serial: string, state: boolean, kind: Kind) => void, private readonly fatal: () => void) {
     client.setCameraMaxLivestreamDuration(45);
+    client.on("push message", (message) => {
+      if (message.device_sn !== serial) return;
+      // Only numeric classification is safe to log; push payloads can include secrets and images.
+      const event = Number.isSafeInteger(message.event_type) ? String(message.event_type) : "unknown";
+      log(`Configured doorbell push received (event ${event}).`);
+    });
+    client.on("device motion detected", (device, state) => {
+      if (device.getSerial() === serial && state === true) log("Doorbell reported general motion; waiting for a person or ring signal.");
+    });
+    client.on("device radar motion detected", (device, state) => {
+      if (device.getSerial() === serial && state === true) log("Doorbell reported radar motion; waiting for a person or ring signal.");
+    });
     client.on("device rings", (device, state) => signal(device.getSerial(), state, "ring"));
     client.on("device person detected", (device, state, _person) => signal(device.getSerial(), state, "person"));
     client.on("station livestream start", (_station, device, metadata, video, audio) => {
@@ -101,8 +113,8 @@ export class EufyDriver implements LiveDriver {
         if (!this.live) void this.stop().catch(() => {});
         return;
       }
-      log(metadata.videoCodec === 0 ? "Camera stream codec: H.264." :
-        metadata.videoCodec === 1 ? "Camera stream codec: H.265; transcoding to H.264." : "Camera stream codec: unknown (unsupported).");
+      log(metadata.videoCodec === 0 ? "SDK reports camera stream codec: H.264." :
+        metadata.videoCodec === 1 ? "SDK reports camera stream codec: H.265; transcoding to H.264." : "SDK reports camera stream codec: unknown (unsupported).");
       const source: LiveSource = { video, audio, codec: metadata.videoCodec, fps: metadata.videoFPS };
       this.live = source;
       this.pending.resolve(source);

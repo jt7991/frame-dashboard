@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { FrameApi } from "./api.js";
 import { deadlineSignal, delay, errorCode, log, RelayError, validCommand, type DoorCommand, type DoorEvent, type Kind, type RemoteEvent } from "./core.js";
-import { HlsEncoder, parsePlaylist, type VideoCrop } from "./media.js";
+import { HlsEncoder, parsePlaylist, probeVideoCodec, type VideoCrop } from "./media.js";
 
 export interface LiveSource { video: Readable; audio: Readable; codec: number; fps: number }
 export interface LiveDriver {
@@ -28,7 +28,12 @@ export class Relay {
       (kind, signal, command) => this.session(kind, signal, command), private readonly fatal: () => void = () => {}) {}
 
   signal(serial: string, state: boolean, kind: Kind): boolean {
-    if (serial !== this.config.serial || state !== true || this.active || this.shuttingDown || Date.now() < this.quietUntil) return false;
+    if (serial !== this.config.serial || state !== true) return false;
+    if (this.active || this.shuttingDown || Date.now() < this.quietUntil) {
+      log(`Doorbell ${kind} signal received; session active, stopping, or debouncing.`);
+      return false;
+    }
+    log(`Doorbell ${kind} signal received; starting live video.`);
     this.quietUntil = Date.now() + 8000;
     this.start(kind);
     return true;
@@ -109,11 +114,12 @@ export class Relay {
       lifetime.throwIfAborted();
       if (Date.now() >= startupDeadline) throw new RelayError("live_startup_expired");
       source.audio.on("error", () => {}); source.audio.resume();
+      const codec = await probeVideoCodec(source.video, source.codec, deadlineSignal(startupDeadline, lifetime));
       directory = await mkdtemp(join(this.config.tempDir, "live-"));
       lifetime.throwIfAborted();
       if (Date.now() >= startupDeadline) throw new RelayError("live_startup_expired");
       const crop = command ? (command.camera === "top" ? "top-half" : "bottom-half") : this.config.videoCrop;
-      encoder = new HlsEncoder(this.config.ffmpeg, directory, source.codec, source.fps, source.video, crop);
+      encoder = new HlsEncoder(this.config.ffmpeg, directory, codec, source.fps, source.video, crop);
       live: while (!lifetime.aborted && Date.now() < expires) {
         encoder.check();
         if (next === 0 && Date.now() >= startupDeadline) throw new RelayError(command ? "command_expired" : "live_startup_exceeded_15_seconds");

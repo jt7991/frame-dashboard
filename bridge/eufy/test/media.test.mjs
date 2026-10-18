@@ -7,11 +7,33 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { AnnexBGuard, ffmpegArgs, parsePlaylist } from '../dist/media.js';
+import { AnnexBGuard, ffmpegArgs, parsePlaylist, probeVideoCodec } from '../dist/media.js';
 import { Relay } from '../dist/relay.js';
 
 const exec = promisify(execFile);
 const playlist = (lines) => '#EXTM3U\n#EXT-X-MEDIA-SEQUENCE:0\n' + lines;
+
+test('codec probe corrects mislabeled parameter sets without losing fragmented input or leaking listeners', async () => {
+  for (const [reported, actual, header] of [[0, 1, [0x40, 0x01]], [1, 0, [0x67, 0x42]], [0, 0, [0x67, 0x42]], [1, 1, [0x42, 0x01]]]) {
+    for (const start of [[0, 0, 1], [0, 0, 0, 1]]) {
+      const raw = Buffer.from([...start, ...header, 0x0c, 0x11]);
+      const video = Readable.from([...raw].map(byte => Buffer.from([byte])));
+      assert.equal(await probeVideoCodec(video, reported, AbortSignal.timeout(1000)), actual);
+      assert.equal(video.listenerCount('readable'), 0);
+      const chunks = []; for await (const chunk of video) chunks.push(chunk);
+      assert.deepEqual(Buffer.concat(chunks), raw);
+    }
+  }
+  const video = new Readable({read() {}}), abort = new AbortController();
+  const pending = assert.rejects(probeVideoCodec(video, 0, abort.signal), /live_startup_exceeded_15_seconds/);
+  abort.abort(); await pending;
+  for (const event of ['readable', 'end', 'error']) assert.equal(video.listenerCount(event), 0);
+  video.destroy();
+  for (const raw of [Buffer.from('not raw video'), Buffer.from([0,0,0,1,0xc0,1]), Buffer.alloc(0)]) {
+    await assert.rejects(probeVideoCodec(Readable.from([raw]), 0, AbortSignal.timeout(1000)), /video_is_not_raw|video_header_unavailable/);
+  }
+  await assert.rejects(probeVideoCodec(Readable.from([]), -1, AbortSignal.timeout(1000)), /unsupported_video_codec/);
+});
 
 test('only complete playlist entries are uploadable; .tmp and path traversal cannot escape', () => {
   assert.deepEqual(parsePlaylist(playlist('#EXTINF:2.000000,\nsegment-000.ts\n#EXTINF:2.0,\nsegment-001.ts')), [
@@ -73,9 +95,9 @@ test('HEVC guard handles split two-byte headers and rejects malformed, truncated
   assert.throws(() => new AnnexBGuard(-1), /unsupported_video_codec/);
 });
 
-for (const [codec, format, fixtureEncoder] of [[0, 'h264', 'libx264'], [1, 'hevc', 'libx265']]) {
+for (const [codec, format, fixtureEncoder, reportedCodec = codec] of [[0, 'h264', 'libx264'], [1, 'hevc', 'libx265'], [1, 'hevc', 'libx265', 0]]) {
 for (const [crop, camera] of [['none'], ['top-half'], ['top-half', 'top'], ['bottom-half', 'bottom']]) {
-test(`real ${format} ${camera ? 'manual ' : ''}${crop} FFmpeg fixture produces independently decodable <=720p silent baseline H264 two-second segments`, { timeout: 30_000 }, async () => {
+test(`real ${format}${reportedCodec !== codec ? ' with incorrect H264 metadata' : ''} ${camera ? 'manual ' : ''}${crop} FFmpeg fixture produces independently decodable <=720p silent baseline H264 two-second segments`, { timeout: 30_000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'frame-eufy-media-'));
   const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
   const ffprobe = process.env.FFPROBE_PATH || 'ffprobe';
@@ -95,7 +117,7 @@ test(`real ${format} ${camera ? 'manual ' : ''}${crop} FFmpeg fixture produces i
       async open() {
         const audio = Readable.from([Buffer.from('audio must never reach uploads')]);
         audio.on('data', (chunk) => { discardedAudio += chunk.length; });
-        return { video: Readable.from([raw]), audio, codec, fps: 20 };
+        return { video: Readable.from([raw]), audio, codec: reportedCodec, fps: 20 };
       },
       async stop() { driverStops++; },
     };
