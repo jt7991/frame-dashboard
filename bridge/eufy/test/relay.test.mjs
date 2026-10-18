@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
-import { EufySecurity } from 'eufy-security-client';
+import { CommandName, CommandType, EufySecurity } from 'eufy-security-client';
 import { Relay } from '../dist/relay.js';
 import { EufyDriver } from '../dist/sdk.js';
 import { deadlineSignal, RelayError } from '../dist/core.js';
@@ -61,21 +61,60 @@ test('startup failure still stops both ends and removes temporary video', async 
 class FakeSdk extends EventEmitter {
   starts = 0; stops = 0;
   streaming = false;
+  connected = true;
   setCameraMaxLivestreamDuration(seconds) { assert.equal(seconds, 45); }
-  async getDevice() { return { ...device(), getStationSerial: () => 'station' }; }
-  async getStation() { return { isLiveStreaming: () => this.streaming }; }
+  async getDevice() { return { ...device(), getStationSerial: () => 'station', getChannel: () => 1 }; }
+  async getStation() {
+    const station = { getSerial: () => 'station', isLiveStreaming: () => this.streaming,
+      isConnected: () => this.connected, close: () => {
+        this.connected = false; this.streaming = false; this.emit('station close', station);
+      } };
+    return station;
+  }
   emit(name, ...args) {
     if (args[1]?.getSerial?.() === 'configured') {
-      if (name === 'station livestream start') this.streaming = true;
+      if (name === 'station livestream start') { this.streaming = true; this.connected = true; }
       if (name === 'station livestream stop') this.streaming = false;
     }
     return super.emit(name, ...args);
   }
   async startStationLivestream() { this.starts++; }
-  async stopStationLivestream() { this.stops++; this.emit('station livestream stop', {}, device()); }
+  confirmStop(returnCode = 0) {
+    this.emit('station livestream stop', {}, device());
+    this.emit('station command result', { getSerial: () => 'station' },
+      { command_type: CommandType.CMD_STOP_REALTIME_MEDIA, channel: 1, return_code: returnCode });
+  }
+  async stopStationLivestream() { this.stops++; this.confirmStop(); }
 }
 const device = (serial = 'configured') => ({ getSerial: () => serial });
 const metadata = { videoCodec: 0, videoFPS: 15 };
+
+test('startup diagnostics filter station/channel and never print SDK payloads; observers are removed after failure', async () => {
+  const sdk = new FakeSdk(), abort = new AbortController();
+  const driver = new EufyDriver(sdk, 'configured', () => {}, () => assert.fail('settled start stays reusable'));
+  const write = process.stdout.write;
+  let output = '';
+  process.stdout.write = (chunk) => { output += String(chunk); return true; };
+  try {
+    const opening = assert.rejects(driver.open(abort.signal), /live_startup_exceeded_15_seconds/);
+    await tick();
+    const station = { getSerial: () => 'station' };
+    const result = { command_type: CommandType.CMD_SET_PAYLOAD, channel: 1, return_code: -1,
+      customData: { command: { name: CommandName.DeviceStartLivestream, value: 'PRIVATE_PAYLOAD_SENTINEL' } } };
+    sdk.emit('station command result', { getSerial: () => 'other' }, { ...result, return_code: 901 });
+    sdk.emit('station command result', station, { ...result, channel: 2, return_code: 902 });
+    sdk.emit('station command result', station, { ...result, customData: undefined, return_code: 903 });
+    sdk.emit('station command result', station, result);
+    abort.abort(); await opening;
+    assert.match(output, /start command rejected \(code -1\)/);
+    assert.match(output, /without video: start response=rejected; P2P=connected; SDK stream=inactive/);
+    assert.doesNotMatch(output, /PRIVATE_PAYLOAD_SENTINEL|901|902|903/);
+    for (const event of ['station command result', 'station connect', 'station close']) {
+      assert.equal(sdk.listenerCount(event), 0, `no stale ${event} observer`);
+    }
+    await driver.stop();
+  } finally { process.stdout.write = write; }
+});
 
 test('SDK adapter uses actual event argument order, filters devices, and absorbs repeated start events', async () => {
   const sdk = new FakeSdk(), signals = [];
@@ -251,14 +290,14 @@ test('failed local cleanup prevents a new SDK or FFmpeg session', async () => {
 test('SDK cancellation waits for the start command before stop and allows a later crop to open', async () => {
   const sdk = new FakeSdk(), starting = deferred(), order = [];
   sdk.startStationLivestream = async () => { order.push('start'); await starting.promise; order.push('started'); };
-  sdk.stopStationLivestream = async () => { order.push('stop'); sdk.emit('station livestream stop', {}, device()); };
+  sdk.stopStationLivestream = async () => { order.push('stop'); sdk.confirmStop(); };
   const driver = new EufyDriver(sdk, 'configured', () => {}, () => assert.fail('settled SDK must remain reusable'));
   const abort = new AbortController();
   const opening = driver.open(abort.signal);
   const stopped = assert.rejects(opening, /live_startup_exceeded_15_seconds/).then(() => driver.stop());
   abort.abort(); await tick(); assert.deepEqual(order, ['start']);
   starting.resolve(); await stopped; assert.deepEqual(order, ['start', 'started', 'stop']);
-  const next = driver.open(deadlineSignal(Date.now() + 1000));
+  const next = driver.open(deadlineSignal(Date.now() + 2500));
   sdk.emit('station livestream start', {}, device(), metadata, new Readable({ read() {} }), Readable.from([]));
   await next; await driver.stop();
   assert.deepEqual(order, ['start', 'started', 'stop', 'start', 'started', 'stop']);
@@ -267,7 +306,7 @@ test('SDK cancellation waits for the start command before stop and allows a late
 test('repeated SDK cleanup calls share a stop and exclude a new start until it settles', async () => {
   const sdk = new FakeSdk(), stopping = deferred();
   let stops = 0;
-  sdk.stopStationLivestream = async () => { stops++; await stopping.promise; sdk.emit('station livestream stop', {}, device()); };
+  sdk.stopStationLivestream = async () => { stops++; await stopping.promise; sdk.confirmStop(); };
   const driver = new EufyDriver(sdk, 'configured', () => {}, () => assert.fail('must not retire'));
   const first = driver.stop(), second = driver.stop();
   await tick(); assert.equal(stops, 1);
@@ -312,16 +351,22 @@ function queuedStationSdk() {
   const camera = { ...device(), getStationSerial: () => 'station', getChannel: () => 1, hasCommand: () => true };
   const station = {
     active: false,
-    getSerial: () => 'station', isConnected: () => true,
+    connected: true,
+    getSerial: () => 'station', isConnected() { return this.connected; },
+    close() { this.connected = false; this.active = false; sdk.emit('station close', this); },
     isLiveStreaming() { return this.active; },
     startLivestream() {
       starts.push(() => {
-        this.active = true;
+        this.active = true; this.connected = true;
         sdk.onStartStationLivestream(this, 1, metadata, new Readable({ read() {} }), Readable.from([]));
       });
     },
     stopLivestream() {
-      stops.push(() => { this.active = false; sdk.onStopStationLivestream(this, 1); });
+      stops.push(() => {
+        this.active = false; sdk.onStopStationLivestream(this, 1);
+        sdk.emit('station command result', this,
+          { command_type: CommandType.CMD_STOP_REALTIME_MEDIA, channel: 1, return_code: 0 });
+      });
     },
   };
   for (const method of ['getDevice', 'getStation', 'getStationDevice', 'startStationLivestream',
@@ -352,8 +397,10 @@ test('actual SDK queued stop blocks replacement until its matching station callb
     assert.equal(station.active, false); assert.equal(stopped, false);
     await assert.rejects(driver.open(deadlineSignal(Date.now() + 1000)), /sdk_already_streaming/);
     await stopping;
-    const replacement = driver.open(deadlineSignal(Date.now() + 1000));
-    await tick(); assert.equal(starts.length, 1); starts.shift()(); await replacement;
+    const replacement = driver.open(deadlineSignal(Date.now() + 2500));
+    await tick(); assert.equal(starts.length, 0, 'restart waits for the camera settling interval');
+    await new Promise((resolve) => setTimeout(resolve, 1050));
+    assert.equal(starts.length, 1); starts.shift()(); await replacement;
     const cleanup = driver.stop(); await tick(); stops.shift()(); await cleanup;
   } finally { fixture.dispose(); }
 });
@@ -368,6 +415,132 @@ test('actual SDK already inactive stop needs no missing callback and clears its 
     station.active = false; sdk.onStopStationLivestream(station, 1); await tick();
     await driver.stop(); assert.equal(stops.length, 0); assert.equal(sdk.cameraStationLivestreamTimeout.size, 0);
   } finally { fixture.dispose(); }
+});
+
+test('a local stop callback cannot release a replacement before the matching camera acknowledgement', async () => {
+  const fixture = queuedStationSdk(), { sdk, station, starts, stops } = fixture;
+  const driver = new EufyDriver(sdk, 'configured', () => {}, () => assert.fail('acknowledged stop must remain reusable'));
+  const acknowledgement = { command_type: CommandType.CMD_STOP_REALTIME_MEDIA, channel: 1, return_code: 0 };
+  try {
+    const first = driver.open(deadlineSignal(Date.now() + 1000));
+    await tick(); starts.shift()(); await first;
+    let stopped = false;
+    const stopping = driver.stop().then(() => { stopped = true; });
+    await tick(); assert.equal(stops.length, 1);
+    // The real SDK ends its local stream when sending STOP, before the response arrives.
+    station.active = false; sdk.onStopStationLivestream(station, 1);
+    await tick(); assert.equal(stopped, false, 'local stream teardown is not a camera acknowledgement');
+    await assert.rejects(driver.open(deadlineSignal(Date.now() + 1000)), /sdk_already_streaming/);
+    sdk.emit('station command result', { getSerial: () => 'other-station' }, acknowledgement);
+    sdk.emit('station command result', station, { ...acknowledgement, channel: 2 });
+    sdk.emit('station command result', station, { ...acknowledgement, command_type: CommandType.CMD_START_REALTIME_MEDIA });
+    await tick(); assert.equal(stopped, false, 'unrelated command responses cannot confirm this stop');
+    sdk.emit('station command result', station, acknowledgement);
+    await stopping; assert.equal(stopped, true);
+  } finally { fixture.dispose(); }
+});
+
+test('a rejected camera stop retires the driver even after local teardown', async () => {
+  const sdk = new FakeSdk(); let retired = 0;
+  const driver = new EufyDriver(sdk, 'configured', () => {}, () => { retired++; });
+  const first = driver.open(deadlineSignal(Date.now() + 1000));
+  sdk.emit('station livestream start', {}, device(), metadata, new Readable({ read() {} }), Readable.from([]));
+  await first;
+  sdk.stopStationLivestream = async () => { sdk.confirmStop(-1); };
+  await assert.rejects(driver.stop(), /sdk_stop_rejected_restart_required/);
+  assert.equal(retired, 1); assert.equal(sdk.listenerCount('station command result'), 0);
+  await assert.rejects(driver.open(deadlineSignal(Date.now() + 1000)), /sdk_retired_restart_required/);
+});
+
+test('a missing camera acknowledgement retires the driver and removes its response listener', { timeout: 5000 }, async () => {
+  const sdk = new FakeSdk(); let retired = 0;
+  const driver = new EufyDriver(sdk, 'configured', () => {}, () => { retired++; });
+  const first = driver.open(deadlineSignal(Date.now() + 1000));
+  sdk.emit('station livestream start', {}, device(), metadata, new Readable({ read() {} }), Readable.from([]));
+  await first;
+  sdk.stopStationLivestream = async () => { sdk.emit('station livestream stop', {}, device()); };
+  const keepAlive = setTimeout(() => {}, 4000);
+  try {
+    await assert.rejects(driver.stop(), /sdk_stop_acknowledgement_timeout_restart_required/);
+    assert.equal(retired, 1); assert.equal(sdk.listenerCount('station command result'), 0);
+    await assert.rejects(driver.open(deadlineSignal(Date.now() + 1000)), /sdk_retired_restart_required/);
+  } finally { clearTimeout(keepAlive); }
+});
+
+test('a start with no video cleans up using the stop response and confirmed transport close, without a missing stream event', async () => {
+  const fixture = queuedStationSdk(), { sdk, station, starts, stops } = fixture;
+  const driver = new EufyDriver(sdk, 'configured', () => {}, () => assert.fail('confirmed transport teardown must remain reusable'));
+  const originalStop = station.stopLivestream;
+  try {
+    const first = driver.open(deadlineSignal(Date.now() + 25));
+    const failure = assert.rejects(first, /live_startup_exceeded_15_seconds/);
+    await tick(); starts.shift(); station.active = true; // command sent, no decoded video
+    await failure;
+    station.stopLivestream = () => {
+      station.active = false;
+      sdk.emit('station command result', station,
+        { command_type: CommandType.CMD_STOP_REALTIME_MEDIA, channel: 1, return_code: 0 });
+    };
+    await driver.stop(); assert.equal(station.connected, false);
+    station.stopLivestream = originalStop;
+    const next = driver.open(deadlineSignal(Date.now() + 2500));
+    await tick(); assert.equal(starts.length, 0);
+    await new Promise((resolve) => setTimeout(resolve, 1050));
+    starts.shift()(); await next;
+    const cleanup = driver.stop(); await tick(); stops.shift()(); await cleanup;
+    assert.equal(station.connected, false);
+  } finally { fixture.dispose(); }
+});
+
+test('replacement remains blocked until the matching station transport close is confirmed', async () => {
+  const fixture = queuedStationSdk(), { sdk, station, starts, stops } = fixture;
+  const driver = new EufyDriver(sdk, 'configured', () => {}, () => assert.fail('confirmed transport must remain reusable'));
+  const originalClose = station.close;
+  let closing = false;
+  try {
+    const first = driver.open(deadlineSignal(Date.now() + 1000));
+    await tick(); starts.shift()(); await first;
+    station.close = () => { closing = true; };
+    let stopped = false;
+    const cleanup = driver.stop().then(() => { stopped = true; });
+    await tick(); stops.shift()(); await tick(); assert.equal(closing, true);
+    assert.equal(stopped, false);
+    sdk.emit('station close', { getSerial: () => 'other' }); await tick(); assert.equal(stopped, false);
+    await assert.rejects(driver.open(deadlineSignal(Date.now() + 1000)), /sdk_already_streaming/);
+    originalClose.call(station); await cleanup;
+    assert.equal(stopped, true); assert.equal(sdk.listenerCount('station close'), 0);
+  } finally { fixture.dispose(); }
+});
+
+test('missing station transport close retires the driver and removes its close listener', { timeout: 5000 }, async () => {
+  const fixture = queuedStationSdk(), { sdk, station, starts, stops } = fixture;
+  let retired = 0;
+  const driver = new EufyDriver(sdk, 'configured', () => {}, () => { retired++; });
+  const keepAlive = setTimeout(() => {}, 4000);
+  try {
+    const first = driver.open(deadlineSignal(Date.now() + 1000));
+    await tick(); starts.shift()(); await first;
+    station.close = () => {};
+    const cleanup = assert.rejects(driver.stop(), /sdk_station_disconnect_timeout_restart_required/);
+    await tick(); stops.shift()(); await cleanup;
+    assert.equal(retired, 1); assert.equal(sdk.listenerCount('station close'), 0);
+    await assert.rejects(driver.open(deadlineSignal(Date.now() + 1000)), /sdk_retired_restart_required/);
+  } finally { clearTimeout(keepAlive); fixture.dispose(); }
+});
+
+test('cancelling during camera settling never sends a late start or retires a safely stopped driver', async () => {
+  const sdk = new FakeSdk(); let retired = 0;
+  const driver = new EufyDriver(sdk, 'configured', () => {}, () => { retired++; });
+  const first = driver.open(deadlineSignal(Date.now() + 1000));
+  sdk.emit('station livestream start', {}, device(), metadata, new Readable({ read() {} }), Readable.from([]));
+  await first; await driver.stop();
+  const abort = new AbortController();
+  const cancelled = assert.rejects(driver.open(abort.signal), /live_startup_exceeded_15_seconds/);
+  await tick(); assert.equal(sdk.starts, 1);
+  abort.abort(); await cancelled; await driver.stop();
+  await new Promise((resolve) => setTimeout(resolve, 1050));
+  assert.equal(sdk.starts, 1, 'no delayed SDK command after cancellation');
+  assert.equal(retired, 0);
 });
 
 test('missing stop confirmation retires the actual SDK driver even when the station already reports inactive', { timeout: 8000 }, async () => {

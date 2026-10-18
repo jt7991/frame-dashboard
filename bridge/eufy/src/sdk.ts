@@ -1,10 +1,10 @@
-import { EufySecurity, LogLevel, P2PConnectionType, dummyLogger, type LoginOptions } from "eufy-security-client";
+import { CommandName, CommandType, EufySecurity, LogLevel, P2PConnectionType, dummyLogger, type CommandResult, type LoginOptions, type Station } from "eufy-security-client";
 import { writeFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import type { Config } from "./config.js";
-import { bounded, deadlineSignal, log, RelayError, type Kind } from "./core.js";
+import { bounded, deadlineSignal, delay, log, RelayError, type Kind } from "./core.js";
 import type { LiveDriver, LiveSource } from "./relay.js";
 
 type Challenge = { type: "mfa" } | { type: "captcha"; id: string; image: string };
@@ -84,6 +84,7 @@ export class EufyDriver implements LiveDriver {
   private starting?: Promise<void>;
   private stopping?: Promise<void>;
   private streamPending = false;
+  private restartAfter = 0;
   constructor(private readonly client: EufySecurity, private readonly serial: string,
     signal: (serial: string, state: boolean, kind: Kind) => void, private readonly fatal: () => void) {
     client.setCameraMaxLivestreamDuration(45);
@@ -136,9 +137,52 @@ export class EufyDriver implements LiveDriver {
     if (this.retired) throw new RelayError("sdk_retired_restart_required");
     if (this.opening || this.live || this.stopping) throw new RelayError("sdk_already_streaming");
     signal.throwIfAborted(); this.opening = true;
-    this.streamPending = true;
     const ready = new Promise<LiveSource>((resolve, reject) => { this.pending = { resolve, reject }; });
-    const starting = this.starting = this.command(this.client.startStationLivestream(this.serial), deadlineSignal(Date.now() + 5000));
+    const commandDeadline = deadlineSignal(Date.now() + 5000);
+    let finishDiagnostics = () => {};
+    const starting = this.starting = this.command((async () => {
+      const settling = this.restartAfter - Date.now();
+      if (settling > 0) {
+        log("Eufy live startup: allowing the previous camera session to settle.");
+        try { await delay(settling, signal); }
+        catch { throw new RelayError("live_startup_exceeded_15_seconds"); }
+      }
+      if (signal.aborted) throw new RelayError("live_startup_exceeded_15_seconds");
+      const device = await bounded(this.client.getDevice(this.serial), commandDeadline, "sdk_start_state_timeout_restart_required");
+      const station = await bounded(this.client.getStation(device.getStationSerial()), commandDeadline, "sdk_start_state_timeout_restart_required");
+      let response: "not observed" | "accepted" | "rejected" = "not observed";
+      const state = () => `P2P=${station.isConnected() ? "connected" : "disconnected"}; SDK stream=${station.isLiveStreaming(device) ? "active" : "inactive"}`;
+      const matches = (source: Station) => source.getSerial() === station.getSerial();
+      const onConnect = (source: Station) => { if (matches(source)) log("Eufy live startup: P2P connected."); };
+      const onClose = (source: Station) => { if (matches(source)) log("Eufy live startup: P2P disconnected."); };
+      const onVideoError = (_source: Station, channel: number) => {
+        if (channel === device.getChannel()) log("Eufy live startup: SDK rejected the camera video stream.");
+      };
+      const onResult = (source: Station, result: CommandResult) => {
+        if (!matches(source) || result.channel !== device.getChannel() ||
+            (result.customData?.command?.name !== CommandName.DeviceStartLivestream &&
+             result.command_type !== CommandType.CMD_START_REALTIME_MEDIA)) return;
+        response = result.return_code === 0 ? "accepted" : "rejected";
+        // Never log the SDK result object: custom data can contain private account/device data.
+        const code = Number.isSafeInteger(result.return_code) ? String(result.return_code) : "unknown";
+        log(`Eufy live start command ${response} (code ${code}).`);
+      };
+      this.client.on("station connect", onConnect);
+      this.client.on("station close", onClose);
+      this.client.on("station command result", onResult);
+      station.on?.("livestream error", onVideoError);
+      finishDiagnostics = () => {
+        this.client.off("station connect", onConnect);
+        this.client.off("station close", onClose);
+        this.client.off("station command result", onResult);
+        station.off?.("livestream error", onVideoError);
+        if (!this.live) log(`Eufy live startup ended without video: start response=${response}; ${state()}.`);
+      };
+      log(`Eufy live startup: ${state()}.`);
+      this.streamPending = true;
+      await this.client.startStationLivestream(this.serial);
+      log("Eufy live start request queued; waiting for camera video.");
+    })(), commandDeadline);
     try {
       const [, source] = await Promise.all([
         starting,
@@ -147,6 +191,7 @@ export class EufyDriver implements LiveDriver {
       return source;
     } finally {
       await starting.catch(() => {});
+      finishDiagnostics();
       this.starting = undefined;
       this.pending?.reject(new RelayError("eufy_stream_request_finished"));
       this.pending = undefined; this.opening = false;
@@ -158,34 +203,72 @@ export class EufyDriver implements LiveDriver {
     await this.stopping;
   }
 
+  private async disconnectStation(station: Station, signal: AbortSignal): Promise<void> {
+    if (!station.isConnected()) throw new RelayError("sdk_station_disconnect_unconfirmed_restart_required");
+    let confirm!: () => void;
+    const disconnected = new Promise<void>((resolve) => { confirm = resolve; });
+    const onClose = (source: Station) => { if (source.getSerial() === station.getSerial()) confirm(); };
+    this.client.on("station close", onClose);
+    try {
+      station.close();
+      await bounded(disconnected, signal, "sdk_station_disconnect_timeout_restart_required");
+      if (station.isConnected()) throw new RelayError("sdk_station_disconnect_unconfirmed_restart_required");
+      this.restartAfter = Date.now() + 1000;
+      log("Eufy relay P2P connection reset.");
+    } finally { this.client.off("station close", onClose); }
+  }
+
   private async stopLive(): Promise<void> {
     this.pending?.reject(new RelayError("eufy_stream_cancelled"));
     this.pending = undefined;
     await this.starting?.catch(() => {});
+    const hadVideo = this.live !== undefined;
     this.live?.video.destroy(); this.live?.audio.destroy(); this.live = undefined;
     if (this.retired) return;
     const deadline = deadlineSignal(Date.now() + 3000);
-    let stopped = false;
     let confirm!: () => void;
     const confirmation = new Promise<void>((resolve) => { confirm = resolve; });
     const onStop = (_station: unknown, device: { getSerial(): string }) => {
-      if (device.getSerial() === this.serial) { stopped = true; confirm(); }
+      if (device.getSerial() === this.serial) confirm();
     };
+    let removeAcknowledgement = () => {};
     this.client.on("station livestream stop", onStop);
     try {
       const device = await bounded(this.client.getDevice(this.serial), deadline, "sdk_stop_state_timeout_restart_required");
       const station = await bounded(this.client.getStation(device.getStationSerial()), deadline, "sdk_stop_state_timeout_restart_required");
       const needsConfirmation = this.streamPending || station.isLiveStreaming(device);
+      const stopWasSent = station.isConnected() && station.isLiveStreaming(device);
+      let acknowledge!: (accepted: boolean) => void;
+      const acknowledgement = new Promise<boolean>((resolve) => { acknowledge = resolve; });
+      const onResult = (source: Station, result: CommandResult) => {
+        if (source.getSerial() === device.getStationSerial() && result.channel === device.getChannel() &&
+            result.command_type === CommandType.CMD_STOP_REALTIME_MEDIA) acknowledge(result.return_code === 0);
+      };
+      this.client.on("station command result", onResult);
+      removeAcknowledgement = () => this.client.off("station command result", onResult);
       await this.command(this.client.stopStationLivestream(this.serial), deadline);
-      if (needsConfirmation && !stopped) {
-        await bounded(confirmation, deadline, "sdk_stop_confirmation_timeout_restart_required");
+      if (needsConfirmation && (hadVideo || stopWasSent)) {
+        // The SDK's local stop event fires when STOP is sent, before the camera replies.
+        // A start that never delivered video has no local stop event in this SDK.
+        const [, accepted] = await Promise.all([
+          hadVideo ? bounded(confirmation, deadline, "sdk_stop_confirmation_timeout_restart_required") : Promise.resolve(),
+          bounded(acknowledgement, deadline, "sdk_stop_acknowledgement_timeout_restart_required"),
+        ]);
+        if (!accepted) throw new RelayError("sdk_stop_rejected_restart_required");
+        log("Eufy camera stop acknowledged.");
       }
-      if (this.streamPending || station.isLiveStreaming(device)) throw new RelayError("sdk_stop_not_confirmed_restart_required");
+      if (station.isLiveStreaming(device)) throw new RelayError("sdk_stop_not_confirmed_restart_required");
+      if (needsConfirmation || hadVideo) {
+        // Reset the relay's own transport/queues before a fresh camera start; no cloud relogin.
+        if (station.isConnected() || needsConfirmation) await this.disconnectStation(station, deadline);
+        this.streamPending = false;
+      }
     } catch (error) {
       this.retire("sdk_stop_not_confirmed_restart_required");
       if (error instanceof RelayError) throw error;
       throw new RelayError("sdk_stop_not_confirmed_restart_required");
     } finally {
+      removeAcknowledgement();
       this.client.off("station livestream stop", onStop);
     }
   }
