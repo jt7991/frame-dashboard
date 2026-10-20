@@ -1,5 +1,18 @@
 import { Console } from "node:console";
 import { Writable } from "node:stream";
+import { appendFileSync, closeSync, openSync, renameSync, rmSync, statSync } from "node:fs";
+import { join } from "node:path";
+
+const STATUS_LOG_LIMIT = 256 * 1024;
+let statusLog: { path: string; previous: string; bytes: number } | undefined;
+
+export function enableStatusLog(privateDirectory: string): void {
+  const path = join(privateDirectory, "relay-status.log");
+  try {
+    closeSync(openSync(path, "a", 0o600));
+    statusLog = { path, previous: join(privateDirectory, "relay-status.previous.log"), bytes: statSync(path).size };
+  } catch { throw new RelayError("private_status_log_not_writable"); }
+}
 
 export class RelayError extends Error {
   constructor(public readonly code: string) { super(code); }
@@ -10,7 +23,22 @@ export function errorCode(error: unknown): string {
 }
 
 export function log(message: string): void {
-  process.stdout.write(`${new Date().toISOString()} ${message}\n`);
+  const line = `${new Date().toISOString()} ${message.length <= 4096 ? message : "status_message_exceeded_limit"}\n`;
+  if (statusLog) {
+    try {
+      if (statusLog.bytes + Buffer.byteLength(line) > STATUS_LOG_LIMIT) {
+        rmSync(statusLog.previous, { force: true });
+        renameSync(statusLog.path, statusLog.previous);
+        statusLog.bytes = 0;
+      }
+      appendFileSync(statusLog.path, line, { mode: 0o600 });
+      statusLog.bytes += Buffer.byteLength(line);
+    } catch {
+      statusLog = undefined;
+      try { process.stdout.write("Private relay status logging unavailable.\n"); } catch { /* Terminal may have closed. */ }
+    }
+  }
+  try { process.stdout.write(line); } catch { /* Keep private diagnostics if the terminal has closed. */ }
 }
 
 export function silenceThirdPartyConsole(): void {

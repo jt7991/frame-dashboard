@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { EufySecurity } from "eufy-security-client";
 import { FrameApi } from "./api.js";
 import { readConfig } from "./config.js";
-import { errorCode, log, RelayError, silenceThirdPartyConsole } from "./core.js";
+import { enableStatusLog, errorCode, log, RelayError, silenceThirdPartyConsole } from "./core.js";
 import { checkFfmpeg } from "./media.js";
 import { Relay } from "./relay.js";
 import { pollCommands } from "./poll.js";
@@ -40,6 +40,8 @@ async function main(): Promise<void> {
   }
   if (Number(process.versions.node.split(".")[0]) < 24) throw new RelayError("Node_24_or_newer_required");
   silenceThirdPartyConsole();
+  // A closed terminal must not turn a status write into an uncaught exception.
+  process.stdout.on("error", () => {}); process.stderr.on("error", () => {});
   const config = readConfig();
   process.umask(0o077);
   await mkdir(config.stateDir, { recursive: true, mode: 0o700 });
@@ -50,22 +52,28 @@ async function main(): Promise<void> {
   const pollAbort = new AbortController();
   let polling: Promise<void> | undefined;
   let closing = false;
-  const close = async (code: number): Promise<void> => {
+  let heartbeat: ReturnType<typeof setInterval> | undefined;
+  const close = async (code: number, reason: string): Promise<void> => {
     if (closing) return;
     closing = true;
+    clearInterval(heartbeat);
+    log(`Relay stopping: ${reason} (exit ${code}).`);
     pollAbort.abort();
-    const watchdog = setTimeout(() => process.exit(code || 1), 10_000);
+    const watchdog = setTimeout(() => { log("Relay shutdown exceeded 10 seconds."); process.exit(code || 1); }, 10_000);
     try {
       await Promise.all([relay?.shutdown(), polling]);
       try { client?.close(); } catch { log("Cleanup: sdk_close_failed."); }
       await unlock().catch(() => {});
     } finally { clearTimeout(watchdog); process.exit(code); }
   };
-  process.on("SIGINT", () => { void close(0); });
-  process.on("SIGTERM", () => { void close(0); });
-  process.on("uncaughtException", () => { log("Fatal: internal_failure."); void close(1); });
-  process.on("unhandledRejection", () => { log("Fatal: internal_failure."); void close(1); });
+  process.on("SIGINT", () => { void close(0, "signal_SIGINT"); });
+  process.on("SIGTERM", () => { void close(0, "signal_SIGTERM"); });
+  process.on("uncaughtException", () => { log("Fatal: internal_failure."); void close(1, "uncaught_exception"); });
+  process.on("unhandledRejection", () => { log("Fatal: internal_failure."); void close(1, "unhandled_rejection"); });
   try {
+    enableStatusLog(config.stateDir);
+    process.on("exit", (code) => log(`Relay process exit: ${code}.`));
+    log(`Relay started (PID ${process.pid}).`);
     await rm(config.tempDir, { recursive: true, force: true });
     await mkdir(config.tempDir, { mode: 0o700 });
     await checkFfmpeg(config.ffmpeg);
@@ -75,22 +83,27 @@ async function main(): Promise<void> {
     await loginSdk(client, config);
     if (closing) return;
     const driver = new EufyDriver(client, config.serial,
-      (serial, state, kind) => { relay?.signal(serial, state, kind); }, () => { void close(1); });
+      (serial, state, kind) => { relay?.signal(serial, state, kind); }, () => { void close(1, "sdk_driver_retired"); });
     const api = new FrameApi(config);
-    relay = new Relay(config, driver, api, undefined, () => { void close(1); });
+    relay = new Relay(config, driver, api, undefined, () => { void close(1, "relay_cleanup_failed"); });
+    heartbeat = setInterval(() => {
+      const memory = process.memoryUsage();
+      log(`Relay health: uptime=${Math.floor(process.uptime())}s; push=${client?.isPushConnected() ? "connected" : "disconnected"}; RSS=${Math.round(memory.rss / 1048576)}MB; heap=${Math.round(memory.heapUsed / 1048576)}MB; external=${Math.round(memory.external / 1048576)}MB.`);
+    }, 300_000);
+    heartbeat.unref();
     log(client.isPushConnected() ? "Waiting for a ring or person signal; push connected." :
       "Waiting for Eufy push connectivity; automatic alerts need push connected.");
     if (args.includes("--test-live")) {
       log("Manual hardware trial: requesting real live video and a Frame ring alert.");
       relay.signal(config.serial, true, "ring");
       const success = await relay.idle();
-      await close(success ? 0 : 1);
+      await close(success ? 0 : 1, "live_trial_finished");
     } else {
       polling = pollCommands(api, relay, pollAbort.signal);
     }
   } catch (error) {
     log(`Fatal: ${errorCode(error)}.`);
-    await close(1);
+    await close(1, "startup_failed");
   }
 }
 
