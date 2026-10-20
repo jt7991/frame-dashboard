@@ -37,7 +37,7 @@
 </script>
 <svelte:head><title>Frame Dashboard · Saved draft preview</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
 {#if layout}<Surface {layout} {urls} label="Saved draft preview" mode="editor" />{:else}<main class="preview-waiting" class:eink><h1>Preview your surface.</h1><p role="status">{message}</p><a href={backURL}>Open editor</a></main>{/if}
-{#if !eink}<aside class="preview-controls" aria-label="Preview controls"><span>Saved draft · not published</span><a href={backURL}>Back to editor</a></aside>{/if}
+{#if !(eink || layout?.theme.kind === 'eink')}<aside class="preview-controls" aria-label="Preview controls"><span>Saved draft · not published</span><a href={backURL}>Back to editor</a></aside>{/if}
 <style>
   .preview-waiting { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; padding:32px; text-align:center; }
   .preview-waiting.eink { background:#fff; color:#000; }

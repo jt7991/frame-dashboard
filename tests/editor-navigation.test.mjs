@@ -30,4 +30,6 @@ test('legacy query tabs canonicalize to Kit paths and defaults stay compact',()=
   }
   assert.equal(readEditorLocation(new URL(origin+'/editor/photos?tab=displays')).tab,'photos');
   assert.equal(readEditorLocation(new URL(origin+'/editor?surface=new')).surface,'new');
+  assert.equal(readEditorLocation(new URL(origin+'/editor?surface=eink')).surface,'eink');
+  assert.equal(editorLocationURL(new URL(origin+'/editor'),{...empty(),surface:'eink'}).searchParams.get('surface'),'eink');
 });

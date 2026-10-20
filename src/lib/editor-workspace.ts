@@ -29,7 +29,8 @@ export async function loadEditorWorkspace(shared: PocketBase, requested: string 
       pb.collection('photos').getFullList({ requestKey: null }),
     ]);
     if (!isCurrent()) return { workspace: null };
-    const target = requested === 'new' ? '' : surfaces.find(surface => surface.id === requested)?.id || surfaces[0]?.id || '';
+    const blank = requested === 'new' || requested === 'eink';
+    const target = blank ? '' : surfaces.find(surface => surface.id === requested)?.id || surfaces[0]?.id || '';
     const [record, publications, devices, urls] = await Promise.all([
       target ? pb.collection('dashboards').getOne(target, { requestKey: null }) : null,
       target ? pb.collection('publications').getList(1, 1, { filter: pb.filter('dashboard = {:id}', { id: target }), requestKey: null }) : null,
@@ -41,7 +42,7 @@ export async function loadEditorWorkspace(shared: PocketBase, requested: string 
       loadId: crypto.randomUUID(), owner,
       surfaces, photos, urls, record, devices,
       published: publications?.items.length ? JSON.stringify(publications.items[0].layout) : '',
-      notice: requested && requested !== 'new' && requested !== target ? 'The requested surface is unavailable. Your first surface is open instead.' : '',
+      notice: requested && requested !== 'new' && requested !== 'eink' && requested !== target ? 'The requested surface is unavailable. Your first surface is open instead.' : '',
     };
     if (shared.authStore.token === token) {
       const refresh = { token: pb.authStore.token, record: pb.authStore.record };

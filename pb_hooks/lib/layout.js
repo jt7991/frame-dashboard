@@ -8,6 +8,14 @@ function validateLayout(layout) {
   if (layout.theme.presentation !== undefined && !['grid','horizon'].includes(layout.theme.presentation)) fail('Invalid presentation.');
   if (layout.theme.horizonView !== undefined && !['everyday','forecast','rotate'].includes(layout.theme.horizonView)) fail('Invalid horizon view.');
   if (layout.theme.appearance !== undefined && !['classic', 'photo-first', 'device'].includes(layout.theme.appearance)) fail('Invalid display appearance.');
+  if (layout.theme.kind !== undefined && layout.theme.kind !== 'eink') fail('Invalid surface kind.');
+  if (layout.theme.panel !== undefined) {
+    const panel = layout.theme.panel;
+    if (!panel || typeof panel !== 'object' || Array.isArray(panel) || !Number.isInteger(panel.width) || !Number.isInteger(panel.height) || panel.width < 240 || panel.width > 4096 || panel.height < 240 || panel.height > 4096) fail('Choose a valid e-ink panel size.');
+  }
+  const eink = layout.theme.kind === 'eink';
+  if (eink && layout.theme.presentation === 'horizon') fail('E-ink surfaces use the panel grid.');
+  if (eink && layout.presets !== undefined) fail('E-ink surfaces do not use photo presets.');
   const seasons = ['none','auto','halloween','christmas','new-year','valentine','lunar-new-year','st-patrick','easter','passover','ramadan','eid','holi','diwali','hanukkah','thanksgiving','independence-us','memorial-us','veterans-us','labor-us','juneteenth','mothers-day','fathers-day','earth-day','pride','birthday','anniversary'];
   if (layout.theme.holiday !== undefined && !seasons.includes(layout.theme.holiday)) fail('Choose a valid surface holiday.');
   if (layout.theme.effects !== undefined) {
@@ -20,7 +28,9 @@ function validateLayout(layout) {
   for (const w of layout.widgets) {
     if (!/^[a-zA-Z0-9_-]{1,50}$/.test(w.id) || ids[w.id]) fail('Widget identifiers must be unique.');
     ids[w.id] = true;
-    if (!['clock', 'photos', 'note', 'countdown', 'weather'].includes(w.type)) fail('Unsupported widget type.');
+    if (!['clock', 'photos', 'note', 'countdown', 'weather', 'events'].includes(w.type)) fail('Unsupported widget type.');
+    if (w.type === 'photos' && eink) fail('Photos are not available on an e-ink surface.');
+    if (w.type === 'events' && !eink) fail('Events belong on an e-ink surface.');
     for (const k of ['x', 'y', 'w', 'h']) if (!Number.isInteger(w[k])) fail('Widget positions must be whole grid cells.');
     if (w.x < 0 || w.y < 0 || w.w < 1 || w.h < 1 || w.x + w.w > 12 || w.y + w.h > 8) fail('Widgets must fit the 12 by 8 grid.');
     const s = w.settings;
@@ -40,6 +50,10 @@ function validateLayout(layout) {
     if (w.type === 'note' && (typeof s.text !== 'string' || s.text.length > 4000)) fail('Notes must be under 4000 characters.');
     if (s.date !== undefined && s.date !== '' && (typeof s.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s.date) || !Number.isFinite(Date.parse(s.date)) || new Date(s.date).toISOString().slice(0,10) !== s.date)) fail('Choose a valid note date.');
     if (w.type === 'countdown' && (typeof s.target !== 'string' || !Number.isFinite(Date.parse(s.target)))) fail('Choose a valid countdown date.');
+    if (w.type === 'events') {
+      if (!Array.isArray(s.events) || s.events.length > 8) fail('An e-ink calendar holds at most 8 events.');
+      for (const event of s.events) if (!event || typeof event.title !== 'string' || event.title.length > 80 || typeof event.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(event.date) || !Number.isFinite(Date.parse(event.date)) || new Date(event.date).toISOString().slice(0,10) !== event.date) fail('Choose a valid event date and title.');
+    }
     if (w.type === 'photos') {
       if(s.photoTreatment!==undefined&&!['frame','filmstrip','window','mantel','wrapped','tree'].includes(s.photoTreatment))fail('Choose a valid seasonal photo treatment.');
       if(s.photoStyle!==undefined&&!['full-bleed','polaroid'].includes(s.photoStyle))fail('Choose a valid photo presentation.');

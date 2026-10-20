@@ -4,11 +4,13 @@
   import WidgetView from './Widget.svelte';
   import SeasonalEffects from './SeasonalEffects.svelte';
   import { themeStyle, type Layout } from './layout';
-  import { einkFrame } from './eink';
+  import EinkStage from './EinkStage.svelte';
+  import { einkFrame, einkStageSize } from './eink';
   import './eink.css';
   import type { WeatherSource } from './weather';
   let { layout, urls, label = 'Published dashboard', mode='display' }: { layout: Layout; urls: Record<string,string>; label?: string; mode?:'editor'|'display' } = $props();
   const eink = einkFrame(location.search);
+  const panel = $derived(einkStageSize(layout.theme.kind, layout.theme.panel, location.search));
   let forecastSource=$state<WeatherSource|null>(null),deadline=$state(0);
   const forecastOpen=$derived(forecastSource!==null);
   let opener:HTMLElement|null=null;
@@ -32,7 +34,9 @@
   });
 </script>
 <svelte:window onpointerdown={activity} onkeydown={activity}/>
-{#if eink}
+{#if layout.theme.kind === 'eink' && panel}
+<EinkStage {layout} {mode} {label} width={panel.width} height={panel.height} />
+{:else if eink}
 <main class="display eink" data-eink="true" style={`--eink-width:${eink.width}px;--eink-height:${eink.height}px`} aria-label={label}>
   {#each layout.widgets as widget (widget.id)}
     <section style:grid-column={`${widget.x+1} / span ${widget.w}`} style:grid-row={`${widget.y+1} / span ${widget.h}`} aria-label={widget.settings.title}>
