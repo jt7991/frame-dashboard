@@ -69,7 +69,7 @@
         <div>
           <p class="kicker">{widget.settings.location?.split(',')[0]}</p>
           <p class="temp">{degrees(data.temperature)}</p>
-          <p class="copy">{conditions(data.code).label}</p>
+          <p class="copy condition">{conditions(data.code).label}</p>
           <p class="kicker feels">Feels {degrees(data.feelsLike)}{#if data.wind !== null} · {Math.round(data.wind)} {data.unit === 'fahrenheit' ? 'mph' : 'km/h'}{/if}</p>
         </div>
         <span class="symbol"><WeatherSymbol code={data.code} isDay={data.isDay} eink /></span>
@@ -109,7 +109,7 @@
     .days, .feels { display:none; }
     .symbol { width:min(36cqw, 52cqh); height:min(36cqw, 52cqh); }
     .temp { font-size:min(26cqw, 42cqh); }
-    .copy { font-size:min(8cqw, 18cqh); }
+    .condition { font-size:min(8cqw, 18cqh); }
   }
   ul { list-style:none; padding:0; margin-top:1.5cqh; display:grid; gap:1cqh; }
   li { display:flex; gap:3cqw; align-items:baseline; min-width:0; font-size:min(4cqw, 12cqh); line-height:1.2; }
