@@ -16,4 +16,5 @@
   .glyph :global(svg) { display:block; width:100%; height:100%; }
   .weather-symbol { object-fit:contain; }
   :global(main.display.eink) .glyph { color:#000; }
+  :global(main.eink-panel) .glyph { color:#000; }
 </style>

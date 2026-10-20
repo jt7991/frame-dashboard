@@ -2,11 +2,13 @@ import type { HolidayId } from './holidays';
 import { resolveHoliday } from './holiday-calendar.ts';
 // Historical values remain readable, but all surfaces use the one device renderer.
 export type Appearance = 'classic' | 'photo-first' | 'device';
-export type WidgetType = 'clock' | 'photos' | 'note' | 'countdown' | 'weather';
+export type WidgetType = 'clock' | 'photos' | 'note' | 'countdown' | 'weather' | 'events';
+export interface DatedEvent { date: string; title: string }
 export interface Widget {
   id: string; type: WidgetType; x: number; y: number; w: number; h: number;
   settings: { holiday?: HolidayId | 'none' | 'auto'; holidayArtwork?: boolean; title: string; date?: string; timezone?: string; format?: '12' | '24'; text?: string;
-    photoIds?: string[]; interval?: number; fit?: 'cover' | 'contain'; shuffle?: boolean; target?: string; latitude?: number; longitude?: number; location?: string; unit?: 'celsius' | 'fahrenheit'; photoStyle?: 'full-bleed' | 'polaroid'; photoTreatment?: 'frame' | 'filmstrip' | 'window' | 'mantel' | 'wrapped' | 'tree' };
+    photoIds?: string[]; interval?: number; fit?: 'cover' | 'contain'; shuffle?: boolean; target?: string; latitude?: number; longitude?: number; location?: string; unit?: 'celsius' | 'fahrenheit'; photoStyle?: 'full-bleed' | 'polaroid'; photoTreatment?: 'frame' | 'filmstrip' | 'window' | 'mantel' | 'wrapped' | 'tree';
+    events?: DatedEvent[] };
 }
 export type PresetView = 'everyday' | 'forecast';
 export interface OverlayPosition { x:number; y:number; scale?:number; align?:'left'|'right' }
@@ -31,21 +33,50 @@ export function layoutPhotoIds(layout: Layout): string[] {
 export interface Layout {
   version: 1;
   presets?: Partial<Record<PresetView, PresetSettings>>;
-  theme: { presentation?: 'grid' | 'horizon'; horizonView?: 'everyday' | 'forecast' | 'rotate'; background: string; foreground: string; surface: string; accent: string; gap: number; radius: number; font: 'system' | 'serif' | 'rounded'; appearance?: Appearance; holiday?: HolidayId | 'none' | 'auto'; effects?: { level: 'off' | 'subtle' | 'standard'; bats?: boolean; spider?: boolean; webs?: boolean; snow?: boolean } };
+  theme: { presentation?: 'grid' | 'horizon'; horizonView?: 'everyday' | 'forecast' | 'rotate'; background: string; foreground: string; surface: string; accent: string; gap: number; radius: number; font: 'system' | 'serif' | 'rounded'; appearance?: Appearance; holiday?: HolidayId | 'none' | 'auto'; effects?: { level: 'off' | 'subtle' | 'standard'; bats?: boolean; spider?: boolean; webs?: boolean; snow?: boolean }; kind?: 'eink'; panel?: { width: number; height: number } };
   widgets: Widget[];
 }
 export function newWidget(type: WidgetType, x = 0, y = 0): Widget {
   return { id: crypto.randomUUID(), type, x, y, w: 4, h: type==='weather'?4:2, settings: {
-    title: { clock: 'Time & date', photos: 'Photo slideshow', note: 'Note', countdown: 'Countdown', weather:'Weather' }[type],
+    title: { clock: 'Time & date', photos: 'Photo slideshow', note: 'Note', countdown: 'Countdown', weather:'Weather', events:'Events' }[type],
     ...(type === 'weather' ? {unit:'celsius' as const} : {}),
     ...(type === 'clock' ? { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, format: '12' as const } : {}),
     ...(type === 'photos' ? { photoIds: [], interval: 15, fit: 'cover' as const, shuffle: false } : {}),
     ...(type === 'note' ? { text: '' } : {}),
     ...(type === 'countdown' ? { target: new Date(Date.now() + 86400000 * 7).toISOString().slice(0, 10) } : {}),
+    ...(type === 'events' ? { events: [] as DatedEvent[] } : {}),
   } };
 }
 export function photoFirstTheme(): Layout['theme'] {
   return { background:'#262c30', foreground:'#f4f5ee', surface:'#3c4b53', accent:'#cfdbdb', gap:24, radius:24, font:'rounded', appearance:'device', holiday:'none', effects:{level:'standard',bats:true,spider:true,webs:true,snow:true} };
+}
+export const einkSizes = [{ width: 800, height: 480 }, { width: 600, height: 448 }, { width: 960, height: 540 }] as const;
+export function isEink(layout: Layout) { return layout.theme.kind === 'eink'; }
+export function panelOf(layout: Layout) {
+  const panel = layout.theme.panel;
+  const width = panel && Number.isInteger(panel.width) && panel.width >= 240 && panel.width <= 4096 ? panel.width : 800;
+  const height = panel && Number.isInteger(panel.height) && panel.height >= 240 && panel.height <= 4096 ? panel.height : 480;
+  return { width, height };
+}
+export function einkTheme(): Layout['theme'] {
+  return { background:'#ffffff', foreground:'#000000', surface:'#ffffff', accent:'#000000', gap:0, radius:0, font:'system', appearance:'device', holiday:'none', effects:{ level:'off', bats:false, spider:false, webs:false, snow:false }, kind:'eink', presentation:'grid', panel:{ width:800, height:480 } };
+}
+export function initialEinkLayout(): Layout {
+  const clock = newWidget('clock'); clock.w = 7; clock.h = 4;
+  const weather = newWidget('weather', 7, 0); weather.w = 5; weather.h = 4;
+  const note = newWidget('note', 0, 4); note.w = 7; note.h = 2; note.settings.text = 'Leave a note for the panel.';
+  const countdown = newWidget('countdown', 7, 4); countdown.w = 5; countdown.h = 2;
+  const events = newWidget('events', 0, 6); events.w = 12; events.h = 2;
+  events.settings.events = [{ date: new Date(Date.now() + 86400000 * 3).toISOString().slice(0, 10), title: 'Library books' }];
+  return { version: 1, theme: einkTheme(), widgets: [clock, weather, note, countdown, events] };
+}
+export function asEink(layout: Layout): Layout {
+  const widgets = layout.widgets.filter(widget => widget.type !== 'photos');
+  return { version: 1, theme: { ...einkTheme(), panel: layout.theme.panel || { width: 800, height: 480 } }, widgets: widgets.length ? widgets : initialEinkLayout().widgets };
+}
+export function asNormal(layout: Layout): Layout {
+  const widgets = layout.widgets.filter(widget => widget.type !== 'events');
+  return { version: 1, presets: layout.presets, theme: { ...photoFirstTheme(), presentation: 'grid' }, widgets: widgets.length ? widgets : initialLayout().widgets };
 }
 export function initialLayout(): Layout {
   const photos = newWidget('photos'); photos.w = 7; photos.h = 6;

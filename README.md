@@ -51,17 +51,11 @@ The community SDK warns of Eufy legacy-service retirement. Device listings do no
 
 ## E-ink display
 
-The household frame is a color panel. This mode is a separate view for an e-ink screen, using the same published surface. Open the paired display at:
+A surface is either a color display or an e-ink panel. Choose **E-ink panel** in the editor, or use **E-ink** next to New. An e-ink surface has its own widgets: a clock with the day and date, notes, a countdown, weather, and a short list of events. Photos are not offered. The editor preview is the same stage the display renders, at the surface’s panel size (800×480, 600×448, or 960×540).
 
-```text
-https://frame.jakey.fyi/display?mode=eink
-```
+The paired display opens that layout without a special query. `?w=` and `?h=` can override the size for one view. Existing color surfaces are unchanged. `?mode=eink` on a color surface still shows the older black-and-white rendering of that surface’s widgets.
 
-The stage is fixed at 800×480, a common 7.5-inch panel size. Another size uses integer `w` and `h` pixels, for example `?mode=eink&w=600&h=448`. Values outside 240–4096 are ignored and the 800×480 default is used. A saved-draft preview accepts the same parameter (`/preview?surface=…&mode=eink`) and hides the preview toolbar. The editor canvas does not.
-
-E-ink mode keeps the published widgets and their data. It uses black and white only: no color, gradients, shadows, holiday palettes, seasonal motion, or photo-treatment surrounds. Photos are high-contrast grayscale, and type is heavier. Weather icons use the Meteocons monochrome set so they stay black on white. The clock shows hours and minutes and updates when the minute changes. A slideshow stays on the first selected photo instead of advancing on a timer. Nothing here changes a display opened without `mode=eink`.
-
-No device protocol is built in. A panel that screenshots a URL, including a TRMNL private plugin, can point at `/display?mode=eink` and capture 800×480. Confirm that device's refresh interval and whether it dithers the page itself.
+No device protocol is built in. A panel that screenshots a URL can point at the paired `/display` link. Confirm that device's refresh interval and whether it dithers the page itself.
 
 ## Local preview already running on this machine
 

@@ -14,7 +14,7 @@ The display renders no editor link or clickable weather-provider link; Open-Mete
 
 ## E-ink panels
 
-`?mode=eink` on `/display` or `/preview` renders the same widgets on a fixed stage, 800×480 unless `w` and `h` set another integer size from 240 to 4096. Saved layouts, the editor canvas, and `/display` without the parameter are unchanged. The stage is black and white: holiday palettes, seasonal motion, gradients, shadows, and photo-treatment surrounds are omitted, and photos are grayscale. The clock updates when the minute changes. A slideshow stays on its first photo so a panel that keeps the page open does not redraw on the slideshow timer. Weather data still uses the existing refresh schedule. Pairing removes the credential fragment and keeps the query string, so `mode=eink` survives the display link.
+An e-ink surface (`theme.kind: "eink"`) has its own widget set and panel size. The editor and `/display` both render `EinkStage`. Photos and horizon presets are rejected. Color surfaces omit the field and stay on the existing renderer. `?mode=eink` on a color surface still restyles that surface’s widgets at 800×480 unless `w` and `h` set another integer size from 240 to 4096. On an e-ink surface, `w` and `h` override only that view. Pairing removes the credential fragment and keeps the query string.
 
 ## Seasonal configuration
 
