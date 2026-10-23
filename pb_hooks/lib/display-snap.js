@@ -187,7 +187,7 @@ function handle(e) {
   }
   try {
     const device = deviceFor(e.app, email, password);
-    if (!device) return send(e, 401, messagePage('Display link rejected', 'This screenshot link is not valid. Create a new one from Displays.'));
+    if (!device) return send(e, 401, messagePage('Display link rejected', 'This display link is not valid. Create a new one from Displays.'));
     let publication = null;
     try { publication = e.app.findFirstRecordByFilter('publications', 'dashboard = {:id}', { id: device.getString('dashboard') }); }
     catch (error) { publication = null; }

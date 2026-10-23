@@ -25,7 +25,7 @@ See the archive's `README.md` for locations and firmware checksum verification. 
 - Surface style controls holidays and Off/Subtle/Standard screen effects, with independent bats, spider, corner webs and snow switches. Automatic holidays remain opt-in. Photos offer all six approved seasonal treatments.
 - Save draft, then use **Open full-screen preview** to inspect the same renderer and motion without publishing. Preview requires the editor account; devices cannot access drafts.
 - App deployments refresh paired displays automatically after release/asset/health checks. Editors receive a reload notice instead, preserving unsaved work. See [the renderer contract](docs/device-renderer.md).
-- Optional e-ink display for a black-and-white panel. Add `?mode=eink` to the paired display URL. The editor and the normal `/display` URL stay the same. See [E-ink display](#e-ink-display).
+- Optional e-ink panel. Choose **E-ink panel** under Surface type. Displays → **Copy link** already uses the snapshot URL for that surface. See [E-ink display](#e-ink-display).
 - Photo uploads, albums, selected-photo slideshows, fit/crop, shuffle and timing.
 - Browser-side resizing to a 2048 px maximum edge and JPEG re-encoding to strip EXIF/location metadata. Original uploads are not retained. Transparency becomes white.
 - Separate draft saving and publishing, realtime publication notifications with 60-second fallback polling.
@@ -53,11 +53,11 @@ The community SDK warns of Eufy legacy-service retirement. Device listings do no
 
 A surface is either a color display or an e-ink panel. Choose **E-ink panel** under Surface type. E-ink is a setting on that surface, not a second New button. An e-ink surface has its own widgets: a clock with the day and date, notes, a countdown, weather, and a short list of events. Photos are not offered. In the editor, drag those widgets on the same 12×8 grid used by color surfaces; the snap follows the panel’s rendered size (800×480, 600×448, or 960×540). The preview is the same stage the display renders.
 
-The paired display opens that layout without a special query. `?w=` and `?h=` can override the size for one view. Existing color surfaces are unchanged. `?mode=eink` on a color surface still shows the older black-and-white rendering of that surface’s widgets.
+The paired display opens that layout at the saved panel size. `?w=` and `?h=` can override the size for one view. Existing color surfaces are unchanged. `?mode=eink` on a color surface still shows the older black-and-white rendering of that surface’s widgets.
 
-No device protocol is built in. A browser or the Pastigio frame keeps using the private `/display#…` link. Confirm that device's refresh interval and whether it dithers the page itself.
+No device protocol is built in. A color display or the Pastigio frame keeps the private `/display#email=…&password=…` link from Displays → **Copy link**. Confirm that device's refresh interval and whether it dithers the page itself.
 
-TRMNL’s screenshot plugin does not open that link. It downloads the HTML (the fragment is not part of the request) and pastes it into another browser, which then has about five seconds. The pasted document is the empty SPA shell, so the capture is a blank page and the 1-bit dither turns it into fine noise. Displays → **Copy screenshot link** is `/display?mode=eink&email=…&password=…`. PocketBase answers that request with the published layout already painted: 800×480 by default (or the saved e-ink panel, unless `w` and `h` override it), black on white, no script. The browser hash link is unchanged. The screenshot link contains the same display secret in the query string, so treat it as private; revoking the display invalidates it.
+An e-ink surface’s **Copy link** is already `/display?mode=eink&email=…&password=…`. TRMNL’s screenshot plugin downloads the HTML and pastes it into another browser; a fragment never arrives with that fetch, so the hash form stays a blank page. PocketBase answers the copied query link with the published layout already painted: the saved panel size (800×480 by default, unless `w` and `h` override it), black on white, no script. The link contains the display secret, so treat it as private; revoking the display invalidates it.
 
 ## Local preview already running on this machine
 
@@ -144,7 +144,7 @@ tests/                     validation and API authorization tests
 ## Security and limitations
 
 - Editor and display auth stores use separate localStorage keys. Treat browsers as trusted devices; no arbitrary HTML widgets are allowed.
-- Display-link credentials are in the URL fragment, not the server request/query. They are removed from the address bar after parsing. The link is reusable until revoked; it is not a one-time pairing code. Keep it private.
+- A color display link keeps credentials in the URL fragment. They are removed from the address bar after pairing. An e-ink surface’s Copy link puts the same secret in the query string (`?mode=eink&email=…&password=…`) because screenshot clients never send a fragment. Either link is reusable until revoked; it is not a one-time pairing code. Keep it private and do not paste it into logs or issues.
 - Do not embed administrator credentials, integration tokens, or secrets in any `VITE_` variable or browser bundle.
 - Offline support currently retains the last layout only. Photos and application assets are not guaranteed after a cold offline restart. A revoked device clears its cache when its next authorization check fails.
 - Photo byte limits apply, but API users can bypass client-side resize. Bound upload rates and thumbnail concurrency before exposing to the internet. Large original-image decoding can consume substantially more RAM than the file size.

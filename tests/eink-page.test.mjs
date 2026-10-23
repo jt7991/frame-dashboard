@@ -68,11 +68,12 @@ test('photo cells use an absolute token URL and ignore anything else', () => {
   assert.equal(html.includes('super-secret'), false);
 });
 
-test('the browser link stays a fragment and the screenshot link is a query', () => {
+test('copy link follows the surface: e-ink query, color hash', () => {
   const editor = readFileSync(new URL('../src/Editor.svelte', import.meta.url), 'utf8');
   const display = readFileSync(new URL('../src/Display.svelte', import.meta.url), 'utf8');
-  assert.match(editor, /\/display#\$\{secret\}/);
-  assert.match(editor, /\/display\?mode=eink&\$\{secret\}/);
+  assert.match(editor, /displayLink=eink\?`\$\{location\.origin\}\/display\?mode=eink&\$\{secret\}`:`\$\{location\.origin\}\/display#\$\{secret\}`/);
+  assert.doesNotMatch(editor, /screenshotLink/);
+  assert.doesNotMatch(editor, /#fragment/);
   assert.match(display, /searchParams\.delete\('password'\)/);
   assert.match(readFileSync(new URL('../pb_hooks/display-snap.pb.js', import.meta.url), 'utf8'), /lib\/display-snap\.js/);
   assert.match(readFileSync(new URL('../pb_hooks/lib/display-snap.js', import.meta.url), 'utf8'), /renderEinkPage/);
