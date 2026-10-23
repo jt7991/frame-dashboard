@@ -131,13 +131,32 @@ function shortDate(value) {
   }
 }
 
-function weekdayName(time, zone) {
-  if (typeof time !== 'number') return '—';
-  try {
-    return new Intl.DateTimeFormat('en-US', { timeZone: zone || 'UTC', weekday: 'short' }).format(new Date(time * 1000));
-  } catch (error) {
-    return '—';
-  }
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+let glyph = function () { return ''; };
+try {
+  glyph = (typeof __hooks === 'string' ? require(__hooks + '/lib/eink-icons.js') : require('./eink-icons.js')).glyph;
+} catch (error) { /* A missing icon set still leaves the temperatures and day names. */ }
+
+function unixSeconds(time) {
+  if (typeof time === 'number' && Number.isFinite(time)) return time > 1e12 ? Math.floor(time / 1000) : time;
+  if (typeof time === 'string' && /^\d+$/.test(time)) return unixSeconds(Number(time));
+  const parsed = civil(typeof time === 'string' ? time.slice(0, 10) : '');
+  if (!parsed) return null;
+  return Date.UTC(parsed.y, parsed.m - 1, parsed.d) / 1000;
+}
+
+// Goja has no Intl. Open-Meteo daily unixtime is local midnight; add the zone offset before reading the UTC weekday.
+function weekdayName(time, offsetSeconds) {
+  const seconds = unixSeconds(time);
+  if (seconds === null) return '—';
+  const offset = typeof offsetSeconds === 'number' && Number.isFinite(offsetSeconds) ? offsetSeconds : 0;
+  return WEEKDAYS[new Date((seconds + offset) * 1000).getUTCDay()];
+}
+
+function iconHTML(code, isDay, uid, small) {
+  const svg = glyph(code, isDay, uid);
+  if (!svg) return '';
+  return '<span class="symbol' + (small ? ' small' : '') + '" aria-hidden="true">' + svg + '</span>';
 }
 
 function clockZone(layout) {
@@ -196,9 +215,12 @@ function widgetHTML(widget, now, zone, weather, photos) {
     let forecast = '';
     for (let i = 0; i < days.length; i++) {
       const day = days[i];
-      forecast += '<div><span>' + esc(weekdayName(day.time, data.timezone)) + '</span><span>' + esc(degrees(day.high) + ' ' + degrees(day.low)) + '</span></div>';
+      forecast += '<div><span class="day">' + esc(weekdayName(day.time, data.utcOffsetSeconds)) + '</span>'
+        + iconHTML(day.code, true, 'd' + i, true)
+        + '<span>' + esc(degrees(day.high) + ' ' + degrees(day.low)) + '</span></div>';
     }
-    return '<div class="weather-top"><div><p class="kicker">' + esc(place) + '</p><p class="temp">' + esc(degrees(data.temperature)) + '</p><p class="copy condition">' + esc(conditions(data.code)) + '</p><p class="kicker feels">Feels ' + esc(degrees(data.feelsLike)) + (wind ? ' · ' + esc(wind) : '') + '</p></div></div>'
+    return '<div class="weather-top"><div><p class="kicker">' + esc(place) + '</p><p class="temp">' + esc(degrees(data.temperature)) + '</p><p class="copy condition">' + esc(conditions(data.code)) + '</p><p class="kicker feels">Feels ' + esc(degrees(data.feelsLike)) + (wind ? ' · ' + esc(wind) : '') + '</p></div>'
+      + iconHTML(data.code, data.isDay !== false, 'now', false) + '</div>'
       + (forecast ? '<div class="days">' + forecast + '</div>' : '');
   }
   if (type === 'events') {
@@ -236,16 +258,21 @@ const CSS = [
   '.copy{margin-top:8px;font-size:18px;font-size:min(4.4cqw,12cqh);line-height:1.25;font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere}',
   '.count{margin-top:8px;font-size:72px;font-size:min(28cqw,42cqh);line-height:.9;font-weight:800;font-variant-numeric:tabular-nums}',
   '.count span{margin-left:.2em;font-size:.28em}',
+  '.weather-top{display:flex;justify-content:space-between;align-items:center;gap:8px}',
   '.temp{font-size:48px;font-size:min(18cqw,28cqh);line-height:.9;font-weight:800}',
+  '.symbol{display:block;width:72px;width:min(22cqw,28cqh);height:72px;height:min(22cqw,28cqh);flex:none;color:#000}',
+  '.symbol svg{display:block;width:100%;height:100%}',
+  '.symbol.small{width:36px;width:min(10cqw,16cqh);height:36px;height:min(10cqw,16cqh)}',
   '.days{display:flex;gap:8px;margin-top:8px}',
-  '.days>div{flex:1;min-width:0;border:2px solid #000;padding:4px 6px;font-size:14px;font-size:min(3.4cqw,7cqh)}',
+  '.days>div{flex:1;min-width:0;border:2px solid #000;padding:4px 6px;display:flex;flex-direction:column;gap:4px;font-size:14px;font-size:min(3.4cqw,7cqh)}',
+  '.day{font-weight:800}',
   'ul{list-style:none;padding:0;margin-top:8px}',
   'li{display:flex;gap:12px;align-items:baseline;font-size:18px;font-size:min(4cqw,12cqh);line-height:1.2}',
   'li span{flex:none}li strong{font-weight:800;overflow-wrap:anywhere}',
   'figure.photo{height:100%;display:flex;flex-direction:column;min-height:0}',
   'figure.photo img{display:block;width:100%;flex:1;min-height:0;background:#fff;filter:grayscale(1) contrast(1.35)}',
   'figcaption{font-weight:800;margin-bottom:4px}',
-  '@container (max-height:150px){.days,.feels{display:none}.temp{font-size:42px;font-size:min(26cqw,42cqh)}.condition{font-size:18px;font-size:min(8cqw,18cqh)}}',
+  '@container (max-height:150px){.days,.feels{display:none}.symbol{width:64px;width:min(36cqw,52cqh);height:64px;height:min(36cqw,52cqh)}.temp{font-size:42px;font-size:min(26cqw,42cqh)}.condition{font-size:18px;font-size:min(8cqw,18cqh)}}',
 ].join('');
 
 function renderEinkPage(options) {

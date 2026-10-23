@@ -29,6 +29,7 @@ COPY --from=pocketbase /download/pocketbase ./pocketbase
 COPY --from=pocketbase /download/LICENSE.md ./POCKETBASE_LICENSE.md
 COPY --from=frontend /app/dist ./pb_public
 COPY pb_hooks ./pb_hooks
+COPY --from=frontend /app/src/lib/meteocons/mono ./pb_hooks/lib/meteocons/mono
 COPY pb_migrations ./pb_migrations
 RUN mkdir pb_data && chown -R frame:frame /pb
 USER frame

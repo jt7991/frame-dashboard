@@ -41,6 +41,12 @@ test('the snapshot is a finished 800×480 e-ink page with no script', () => {
   assert.match(html, /London/);
   assert.match(html, /12°/);
   assert.match(html, /Partly cloudy/);
+  assert.match(html, /Sat/);
+  assert.match(html, /Sun/);
+  assert.match(html, /<svg/);
+  assert.match(html, /partly-cloudy-day/);
+  assert.match(html, /overcast/);
+  assert.match(html, /id="wd1-rain"/);
   assert.match(html, /Library &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.match(html, /03<span>days<\/span>/);
   assert.match(html, /Library books/);
@@ -67,6 +73,35 @@ test('photo cells use an absolute token URL and ignore anything else', () => {
   assert.match(html, /object-fit:contain/);
   assert.match(html, /grayscale\(1\)/);
   assert.equal(html.includes('super-secret'), false);
+});
+
+test('a weather-only publication is one cell and labels forecast days without Intl', () => {
+  const html = renderEinkPage({
+    layout: { version: 1, theme: { kind: 'eink', panel: { width: 800, height: 480 } }, widgets: [{ id: 'sky', type: 'weather', x: 0, y: 0, w: 12, h: 8, settings: { title: 'Weather', location: 'Fredericksburg, Virginia', latitude: 38.3, longitude: -77.46, unit: 'fahrenheit' } }] },
+    now, width: 800, height: 480,
+    weather: { sky: { temperature: 64, feelsLike: 59, code: 0, isDay: true, wind: 9, timezone: 'America/New_York', utcOffsetSeconds: -14400, unit: 'fahrenheit', days: [
+      { time: 1792728000, code: 1, high: 64, low: 40 },
+      { time: 1792814400, code: 3, high: 61, low: 42 },
+      { time: 1792900800, code: 0, high: 66, low: 45 },
+    ] } },
+  });
+  assert.equal((html.match(/<section/g) || []).length, 1);
+  assert.match(html, /data-type="weather"/);
+  assert.doesNotMatch(html, /data-type="clock"/);
+  assert.match(html, /Fredericksburg/);
+  assert.match(html, />Sat</);
+  assert.match(html, />Sun</);
+  assert.doesNotMatch(html, /—61/);
+  assert.match(html, /clear-day/);
+  const london = renderEinkPage({
+    layout: { version: 1, theme: { kind: 'eink' }, widgets: [{ id: 'sky', type: 'weather', x: 0, y: 0, w: 12, h: 4, settings: { title: 'Weather', location: 'London', latitude: 51.5, longitude: -0.1, unit: 'celsius' } }] },
+    now, width: 800, height: 480,
+    weather: { sky: { ...weather, utcOffsetSeconds: 3600, days: [
+      { time: Date.UTC(2026, 9, 23) / 1000, code: 2, high: 14, low: 8 },
+      { time: Date.UTC(2026, 9, 23, 23) / 1000, code: 2, high: 14, low: 8 },
+    ] } },
+  });
+  assert.match(london, />Sat</);
 });
 
 test('copy link follows the bound surface: published e-ink uses the snapshot URL', () => {
