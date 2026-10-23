@@ -55,7 +55,11 @@ test('the editor preview and the display share EinkStage', () => {
   const editor = readFileSync(new URL('../src/Editor.svelte', import.meta.url), 'utf8');
   const surface = readFileSync(new URL('../src/lib/Surface.svelte', import.meta.url), 'utf8');
   assert.match(editor, /<EinkStage /);
+  assert.doesNotMatch(editor, /Create e-ink surface|newEink|surface:'eink'/);
   assert.match(surface, /<EinkStage /);
+  const stage = readFileSync(new URL('../src/lib/EinkStage.svelte', import.meta.url), 'utf8');
+  assert.match(stage, /moveBox\(/);
+  assert.match(stage, /resizeBox\(/);
   const widget = readFileSync(new URL('../src/lib/EinkWidget.svelte', import.meta.url), 'utf8');
   assert.match(widget, /data-type=\{widget.type\}/);
   assert.match(widget, /@container \(max-height: 150px\)/);

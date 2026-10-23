@@ -51,7 +51,7 @@ The community SDK warns of Eufy legacy-service retirement. Device listings do no
 
 ## E-ink display
 
-A surface is either a color display or an e-ink panel. Choose **E-ink panel** in the editor, or use **E-ink** next to New. An e-ink surface has its own widgets: a clock with the day and date, notes, a countdown, weather, and a short list of events. Photos are not offered. The editor preview is the same stage the display renders, at the surface’s panel size (800×480, 600×448, or 960×540).
+A surface is either a color display or an e-ink panel. Choose **E-ink panel** under Surface type. E-ink is a setting on that surface, not a second New button. An e-ink surface has its own widgets: a clock with the day and date, notes, a countdown, weather, and a short list of events. Photos are not offered. In the editor, drag those widgets on the same 12×8 grid used by color surfaces; the snap follows the panel’s rendered size (800×480, 600×448, or 960×540). The preview is the same stage the display renders.
 
 The paired display opens that layout without a special query. `?w=` and `?h=` can override the size for one view. Existing color surfaces are unchanged. `?mode=eink` on a color surface still shows the older black-and-white rendering of that surface’s widgets.
 
