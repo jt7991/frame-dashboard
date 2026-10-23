@@ -24,7 +24,7 @@
   let layout = $state<Layout>(initialLayout());
   const selectedId = $derived(route.widget);
   let photos = $state<RecordModel[]>([]); let urls = $state<Record<string,string>>({});
-  let devices = $state<RecordModel[]>([]); let displayLink = $state('');
+  let devices = $state<RecordModel[]>([]); let displayLink = $state(''); let screenshotLink = $state('');
   const tab = $derived(route.tab);
   const inspector = $derived(route.inspector);
   let busy = $state(false); let loading = $state(true); let message = $state(''); let error = $state('');
@@ -65,7 +65,7 @@
     return {...state,surface:surfaceId||'new',widget:layout.widgets.some(widget=>widget.id===state.widget)?state.widget:''};
   }
   function resetSurface(){
-    surfaceId='';title=`Surface ${surfaces.length+1}`;layout=initialLayout();saved='';published='';devices=[];displayLink='';
+    surfaceId='';title=`Surface ${surfaces.length+1}`;layout=initialLayout();saved='';published='';devices=[];displayLink='';screenshotLink='';
   }
   function setKind(event:Event){
     const select=event.currentTarget as HTMLSelectElement;
@@ -100,7 +100,7 @@
       appliedLoadId=next.loadId;
       surfaces=next.surfaces;photos=next.photos;urls=next.urls;
       const retainDraft=Boolean(next.record&&surfaceId===next.record.id&&user?.id===next.owner);
-      displayLink='';message='';error=next.notice||(retainDraft?error:'');
+      displayLink='';screenshotLink='';message='';error=next.notice||(retainDraft?error:'');
       if(next.record){
         if(!retainDraft){
           surfaceId=next.record.id;title=next.record.title;layout=structuredClone(next.record.draft);
@@ -192,14 +192,14 @@
   }
   async function createDisplay(){
     busy=true;error='';
-    try{if(dirty||!surfaceId)await save();const result=await pb.send(`/api/frame/devices/${surfaceId}`,{method:'POST'});displayLink=`${location.origin}/display#${new URLSearchParams({email:result.email,password:result.password})}`;devices=await pb.collection('devices').getFullList({filter:pb.filter('dashboard = {:id}',{id:surfaceId})});}
+    try{if(dirty||!surfaceId)await save();const result=await pb.send(`/api/frame/devices/${surfaceId}`,{method:'POST'});const secret=new URLSearchParams({email:result.email,password:result.password});displayLink=`${location.origin}/display#${secret}`;screenshotLink=`${location.origin}/display?mode=eink&${secret}`;devices=await pb.collection('devices').getFullList({filter:pb.filter('dashboard = {:id}',{id:surfaceId})});}
     catch(e){error=errorMessage(e);}finally{busy=false;}
   }
   async function revoke(device:RecordModel){
     if(!confirm('Revoke this display? It will need a new display link to reconnect.'))return;
-    try{await pb.collection('devices').delete(device.id);devices=devices.filter(d=>d.id!==device.id);displayLink='';message='Display access revoked.';}catch(e){error=errorMessage(e);}
+    try{await pb.collection('devices').delete(device.id);devices=devices.filter(d=>d.id!==device.id);displayLink='';screenshotLink='';message='Display access revoked.';}catch(e){error=errorMessage(e);}
   }
-  async function copyLink(){try{await navigator.clipboard.writeText(displayLink);message='Display link copied. Keep it private.';}catch{message='Copy the link from the text field.';}}
+  async function copyLink(value:string,label:string){try{await navigator.clipboard.writeText(value);message=label;}catch{message='Copy the link from the text field.';}}
   function logout(){if(dirty&&!confirm('Sign out and discard unsaved changes?'))return;pb.authStore.clear();}
   function beforeUnload(event:BeforeUnloadEvent){if(dirty){event.preventDefault();event.returnValue='';}}
 </script>
@@ -217,7 +217,7 @@
   {:else if tab==='photos'}<Photos onchanged={loadPhotos} bind:album={()=>route.album,value=>{void navigate({album:value});}} />
   {:else if tab==='displays'}
     <section class="settings-page"><h1>A surface. Any screen.</h1><p>Pair a browser or photo frame with <strong>{title}</strong>. Displays can read its published layout, never your drafts or editor settings.{#if eink} This surface opens as the e-ink panel at its saved size.{/if}</p><button class="primary" onclick={createDisplay} disabled={busy}>Create private display link</button>
-    {#if displayLink}<div class="link-panel"><label>Open this link on the display<input readonly value={displayLink} onclick={e=>e.currentTarget.select()} /></label><div><button onclick={copyLink}>Copy link</button><a class="button" href={displayLink} target="_blank" rel="noreferrer">Open display</a></div><p>Shown only now. Anyone with this link can pair a screen. Revoke it below if shared accidentally.</p></div>{/if}
+    {#if displayLink}<div class="link-panel"><label>Open this link on the display<input readonly value={displayLink} onclick={e=>e.currentTarget.select()} /></label><div><button onclick={()=>copyLink(displayLink,'Display link copied. Keep it private.')}>Copy link</button><a class="button" href={displayLink} target="_blank" rel="noreferrer">Open display</a></div><p>Shown only now. Anyone with this link can pair a screen. Revoke it below if shared accidentally.</p>{#if screenshotLink}<label>TRMNL and other screenshot panels<input readonly value={screenshotLink} onclick={e=>e.currentTarget.select()} /></label><div><button onclick={()=>copyLink(screenshotLink,'Screenshot link copied. Keep it private.')}>Copy screenshot link</button></div><p>Screenshot devices fetch the page and never see a #fragment. This link puts the display secret in the query string and returns the e-ink layout in the HTML. Revoke the display to invalidate it.</p>{/if}</div>{/if}
     <h2>Paired displays</h2>{#each devices as device}<div class="device-row"><div><strong>{device.label}</strong><span>{device.id}</span></div><button onclick={()=>revoke(device)}>Revoke access</button></div>{:else}<p>No displays paired yet. Create a link to get started.</p>{/each}
     <p class="hint">The frame still runs the original demo. We won’t change its saved URL without your approval.</p>
   </section>

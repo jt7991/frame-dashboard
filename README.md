@@ -55,7 +55,9 @@ A surface is either a color display or an e-ink panel. Choose **E-ink panel** un
 
 The paired display opens that layout without a special query. `?w=` and `?h=` can override the size for one view. Existing color surfaces are unchanged. `?mode=eink` on a color surface still shows the older black-and-white rendering of that surface’s widgets.
 
-No device protocol is built in. A panel that screenshots a URL can point at the paired `/display` link. Confirm that device's refresh interval and whether it dithers the page itself.
+No device protocol is built in. A browser or the Pastigio frame keeps using the private `/display#…` link. Confirm that device's refresh interval and whether it dithers the page itself.
+
+TRMNL’s screenshot plugin does not open that link. It downloads the HTML (the fragment is not part of the request) and pastes it into another browser, which then has about five seconds. The pasted document is the empty SPA shell, so the capture is a blank page and the 1-bit dither turns it into fine noise. Displays → **Copy screenshot link** is `/display?mode=eink&email=…&password=…`. PocketBase answers that request with the published layout already painted: 800×480 by default (or the saved e-ink panel, unless `w` and `h` override it), black on white, no script. The browser hash link is unchanged. The screenshot link contains the same display secret in the query string, so treat it as private; revoking the display invalidates it.
 
 ## Local preview already running on this machine
 

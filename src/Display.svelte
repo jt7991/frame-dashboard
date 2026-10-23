@@ -46,9 +46,15 @@
       } finally { loading = false; }
     }
     async function start() {
-      const params = new URLSearchParams(location.hash.slice(1));
-      const email = params.get('email'), password = params.get('password');
-      if (email || password) await goto(location.pathname + location.search, { replace: true, shallow: true, reset: false, state: page.state });
+      const hashParams = new URLSearchParams(location.hash.slice(1));
+      const searchParams = new URLSearchParams(location.search);
+      const email = hashParams.get('email') || searchParams.get('email');
+      const password = hashParams.get('password') || searchParams.get('password');
+      if (hashParams.has('email') || hashParams.has('password') || searchParams.has('email') || searchParams.has('password')) {
+        searchParams.delete('email'); searchParams.delete('password');
+        const search = searchParams.toString();
+        await goto(location.pathname + (search ? `?${search}` : ''), { replace: true, shallow: true, reset: false, state: page.state });
+      }
       try {
         if (email && password) { pb.authStore.clear(); await pb.collection('devices').authWithPassword(email, password); }
         if (!pb.authStore.record || pb.authStore.record.collectionName !== 'devices') {
