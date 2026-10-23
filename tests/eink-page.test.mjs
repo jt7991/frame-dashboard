@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
-const { renderEinkPage, panelSize } = createRequire(import.meta.url)('../pb_hooks/lib/eink-page.js');
+const require = createRequire(import.meta.url);
+const { renderEinkPage, panelSize } = require('../pb_hooks/lib/eink-page.js');
 const now = new Date(Date.UTC(2026, 9, 23, 18, 5, 0));
 const weather = {
   temperature: 12, feelsLike: 11, code: 2, isDay: true, wind: 10, timezone: 'UTC', unit: 'celsius',
@@ -68,10 +69,19 @@ test('photo cells use an absolute token URL and ignore anything else', () => {
   assert.equal(html.includes('super-secret'), false);
 });
 
-test('copy link follows the surface: e-ink query, color hash', () => {
+test('copy link follows the bound surface: published e-ink uses the snapshot URL', () => {
   const editor = readFileSync(new URL('../src/Editor.svelte', import.meta.url), 'utf8');
   const display = readFileSync(new URL('../src/Display.svelte', import.meta.url), 'utf8');
-  assert.match(editor, /displayLink=eink\?`\$\{location\.origin\}\/display\?mode=eink&\$\{secret\}`:`\$\{location\.origin\}\/display#\$\{secret\}`/);
+  const { surfaceIsEink } = require('../pb_hooks/lib/display-link.js');
+  const color = { theme: { background: '#262c30' } };
+  const eink = { theme: { kind: 'eink' } };
+  assert.equal(surfaceIsEink(color, null), false);
+  assert.equal(surfaceIsEink(eink, null), true);
+  assert.equal(surfaceIsEink(JSON.stringify(color), JSON.stringify(eink)), true);
+  assert.equal(surfaceIsEink('not-json', JSON.stringify(color)), false);
+  assert.match(editor, /displayForcesSnapshot=result\.eink===true/);
+  assert.match(editor, /layoutTextIsEink\(published\)/);
+  assert.match(editor, /displaySnapshot \? `\?mode=eink&\$\{displaySecret\}` : `#\$\{displaySecret\}`/);
   assert.doesNotMatch(editor, /screenshotLink/);
   assert.doesNotMatch(editor, /#fragment/);
   assert.match(display, /searchParams\.delete\('password'\)/);

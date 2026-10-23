@@ -57,7 +57,7 @@ The paired display opens that layout at the saved panel size. `?w=` and `?h=` ca
 
 No device protocol is built in. A color display or the Pastigio frame keeps the private `/display#email=…&password=…` link from Displays → **Copy link**. Confirm that device's refresh interval and whether it dithers the page itself.
 
-An e-ink surface’s **Copy link** is already `/display?mode=eink&email=…&password=…`. TRMNL’s screenshot plugin downloads the HTML and pastes it into another browser; a fragment never arrives with that fetch, so the hash form stays a blank page. PocketBase answers the copied query link with the published layout already painted: the saved panel size (800×480 by default, unless `w` and `h` override it), black on white, no script. The link contains the display secret, so treat it as private; revoking the display invalidates it.
+An e-ink surface’s **Copy link** is already `/display?mode=eink&email=…&password=…`. The same form is used when the published layout is an e-ink panel, even if the open draft is not. TRMNL’s screenshot plugin downloads the HTML and pastes it into another browser; a fragment never arrives with that fetch, so the hash form stays a blank page. PocketBase answers the copied query link with the published layout already painted: the saved panel size (800×480 by default, unless `w` and `h` override it), black on white, no script. The link contains the display secret, so treat it as private; revoking the display invalidates it.
 
 ## Local preview already running on this machine
 

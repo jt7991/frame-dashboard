@@ -27,8 +27,15 @@ routerAdd('POST', '/api/frame/publish/{id}', (e) => {
 }, $apis.requireAuth('users'));
 
 routerAdd('POST', '/api/frame/devices/{dashboard}', (e) => {
+  const surfaceIsEink = require(__hooks + '/lib/display-link.js').surfaceIsEink;
   const dashboard = e.app.findRecordById('dashboards', e.request.pathValue('dashboard'));
   if (dashboard.getString('owner') !== e.auth.id) throw new ForbiddenError();
+  let published = '';
+  try {
+    const rows = e.app.findRecordsByFilter('publications', 'dashboard = {:id}', '', 1, 0, { id: dashboard.id });
+    if (rows.length) published = rows[0].getString('layout');
+  } catch (err) { published = ''; }
+  const eink = surfaceIsEink(dashboard.getString('draft'), published);
   const password = $security.randomString(48);
   const device = new Record(e.app.findCollectionByNameOrId('devices'));
   device.set('email', $security.randomString(24).toLowerCase() + '@devices.invalid');
@@ -38,7 +45,7 @@ routerAdd('POST', '/api/frame/devices/{dashboard}', (e) => {
   device.set('dashboard', dashboard.id);
   device.set('label', dashboard.getString('title') + ' display');
   e.app.save(device);
-  return e.json(201, { id: device.id, email: device.getString('email'), password });
+  return e.json(201, { id: device.id, email: device.getString('email'), password, eink });
 }, $apis.requireAuth('users'));
 
 onRecordCreateRequest((e) => {
