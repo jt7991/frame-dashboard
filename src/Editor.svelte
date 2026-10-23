@@ -192,14 +192,14 @@
   }
   async function createDisplay(){
     busy=true;error='';
-    try{if(dirty||!surfaceId)await save();const result=await pb.send(`/api/frame/devices/${surfaceId}`,{method:'POST'});displayLink=`${location.origin}/display#${new URLSearchParams({email:result.email,password:result.password})}`;devices=await pb.collection('devices').getFullList({filter:pb.filter('dashboard = {:id}',{id:surfaceId})});}
+    try{if(dirty||!surfaceId)await save();const result=await pb.send(`/api/frame/devices/${surfaceId}`,{method:'POST'});const secret=new URLSearchParams({email:result.email,password:result.password});displayLink=eink?`${location.origin}/display?mode=eink&${secret}`:`${location.origin}/display#${secret}`;devices=await pb.collection('devices').getFullList({filter:pb.filter('dashboard = {:id}',{id:surfaceId})});}
     catch(e){error=errorMessage(e);}finally{busy=false;}
   }
   async function revoke(device:RecordModel){
     if(!confirm('Revoke this display? It will need a new display link to reconnect.'))return;
     try{await pb.collection('devices').delete(device.id);devices=devices.filter(d=>d.id!==device.id);displayLink='';message='Display access revoked.';}catch(e){error=errorMessage(e);}
   }
-  async function copyLink(){try{await navigator.clipboard.writeText(displayLink);message='Display link copied. Keep it private.';}catch{message='Copy the link from the text field.';}}
+  async function copyLink(value:string,label:string){try{await navigator.clipboard.writeText(value);message=label;}catch{message='Copy the link from the text field.';}}
   function logout(){if(dirty&&!confirm('Sign out and discard unsaved changes?'))return;pb.authStore.clear();}
   function beforeUnload(event:BeforeUnloadEvent){if(dirty){event.preventDefault();event.returnValue='';}}
 </script>
@@ -217,7 +217,7 @@
   {:else if tab==='photos'}<Photos onchanged={loadPhotos} bind:album={()=>route.album,value=>{void navigate({album:value});}} />
   {:else if tab==='displays'}
     <section class="settings-page"><h1>A surface. Any screen.</h1><p>Pair a browser or photo frame with <strong>{title}</strong>. Displays can read its published layout, never your drafts or editor settings.{#if eink} This surface opens as the e-ink panel at its saved size.{/if}</p><button class="primary" onclick={createDisplay} disabled={busy}>Create private display link</button>
-    {#if displayLink}<div class="link-panel"><label>Open this link on the display<input readonly value={displayLink} onclick={e=>e.currentTarget.select()} /></label><div><button onclick={copyLink}>Copy link</button><a class="button" href={displayLink} target="_blank" rel="noreferrer">Open display</a></div><p>Shown only now. Anyone with this link can pair a screen. Revoke it below if shared accidentally.</p></div>{/if}
+    {#if displayLink}<div class="link-panel"><label>{eink?'Paste this link into the e-ink panel':'Open this link on the display'}<input readonly value={displayLink} onclick={e=>e.currentTarget.select()} /></label><div><button onclick={()=>copyLink(displayLink,'Display link copied. Keep it private.')}>Copy link</button><a class="button" href={displayLink} target="_blank" rel="noreferrer">Open display</a></div><p>{eink?'Shown only now. Paste it into the panel as-is. Anyone with this link can pair a screen. Revoke it below if shared accidentally.':'Shown only now. Anyone with this link can pair a screen. Revoke it below if shared accidentally.'}</p></div>{/if}
     <h2>Paired displays</h2>{#each devices as device}<div class="device-row"><div><strong>{device.label}</strong><span>{device.id}</span></div><button onclick={()=>revoke(device)}>Revoke access</button></div>{:else}<p>No displays paired yet. Create a link to get started.</p>{/each}
     <p class="hint">The frame still runs the original demo. We won’t change its saved URL without your approval.</p>
   </section>

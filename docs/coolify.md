@@ -44,10 +44,10 @@ For experimental Eufy live alerts, keep `/api/frame/door-stream/` and protected 
 
 1. Create a surface, edit it, then **Publish surface**.
 2. Open **Displays → Create private display link**.
-3. Open the link on a browser to validate the published layout and photos.
+3. Open the link on a browser to validate the published layout and photos. An e-ink surface’s Copy link is already `/display?mode=eink&email=…&password=…`. A color surface’s link stays `/display#email=…&password=…`.
 4. After the owner approves, change Home HQ's saved URL on the actual frame to that link. The existing demo must remain until this test succeeds.
 
-The fragment contains a device login secret; don't paste it into public issues or shell logs. Keep the two-finger Android Settings escape route and USB ADB available during rollout.
+The link contains a device login secret; don't paste it into public issues or shell logs. Keep the two-finger Android Settings escape route and USB ADB available during rollout.
 
 ## Automatic app updates
 

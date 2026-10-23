@@ -14,7 +14,7 @@ The display renders no editor link or clickable weather-provider link; Open-Mete
 
 ## E-ink panels
 
-An e-ink surface (`theme.kind: "eink"`) has its own widget set and panel size. The editor and `/display` both render `EinkStage`. Photos and horizon presets are rejected. Color surfaces omit the field and stay on the existing renderer. `?mode=eink` on a color surface still restyles that surface’s widgets at 800×480 unless `w` and `h` set another integer size from 240 to 4096. On an e-ink surface, `w` and `h` override only that view. Pairing removes the credential fragment and keeps the query string.
+An e-ink surface (`theme.kind: "eink"`) has its own widget set and panel size. The editor and `/display` both render `EinkStage`. Photos and horizon presets are rejected. Color surfaces omit the field and stay on the existing renderer. `?mode=eink` on a color surface still restyles that surface’s widgets at 800×480 unless `w` and `h` set another integer size from 240 to 4096. On an e-ink surface, `w` and `h` override only that view. On a color surface, pairing removes the credential fragment and keeps the query string. An e-ink surface’s copied link is already `/display?mode=eink&email=…&password=…`; that request returns the painted page.
 
 ## Seasonal configuration
 
