@@ -52,6 +52,10 @@ export function photoFirstTheme(): Layout['theme'] {
 }
 export const einkSizes = [{ width: 800, height: 480 }, { width: 600, height: 448 }, { width: 960, height: 540 }] as const;
 export function isEink(layout: Layout) { return layout.theme.kind === 'eink'; }
+export function layoutTextIsEink(value: string) {
+  if (!value) return false;
+  try { return JSON.parse(value)?.theme?.kind === 'eink'; } catch { return false; }
+}
 export function panelOf(layout: Layout) {
   const panel = layout.theme.panel;
   const width = panel && Number.isInteger(panel.width) && panel.width >= 240 && panel.width <= 4096 ? panel.width : 800;

@@ -205,6 +205,15 @@ test('PocketBase ownership, draft isolation, publishing, protected photos and de
     await assert.rejects(()=>device.collection('door_events').getOne(secondLive.id));
     await assert.rejects(()=>bridge.send('/api/frame/door-events',{method:'POST',body:{...eventBody,eventId:'revoked'}}));
     await editor.collection('devices').delete(credentials.id);
+    assert.equal(credentials.eink, false, 'a color draft with no e-ink publication keeps the browser link');
+    const einkDraft=layout();einkDraft.theme.kind='eink';
+    await editor.collection('dashboards').update(surface.id,{draft:einkDraft});
+    assert.equal((await editor.send('/api/frame/devices/'+surface.id,{method:'POST'})).eink, true, 'an e-ink draft uses the snapshot link');
+    await editor.send('/api/frame/publish/'+surface.id,{method:'POST'});
+    await editor.collection('dashboards').update(surface.id,{draft:layout()});
+    assert.equal((await editor.send('/api/frame/devices/'+surface.id,{method:'POST'})).eink, true, 'a published e-ink layout uses the snapshot link while the draft is color');
+    await editor.send('/api/frame/publish/'+surface.id,{method:'POST'});
+    assert.equal((await editor.send('/api/frame/devices/'+surface.id,{method:'POST'})).eink, false, 'publishing the color draft returns to the browser link');
     await assert.rejects(()=>device.collection('devices').authRefresh(),'revoked devices must lose access');
     await assert.rejects(()=>device.collection('publications').getOne(publication.id));
     console.log('API security smoke checks passed.');
