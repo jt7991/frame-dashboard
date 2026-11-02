@@ -27,8 +27,9 @@ routerAdd('GET','/api/frame/weather/{widget}',(e)=>{
   const layout=JSON.parse(publication.getString('layout'));
   const widget=layout.widgets.find(w=>w.id===e.request.pathValue('widget')&&w.type==='weather');
   if(!widget)throw new NotFoundError('No published weather widget is available.');
-  if(!weather.configured(widget.settings))throw new BadRequestError('Choose a weather location in the editor, then publish.');
-  try {return e.json(200,weather.weather(e.app,widget.settings));}catch {throw new ApiError(503,'Weather is temporarily unavailable. Retrying automatically.');}
+  const settings=require(__hooks+'/lib/preferences.js').weatherSettings(layout);
+  if(!weather.configured(settings))throw new BadRequestError('Choose a shared weather location in the editor, then publish.');
+  try {return e.json(200,weather.weather(e.app,settings));}catch {throw new ApiError(503,'Weather is temporarily unavailable. Retrying automatically.');}
 },$apis.requireAuth('devices'));
 
 routerAdd('GET','/api/frame/preset-weather/{view}',(e)=>{
@@ -37,8 +38,8 @@ routerAdd('GET','/api/frame/preset-weather/{view}',(e)=>{
   const weather=require(__hooks+'/lib/weather.js');
   const publication=e.app.findFirstRecordByFilter('publications','dashboard = {:dashboard}',{dashboard:e.auth.getString('dashboard')});
   const layout=JSON.parse(publication.getString('layout'));
-  const settings=layout.presets && layout.presets[view] && layout.presets[view].weather;
-  if(!weather.configured(settings))throw new BadRequestError('Choose a weather location for this view, then publish.');
+  const settings=require(__hooks+'/lib/preferences.js').weatherSettings(layout);
+  if(!weather.configured(settings))throw new BadRequestError('Choose a shared weather location in the editor, then publish.');
   try {return e.json(200,weather.weather(e.app,settings));}catch {throw new ApiError(503,'Weather is temporarily unavailable. Retrying automatically.');}
 },$apis.requireAuth('devices'));
 

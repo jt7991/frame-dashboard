@@ -26,14 +26,42 @@ export function newPresetSettings(): PresetSettings {
     weather: { title:'Weather', unit:'celsius' },
   };
 }
+export interface SharedPreferences {
+  weather: Widget['settings'];
+  photos: Widget['settings'];
+}
+// The first configured screen supplies the shared location. Existing background
+// selections are combined so neither screen's selected photos are lost.
+export function sharedPreferences(layout: Layout): SharedPreferences {
+  if (layout.preferences) return layout.preferences;
+  const presets = [layout.presets?.everyday, layout.presets?.forecast];
+  const weather = [...presets.map(p=>p?.weather), layout.widgets.find(w=>w.type==='weather')?.settings];
+  const photos = presets.map(p=>p?.photos).filter((p):p is Widget['settings']=>Boolean(p));
+  if (!photos.length) {
+    const widget = layout.widgets.find(w=>w.type==='photos');
+    if (widget) photos.push(widget.settings);
+  }
+  const defaults = newPresetSettings();
+  return {
+    weather: {...(weather.find(s=>Number.isFinite(s?.latitude)&&Number.isFinite(s?.longitude)&&s?.location) || weather.find(Boolean) || defaults.weather)},
+    photos: {...(photos.find(s=>s.photoIds?.length) || photos[0] || defaults.photos), photoIds:[...new Set(photos.flatMap(s=>s.photoIds || []))]},
+  };
+}
+export function withSurfaceWeather(layout: Layout, widget: Widget): Widget {
+  return widget.type==='weather'
+    ? {...widget,settings:{...sharedPreferences(layout).weather,title:widget.settings.title}}
+    : widget;
+}
 export function layoutPhotoIds(layout: Layout): string[] {
   return [...new Set([...layout.widgets.flatMap(w=>w.settings.photoIds || []),
-    ...Object.values(layout.presets || {}).flatMap(p=>p.photos.photoIds || [])])];
+    ...Object.values(layout.presets || {}).flatMap(p=>p.photos.photoIds || []),
+    ...(layout.preferences?.photos.photoIds || [])])];
 }
 export interface Layout {
   version: 1;
   presets?: Partial<Record<PresetView, PresetSettings>>;
-  theme: { presentation?: 'grid' | 'horizon'; horizonView?: 'everyday' | 'forecast' | 'rotate'; background: string; foreground: string; surface: string; accent: string; gap: number; radius: number; font: 'system' | 'serif' | 'rounded'; appearance?: Appearance; holiday?: HolidayId | 'none' | 'auto'; effects?: { level: 'off' | 'subtle' | 'standard'; bats?: boolean; spider?: boolean; webs?: boolean; snow?: boolean; leaves?: boolean; turkey?: boolean }; kind?: 'eink'; panel?: { width: number; height: number } };
+  preferences?: SharedPreferences;
+  theme: { rotateScreens?: boolean; rotationInterval?: number; presentation?: 'grid' | 'horizon'; horizonView?: 'everyday' | 'forecast' | 'rotate'; background: string; foreground: string; surface: string; accent: string; gap: number; radius: number; font: 'system' | 'serif' | 'rounded'; appearance?: Appearance; holiday?: HolidayId | 'none' | 'auto'; effects?: { level: 'off' | 'subtle' | 'standard'; bats?: boolean; spider?: boolean; webs?: boolean; snow?: boolean; leaves?: boolean; turkey?: boolean }; kind?: 'eink'; panel?: { width: number; height: number } };
   widgets: Widget[];
 }
 export function newWidget(type: WidgetType, x = 0, y = 0): Widget {
@@ -76,11 +104,11 @@ export function initialEinkLayout(): Layout {
 }
 export function asEink(layout: Layout): Layout {
   const widgets = layout.widgets.filter(widget => widget.type !== 'photos');
-  return { version: 1, theme: { ...einkTheme(), panel: layout.theme.panel || { width: 800, height: 480 } }, widgets: widgets.length ? widgets : initialEinkLayout().widgets };
+  return { version: 1, preferences:{weather:sharedPreferences(layout).weather,photos:newPresetSettings().photos}, theme: { ...einkTheme(), panel: layout.theme.panel || { width: 800, height: 480 } }, widgets: widgets.length ? widgets : initialEinkLayout().widgets };
 }
 export function asNormal(layout: Layout): Layout {
   const widgets = layout.widgets.filter(widget => widget.type !== 'events');
-  return { version: 1, presets: layout.presets, theme: { ...photoFirstTheme(), presentation: 'grid' }, widgets: widgets.length ? widgets : initialLayout().widgets };
+  return { version: 1, preferences:layout.preferences, presets: layout.presets, theme: { ...photoFirstTheme(), presentation: 'grid' }, widgets: widgets.length ? widgets : initialLayout().widgets };
 }
 export function initialLayout(): Layout {
   const photos = newWidget('photos'); photos.w = 7; photos.h = 6;

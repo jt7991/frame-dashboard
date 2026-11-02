@@ -1,7 +1,7 @@
 <script lang="ts">
   import WidgetView from './Widget.svelte';
   import SeasonalEffects from './SeasonalEffects.svelte';
-  import { themeStyle, overlaps, type Layout } from './layout';
+  import { themeStyle, overlaps, withSurfaceWeather, type Layout } from './layout';
   import { moveBox, resizeBox, type Box, type ResizeAxis } from './geometry';
   let { layout = $bindable(), selected = $bindable(''), urls, onmessage }: { layout: Layout; selected: string; urls: Record<string,string>; onmessage: (message:string) => void } = $props();
   let canvas: HTMLDivElement;
@@ -58,7 +58,7 @@
     {@const position = interaction?.id === widget.id && ghost ? ghost : widget}
     <div class="canvas-widget" class:selected={selected === widget.id} class:manipulating={interaction?.id === widget.id} class:invalid={interaction?.id === widget.id && invalid} style:grid-column={`${position.x+1} / span ${position.w}`} style:grid-row={`${position.y+1} / span ${position.h}`} style:--screen-radius={`${layout.theme.radius * canvasWidth / 1920}px`}>
       <button type="button" class="move-widget" aria-label={`Select ${widget.settings.title}`} aria-pressed={selected === widget.id} onpointerdown={e=>begin(e,widget.id)} onclick={()=>selected=widget.id} ondragstart={e=>e.preventDefault()}>
-        <WidgetView {widget} {urls} season={layout.theme.holiday || 'none'} weatherMode="editor" preview />
+        <WidgetView widget={withSurfaceWeather(layout,widget)} {urls} season={layout.theme.holiday || 'none'} weatherMode="editor" preview />
       </button>
       {#if selected === widget.id}
         <button type="button" class="resize-handle resize-width" title="Drag to change width. Left/right arrow keys also work." aria-label={`Resize ${widget.settings.title} width`} onpointerdown={e=>begin(e,widget.id,'width')} onkeydown={e=>resizeWithKeys(e,widget.id,'width')}><span aria-hidden="true"></span></button>

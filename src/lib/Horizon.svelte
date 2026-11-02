@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { newPresetSettings, type Layout, type Widget, type PresetView, type OverlayRegion, type OverlayPosition } from './layout';
+  import { newPresetSettings, sharedPreferences, type Layout, type Widget, type PresetView, type OverlayRegion, type OverlayPosition } from './layout';
   import Weather from './Weather.svelte';
   import FloatingRegion from './FloatingRegion.svelte';
   import SeasonalEffects from './SeasonalEffects.svelte';
@@ -15,13 +15,17 @@
     const [year,month,day]=holidayDay.split('-').map(Number);
     return resolveHoliday(layout.theme.holiday,new Date(year,month,day));
   });
-  const view = $derived(forcedView || (layout.theme.horizonView === 'forecast' || (layout.theme.horizonView === 'rotate' && rotated) ? 'forecast' : 'everyday'));
+  const startView = $derived(layout.theme.horizonView === 'forecast' ? 'forecast' : 'everyday');
+  const rotation = $derived(JSON.stringify({enabled:layout.theme.rotateScreens ?? layout.theme.horizonView==='rotate',interval:layout.theme.rotationInterval || 60,startView}));
+  const view = $derived(forcedView || (rotated ? (startView==='everyday'?'forecast':'everyday') : startView));
   const settings = $derived(layout.presets?.[view] || newPresetSettings());
-  const photos = $derived({settings:settings.photos});
+  const shared = $derived(sharedPreferences(layout));
+  const photos = $derived({settings:shared.photos});
   const clock = $derived({settings:settings.clock});
-  const weather: Widget = $derived(weatherSource?.widget || {id:`preset-${view}`,type:'weather',x:0,y:0,w:12,h:8,settings:settings.weather});
-  const weatherPreset = $derived(weatherSource ? weatherSource.preset : view);
+  const weather: Widget = $derived(weatherSource?.widget || {id:'preset-shared',type:'weather',x:0,y:0,w:12,h:8,settings:shared.weather});
+  const weatherPreset = $derived(weatherSource ? weatherSource.preset : 'everyday');
   const ids = $derived(photos?.settings.photoIds || []);
+  const slideshow = $derived(JSON.stringify({ids,interval:Math.max(5,photos.settings.interval || 30),shuffle:Boolean(photos.settings.shuffle)}));
   const image = $derived(urls[ids[index % Math.max(1, ids.length)]]);
   const formatter = $derived.by(() => {
     const options: Intl.DateTimeFormatOptions = {hour:'numeric',minute:'2-digit', ...(clock?.settings.format === '24' ? {hourCycle:'h23' as const} : {hour12:true})};
@@ -33,16 +37,18 @@
   const period = $derived(parts.find(p => p.type === 'dayPeriod')?.value);
   onMount(() => { const timer = setInterval(() => now = new Date(), 1000); return () => clearInterval(timer); });
   $effect(() => {
-    const count = ids.length, interval = Math.max(15, photos?.settings.interval || 30), shuffle = photos?.settings.shuffle;
+    const {ids:selection,interval,shuffle} = JSON.parse(slideshow) as {ids:string[];interval:number;shuffle:boolean};
+    const count = selection.length;
     index = 0;
     if (count < 2) return;
     const timer = setInterval(() => index = shuffle ? (index + 1 + Math.floor(Math.random()*(count-1))) % count : (index + 1) % count, interval*1000);
     return () => clearInterval(timer);
   });
-  $effect(() => { const selectedView=layout.theme.horizonView; if(selectedView)rotated=false; });
   $effect(() => {
-    if (layout.theme.horizonView !== 'rotate' || paused || forcedView) return;
-    const timer = setInterval(() => rotated = !rotated, 60000);
+    const {enabled,interval} = JSON.parse(rotation) as {enabled:boolean;interval:number};
+    rotated=false;
+    if (!enabled || paused || forcedView) return;
+    const timer = setInterval(() => rotated = !rotated, interval*1000);
     return () => clearInterval(timer);
   });
 </script>
@@ -50,11 +56,11 @@
   {#if image && image !== failed}<img class="backdrop" src={image} alt="" style:object-fit={photos?.settings.fit || 'cover'} onerror={() => failed = image}/>{/if}
   <div class="shade"></div>
   <div class="content">
-    <header><div class="clock-area"><FloatingRegion position={settings.positions?.clock} label="clock" editable={Boolean(onposition)} onmove={position=>onposition?.(view,'clock',position)}><time datetime={now.toISOString()} aria-label={formatter.format(now)}>{time}<span>{period || ''}</span></time></FloatingRegion></div>{#if view === 'forecast'}<div class="forecast-heading">{#if onback}<button class="back-button" onclick={onback} aria-label="Back to previous view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg>Back</button>{/if}<h1>Next three days</h1></div>{/if}</header>
+    <header><div class="clock-area"><FloatingRegion position={settings.positions?.clock} label="clock" editable={Boolean(onposition)} onmove={position=>onposition?.(view,'clock',position)}><time datetime={now.toISOString()} aria-label={formatter.format(now)}>{time}<span>{period || ''}</span></time></FloatingRegion></div>{#if view === 'forecast'}<div class="forecast-heading">{#if onback}<button class="back-button" onclick={onback} aria-label="Back to previous view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg>Back</button>{:else if onforecast && !preview}<button class="back-button" onclick={()=>rotated=!rotated} aria-label="Show Photo clock">Photo clock</button>{/if}<h1>Next three days</h1></div>{/if}</header>
     <div class="weather-area"><FloatingRegion position={settings.positions?.weather} label="weather" defaultAlign={view==='forecast'?'left':'right'} contentWidth={view==='forecast'?width*.9:undefined} anchorRight={view==='everyday'} anchorBottom editable={Boolean(onposition)} onmove={position=>onposition?.(view,'weather',position)}>
       <Weather widget={weather} {mode} horizonView={view} preset={weatherPreset} onforecast={view==='everyday'&&onforecast?()=>onforecast?.(weather,view):undefined}/>
     </FloatingRegion></div>
-    {#if preview && (!image || image === failed)}<p class="photo-hint">{image === failed && image ? 'Photo unavailable' : 'Choose background photos in this view’s settings.'}</p>{/if}
+    {#if preview && (!image || image === failed)}<p class="photo-hint">{image === failed && image ? 'Photo unavailable' : 'Choose background photos in Shared preferences.'}</p>{/if}
   </div>
   <SeasonalEffects theme={layout.theme} motion={!preview&&!paused}/>
 </div>

@@ -72,6 +72,11 @@ test('PocketBase ownership, draft isolation, publishing, protected photos and de
     const body=new FormData();body.set('owner',owner.id);body.set('caption','Test photo');
     body.set('image',new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQAQMAAAAlPW0iAAAAA1BMVEUsfoYjSvAzAAAADElEQVQI12NgIA0AAAAwAAHHqoWOAAAAAElFTkSuQmCC','base64')],{type:'image/png'}),'photo.png');
     const photo=await editor.collection('photos').create(body);
+    const foreignBody=new FormData();foreignBody.set('owner',other.id);foreignBody.set('image',body.get('image'));
+    const foreignPhoto=await stranger.collection('photos').create(foreignBody);
+    const sharedPhotoLayout=layout();sharedPhotoLayout.preferences={weather:{title:'Weather',unit:'celsius'},photos:{title:'Background photos',photoIds:[foreignPhoto.id],interval:30,fit:'cover'}};
+    await editor.collection('dashboards').update(surface.id,{draft:sharedPhotoLayout});
+    await assert.rejects(()=>editor.send('/api/frame/publish/'+surface.id,{method:'POST'}),reason=>reason.status===403,'shared backgrounds cannot publish another owner’s photos');
     await assert.rejects(()=>device.collection('photos').getOne(photo.id),'unpublished photo must not be readable');
     const fileURL=editor.files.getURL(photo,photo.image);
     assert.equal((await fetch(fileURL)).status,404,'unprotected file URL must fail');
@@ -112,6 +117,13 @@ test('PocketBase ownership, draft isolation, publishing, protected photos and de
     const weatherLayout=layout();weatherLayout.widgets=[{id:'weather-1',type:'weather',x:0,y:0,w:4,h:4,settings:weatherSettings}];
     await editor.collection('dashboards').update(surface.id,{draft:weatherLayout});await editor.send('/api/frame/publish/'+surface.id,{method:'POST'});
     assert.equal((await device.send('/api/frame/weather/weather-1')).temperature,12);
+    weatherLayout.preferences={weather:{...weatherSettings},photos:{title:'Background photos',photoIds:[],interval:30,fit:'cover'}};
+    weatherLayout.widgets[0].settings={...weatherSettings,latitude:-33.8,longitude:151.2,location:'Old widget location',unit:'fahrenheit'};
+    await editor.collection('dashboards').update(surface.id,{draft:weatherLayout});await editor.send('/api/frame/publish/'+surface.id,{method:'POST'});
+    assert.equal((await device.send('/api/frame/weather/weather-1')).temperature,12,'weather widget inherits the shared published location');
+    assert.equal((await device.send('/api/frame/preset-weather/forecast')).temperature,12,'forecast inherits the shared published location without its own configuration');
+    const sharedSnap=await snapshot('mode=eink&email='+encodeURIComponent(credentials.email)+'&password='+encodeURIComponent(credentials.password));
+    const sharedHtml=await sharedSnap.text();assert.match(sharedHtml,/London/);assert.equal(sharedHtml.includes('Old widget location'),false,'snapshot weather also inherits preferences');
     await assert.rejects(()=>stranger.send('/api/frame/weather/weather-1'));
     await assert.rejects(()=>device.send('/api/frame/weather/not-published'));
     weatherLayout.widgets[0].settings={...weatherSettings,latitude:-33.8,longitude:151.2,location:'Draft only',unit:'fahrenheit'};

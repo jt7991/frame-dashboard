@@ -13,9 +13,9 @@ const output=resolve('.impeccable/review/navigation');await mkdir(output,{recurs
 const origin='http://127.0.0.1:18093',password=randomBytes(24).toString('hex');
 const binary=resolve('.tools/pocketbase');
 const options=['--dir='+dir,'--migrationsDir='+resolve('pb_migrations'),'--hooksDir='+resolve('pb_hooks')];
-const init=spawnSync(binary,['superuser','create','admin@example.test',password,...options],{encoding:'utf8'});
+const init=spawnSync(binary,['superuser','create','admin@example.test',password,...options],{encoding:'utf8',windowsHide:true});
 assert.equal(init.status,0,init.stderr);
-const server=spawn(binary,['serve','--http=127.0.0.1:18093','--publicDir='+resolve('dist'),'--hooksWatch=false',...options],{stdio:'ignore'});
+const server=spawn(binary,['serve','--http=127.0.0.1:18093','--publicDir='+resolve('dist'),'--hooksWatch=false',...options],{stdio:'ignore',windowsHide:true});
 let browser;
 try{
   for(let attempt=0;attempt<100;attempt++){
@@ -31,7 +31,7 @@ try{
   const photo=new FormData();photo.set('owner',owner.id);photo.set('album',album.id);photo.set('caption','Navigation fixture');
   photo.set('image',new Blob([await readFile('public/seasonal/sky.jpg')],{type:'image/jpeg'}),'sky.jpg');
   await api.collection('photos').create(photo);
-  browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+  browser=await chromium.launch({channel:process.env.PLAYWRIGHT_CHANNEL||undefined,headless:true,args:['--no-sandbox']});
   const context=await browser.newContext({viewport:{width:1440,height:1000}});
   const page=await context.newPage(),errors=[];
   page.on('pageerror',error=>{errors.push(error.message);console.error('Browser error:',error.message);});
@@ -169,11 +169,11 @@ try{
   rotatingLayout.presets={everyday:newPresetSettings(),forecast:newPresetSettings()};
   const rotating=await api.collection('dashboards').create({owner:owner.id,title:'Rotating',draft:rotatingLayout});
   await page.goto(`${origin}/editor?surface=${rotating.id}&view=forecast`);
-  await page.getByLabel('Settings for',{exact:true}).waitFor();
-  assert.equal(await page.getByLabel('Settings for',{exact:true}).inputValue(),'forecast');
-  await page.getByLabel('Settings for',{exact:true}).selectOption('everyday');
+  await page.getByLabel('Screen to customize',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Screen to customize',{exact:true}).inputValue(),'forecast');
+  await page.getByLabel('Screen to customize',{exact:true}).selectOption('everyday');
   await page.waitForURL(url=>!url.searchParams.has('view'));
-  await page.goBack();await page.waitForFunction(()=>document.querySelector('select[aria-label="Settings for"]')?.value==='forecast');
+  await page.goBack();await page.waitForFunction(()=>document.querySelector('select[aria-label="Screen to customize"]')?.value==='forecast');
   await page.goto(`${origin}/preview?surface=${office.id}`);
   await page.getByRole('link',{name:'Back to editor',exact:true}).waitFor();
   assert.equal(await page.getByRole('link',{name:'Back to editor',exact:true}).getAttribute('href'),`/editor?surface=${office.id}`);

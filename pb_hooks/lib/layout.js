@@ -7,6 +7,8 @@ function validateLayout(layout) {
   if (!['system', 'serif', 'rounded'].includes(layout.theme.font)) fail('Invalid font.');
   if (layout.theme.presentation !== undefined && !['grid','horizon'].includes(layout.theme.presentation)) fail('Invalid presentation.');
   if (layout.theme.horizonView !== undefined && !['everyday','forecast','rotate'].includes(layout.theme.horizonView)) fail('Invalid horizon view.');
+  if (layout.theme.rotateScreens !== undefined && typeof layout.theme.rotateScreens !== 'boolean') fail('Screen rotation must be on or off.');
+  if (layout.theme.rotationInterval !== undefined && (!Number.isInteger(layout.theme.rotationInterval) || layout.theme.rotationInterval < 15 || layout.theme.rotationInterval > 3600)) fail('Screen rotation must be between 15 and 3600 seconds.');
   if (layout.theme.appearance !== undefined && !['classic', 'photo-first', 'device'].includes(layout.theme.appearance)) fail('Invalid display appearance.');
   if (layout.theme.kind !== undefined && layout.theme.kind !== 'eink') fail('Invalid surface kind.');
   if (layout.theme.panel !== undefined) {
@@ -85,6 +87,18 @@ function validateLayout(layout) {
       const presetIds=validateLayout({version:1,theme:layout.theme,widgets});
       for (const id of presetIds) if (!photoIds.includes(id)) photoIds.push(id);
     }
+  }
+  if (layout.preferences !== undefined) {
+    const shared=layout.preferences;
+    if (!shared || typeof shared!=='object' || Array.isArray(shared) || Object.keys(shared).some(key=>!['weather','photos'].includes(key))) fail('Invalid shared preferences.');
+    const selection=shared.photos?.photoIds;
+    // Two legacy 200-photo selections can become one continuous background.
+    if(!Array.isArray(selection)||selection.length>400||!selection.every(id=>/^[a-z0-9]{15}$/.test(id)))fail('Invalid shared photo selection.');
+    const widgets=[{id:'shared-weather',type:'weather',x:0,y:0,w:4,h:4,settings:shared.weather},
+      {id:'shared-photos',type:'photos',x:4,y:0,w:4,h:4,settings:{...shared.photos,photoIds:[]}}];
+    if(eink && shared.photos?.photoIds?.length) fail('Photos are not available on an e-ink surface.');
+    validateLayout({version:1,theme:{...layout.theme,kind:undefined},widgets});
+    for(const id of selection)if(!photoIds.includes(id))photoIds.push(id);
   }
   return photoIds;
 }
