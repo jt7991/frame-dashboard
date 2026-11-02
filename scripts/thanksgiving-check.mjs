@@ -36,9 +36,10 @@ try {
  browser = await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL || undefined});
  const context = await browser.newContext({viewport:{width:1920,height:1080}});
  const page = await context.newPage(); page.on('pageerror', error=>errors.push(error.message));
- await page.clock.install({time:new Date('2026-11-20T17:00:00Z')});
- await page.clock.pauseAt(new Date('2026-11-20T17:00:01Z'));
+ await page.clock.install({time:new Date('2026-11-02T17:00:00Z')});
+ await page.clock.pauseAt(new Date('2026-11-02T17:00:01Z'));
  await page.goto(`${origin}/${fixture}`); await page.waitForFunction(()=>window.surface);
+ assert.deepEqual(await page.getByLabel('Seasonal theme',{exact:true}).locator('option').evaluateAll(options=>options.map(o=>o.value).sort()),['auto','christmas','halloween','none','thanksgiving']);
  // Load the sprite before advancing mocked time, so asynchronous decoding is deterministic.
  await page.evaluate(async()=>{await (await import('/src/lib/thanksgiving-canvas.ts')).prepareTurkeyAtlas();});
  const sprite=await page.evaluate(async()=>{
@@ -91,8 +92,9 @@ try {
  await page.screenshot({path:`${output}/leaves-mobile.png`});
  await page.setViewportSize({width:1920,height:1080});
  for(const view of [undefined,'everyday','forecast']){
-  await page.evaluate(view=>window.ready({view,effects:{leaves:false}}),view);
+  await page.evaluate(view=>window.ready({view,holiday:'auto',effects:{leaves:false}}),view);
   await page.clock.runFor(5000);assert.equal(await page.evaluate(effect),'turkey');assert.equal(await page.evaluate(hasInk),true);
+  assert.equal(await page.locator('.seasonal-settings strong').textContent(),'Thanksgiving','Automatic selects Thanksgiving on November 2 in every full-screen view');
   if(view)await page.screenshot({path:`${output}/turkey-${view}.png`});
  }
  await page.setViewportSize({width:390,height:844});

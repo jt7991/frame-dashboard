@@ -16,6 +16,8 @@ function validateLayout(layout) {
   const eink = layout.theme.kind === 'eink';
   if (eink && layout.theme.presentation === 'horizon') fail('E-ink surfaces use the panel grid.');
   if (eink && layout.presets !== undefined) fail('E-ink surfaces do not use photo presets.');
+  // Retired IDs round-trip old saved data, but are no longer offered, rendered
+  // or automatically selected by the client. Do not block editing old layouts.
   const seasons = ['none','auto','halloween','christmas','new-year','valentine','lunar-new-year','st-patrick','easter','passover','ramadan','eid','holi','diwali','hanukkah','thanksgiving','independence-us','memorial-us','veterans-us','labor-us','juneteenth','mothers-day','fathers-day','earth-day','pride','birthday','anniversary'];
   if (layout.theme.holiday !== undefined && !seasons.includes(layout.theme.holiday)) fail('Choose a valid surface holiday.');
   if (layout.theme.effects !== undefined) {
@@ -35,7 +37,7 @@ function validateLayout(layout) {
     if (w.x < 0 || w.y < 0 || w.w < 1 || w.h < 1 || w.x + w.w > 12 || w.y + w.h > 8) fail('Widgets must fit the 12 by 8 grid.');
     const s = w.settings;
     if (!s || typeof s !== 'object') fail('Missing widget settings.');
-    if (s.holiday !== undefined && !['none','auto','halloween','christmas','new-year','valentine','lunar-new-year','st-patrick','easter','passover','ramadan','eid','holi','diwali','hanukkah','thanksgiving','independence-us','memorial-us','veterans-us','labor-us','juneteenth','mothers-day','fathers-day','earth-day','pride','birthday','anniversary'].includes(s.holiday)) fail('Choose a valid holiday theme.');
+    if (s.holiday !== undefined && !seasons.includes(s.holiday)) fail('Choose a valid holiday theme.');
     if (s.holidayArtwork !== undefined && typeof s.holidayArtwork !== 'boolean') fail('Holiday artwork must be on or off.');
     if (typeof s.title !== 'string' || s.title.length > 100) fail('Widget titles must be under 100 characters.');
     if (w.type === 'clock') {

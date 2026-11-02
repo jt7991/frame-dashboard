@@ -1,24 +1,12 @@
 import { holidayTheme, type Holiday, type HolidayId } from './holidays.ts';
 
-// US-oriented Gregorian calendar. Cultural/religious dates not represented here
-// and personal celebrations remain manually selectable; never guess their dates.
+// Only completed themes participate. Veterans Day must not mask Thanksgiving
+// in November when it has no developed display theme or effects.
 function occasions(year: number): { id: HolidayId; date: number }[] {
   const nthWeekday = (month: number, weekday: number, nth: number) =>
     1 + (weekday - new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 7) % 7 + (nth - 1) * 7;
-  // Gregorian Easter (Meeus/Jones/Butcher).
-  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
-  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451), base = h + l - 7 * m + 114;
   const dates: [HolidayId, number, number][] = [
-    ['new-year', 1, 1], ['valentine', 2, 14], ['st-patrick', 3, 17],
-    ['easter', Math.floor(base / 31), base % 31 + 1], ['earth-day', 4, 22],
-    ['mothers-day', 5, nthWeekday(5, 0, 2)],
-    ['memorial-us', 5, 31 - (new Date(Date.UTC(year, 4, 31)).getUTCDay() + 6) % 7],
-    ['juneteenth', 6, 19], ['fathers-day', 6, nthWeekday(6, 0, 3)],
-    ['independence-us', 7, 4], ['labor-us', 9, nthWeekday(9, 1, 1)],
-    ['halloween', 10, 31], ['veterans-us', 11, 11],
+    ['halloween', 10, 31],
     ['thanksgiving', 11, nthWeekday(11, 4, 4)], ['christmas', 12, 25],
   ];
   return dates.map(([id, month, day]) => ({ id, date: Date.UTC(year, month - 1, day) }));
