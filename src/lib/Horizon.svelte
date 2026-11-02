@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { newPresetSettings, sharedPreferences, type Layout, type Widget, type PresetView, type OverlayRegion, type OverlayPosition } from './layout';
+  import { newPresetSettings, sharedPreferences, surfaceClock, type Layout, type Widget, type PresetView, type OverlayRegion, type OverlayPosition } from './layout';
   import Weather from './Weather.svelte';
   import FloatingRegion from './FloatingRegion.svelte';
   import SeasonalEffects from './SeasonalEffects.svelte';
@@ -21,7 +21,7 @@
   const settings = $derived(layout.presets?.[view] || newPresetSettings());
   const shared = $derived(sharedPreferences(layout));
   const photos = $derived({settings:shared.photos});
-  const clock = $derived({settings:settings.clock});
+  const clock = $derived({settings:surfaceClock(layout)});
   const weather: Widget = $derived(weatherSource?.widget || {id:'preset-shared',type:'weather',x:0,y:0,w:12,h:8,settings:shared.weather});
   const weatherPreset = $derived(weatherSource ? weatherSource.preset : 'everyday');
   const ids = $derived(photos?.settings.photoIds || []);

@@ -33,6 +33,8 @@ try {
    preset.photos.photoIds=[photo.id];
    preset.weather={...layout.widgets.find(w=>w.type==='weather').settings};
  }
+ layout.presets.everyday.clock.timezone='America/New_York';
+ layout.presets.forecast.clock.timezone='Pacific/Honolulu';
  // Navigation must retain the clicked weather source, rather than the separate Forecast preset.
  const boston={title:'Weather',latitude:42.3576,longitude:-71.0728,location:'Boston, Massachusetts 02108, United States',unit:'celsius'};
  layout.widgets.find(w=>w.type==='weather').settings={...boston};
@@ -106,8 +108,9 @@ try {
  const resizeWeather=editor.getByRole('button',{name:/^Resize weather\./});
  const resizeBox=await resizeWeather.boundingBox();
  await editor.mouse.move(resizeBox.x+resizeBox.width/2,resizeBox.y+resizeBox.height/2);await editor.mouse.down();await editor.mouse.move(resizeBox.x+resizeBox.width/2-30,resizeBox.y+resizeBox.height/2-10);await editor.mouse.up();
- await editor.getByLabel('View time format').selectOption('24');
- assert.equal(await editor.getByLabel('View timezone').inputValue(),'');
+ await editor.getByLabel('Shared time format').selectOption('24');
+ await editor.getByLabel('Shared timezone').fill('Asia/Tokyo');
+ assert.equal(await editor.getByLabel('Shared timezone').inputValue(),'Asia/Tokyo');
  assert.equal(await editor.locator('.days section').count(),3);
  await editor.getByRole('button',{name:'Save draft',exact:true}).click();await editor.getByText('Draft saved. Your displays are unchanged.').waitFor();
  assert.equal(await device.locator('.horizon').count(),0,'draft must not leak to frame');
@@ -124,7 +127,7 @@ try {
  await preview.waitForFunction(()=>document.querySelector('.backdrop')?.naturalWidth>0);
  await preview.waitForFunction(()=>[...document.querySelectorAll('.weather-symbol')].every(image=>image.complete && image.naturalWidth>0));
  assert.deepEqual(await preview.locator('.daily-symbol img').evaluateAll(images=>images.map(image=>new URL(image.src).pathname)),['/weather-icons/clear-day.svg','/weather-icons/overcast.svg','/weather-icons/rain.svg']);
- assert.match(await preview.locator('.horizon time').innerText(),/10:42/,'preset clock uses frame-local timezone, not dashboard UTC');
+ assert.match(await preview.locator('.horizon time').innerText(),/23:42/,'forecast uses the shared Tokyo timezone instead of its legacy Honolulu timezone');
  await preview.screenshot({path:output+'/forecast.png'});
  const overflow=await preview.locator('.horizon').evaluate(el=>el.scrollWidth>el.clientWidth||el.scrollHeight>el.clientHeight);assert.equal(overflow,false);
  await editor.getByRole('button',{name:'Publish surface',exact:true}).click();
@@ -135,7 +138,7 @@ try {
  assert.equal(await editor.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'mobile editor must not overflow');
  await editor.getByLabel('Screen to customize').selectOption('everyday');
  await editor.waitForFunction(()=>document.querySelector('select[aria-label="Screen to customize"]')?.value==='everyday');
- assert.equal(await editor.getByLabel('View time format').inputValue(),'12','forecast settings must not change Photo clock');
+ assert.equal(await editor.getByLabel('Shared time format').inputValue(),'24','clock format is shared with Photo clock');
  await editor.getByRole('button',{name:'Save draft',exact:true}).click();await editor.getByText('Draft saved. Your displays are unchanged.').waitFor();
  await preview.reload();await preview.locator('.current strong').waitFor();await preview.waitForFunction(()=>document.querySelector('.backdrop')?.naturalWidth>0);
  const tightWeather=await preview.locator('.weather-area .floating-region').boundingBox();
@@ -151,6 +154,7 @@ try {
  await preview.screenshot({path:output+'/forecast-navigation.png'});
  await preview.getByRole('button',{name:'Back to previous view'}).click();
  await preview.locator('.current strong').waitFor();
+ assert.match(await preview.locator('.horizon time').innerText(),/23:42/,'Photo clock and Forecast use the same shared timezone and format');
  await preview.screenshot({path:output+'/photo-clock.png'});
  assert.match(await preview.locator('.today').innerText(),/High 28°.*Low 18°/);
  assert.match(await preview.locator('.rain').innerText(),/Rain 35%/);
@@ -158,8 +162,10 @@ try {
  await preview.reload();await preview.locator('.current strong').waitFor();
  const backdrop=await preview.locator('.backdrop').elementHandle();
  const firstPhoto=await preview.locator('.backdrop').getAttribute('src');
+ const clockBeforeRotation=await preview.locator('.horizon time').getAttribute('aria-label');
  await preview.clock.fastForward(16000);await preview.locator('.days section').first().waitFor();
  assert.equal(await backdrop.evaluate(el=>el===document.querySelector('.backdrop')),true,'rotation keeps the same background element');
+ assert.equal(await preview.locator('.horizon time').getAttribute('aria-label'),clockBeforeRotation,'rotating overlays cannot change timezone or time format');
  assert.equal(await preview.locator('.backdrop').getAttribute('src'),firstPhoto,'overlay rotation does not advance or restart photos');
  assert.match(await preview.locator('.source').innerText(),/Boston/,'forecast inherits the Photo clock location');
  await preview.clock.fastForward(15000);await preview.locator('.current strong').waitFor();
@@ -222,5 +228,5 @@ try {
  await device.waitForFunction(()=>!document.querySelector('.horizon')?.hasAttribute('data-holiday'));
  assert.equal(await device.locator('.seasonal-webs svg').count(),0);
  assert.deepEqual(errors,[]);
- console.log('PASS: shared weather location, continuous slideshow across automatic and manual screen changes, per-screen overlays, three future days, photo backdrop, mobile editor, draft isolation, publishing, rotation and widget preservation.');
+ console.log('PASS: shared timezone and clock format across views, shared weather location, continuous slideshow across automatic and manual screen changes, per-screen overlays, three future days, photo backdrop, mobile editor, draft isolation, publishing, rotation and widget preservation.');
 } catch(error){if(browser)for(const context of browser.contexts())for(const page of context.pages())console.error({url:page.url(),body:(await page.locator('body').innerText().catch(()=>'' )).slice(0,1500)});throw error;} finally {await browser?.close();server.kill();await new Promise(r=>server.once('exit',r));await rm(dir,{recursive:true,force:true});}

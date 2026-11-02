@@ -27,8 +27,14 @@ export function newPresetSettings(): PresetSettings {
   };
 }
 export interface SharedPreferences {
+  clock?: Widget['settings'];
   weather: Widget['settings'];
   photos: Widget['settings'];
+}
+export function surfaceClock(layout: Layout): Widget['settings'] {
+  return layout.preferences?.clock || layout.presets?.everyday?.clock
+    || layout.widgets.find(w=>w.type==='clock')?.settings
+    || layout.presets?.forecast?.clock || newPresetSettings().clock;
 }
 // The first configured screen supplies the shared location. Existing background
 // selections are combined so neither screen's selected photos are lost.
@@ -43,14 +49,15 @@ export function sharedPreferences(layout: Layout): SharedPreferences {
   }
   const defaults = newPresetSettings();
   return {
+    clock: {...surfaceClock(layout)},
     weather: {...(weather.find(s=>Number.isFinite(s?.latitude)&&Number.isFinite(s?.longitude)&&s?.location) || weather.find(Boolean) || defaults.weather)},
     photos: {...(photos.find(s=>s.photoIds?.length) || photos[0] || defaults.photos), photoIds:[...new Set(photos.flatMap(s=>s.photoIds || []))]},
   };
 }
-export function withSurfaceWeather(layout: Layout, widget: Widget): Widget {
-  return widget.type==='weather'
-    ? {...widget,settings:{...sharedPreferences(layout).weather,title:widget.settings.title}}
-    : widget;
+export function withSurfacePreferences(layout: Layout, widget: Widget): Widget {
+  if(widget.type==='weather')return {...widget,settings:{...sharedPreferences(layout).weather,title:widget.settings.title}};
+  if(widget.type==='clock')return {...widget,settings:{...widget.settings,...surfaceClock(layout),title:widget.settings.title}};
+  return widget;
 }
 export function layoutPhotoIds(layout: Layout): string[] {
   return [...new Set([...layout.widgets.flatMap(w=>w.settings.photoIds || []),
@@ -104,7 +111,7 @@ export function initialEinkLayout(): Layout {
 }
 export function asEink(layout: Layout): Layout {
   const widgets = layout.widgets.filter(widget => widget.type !== 'photos');
-  return { version: 1, preferences:{weather:sharedPreferences(layout).weather,photos:newPresetSettings().photos}, theme: { ...einkTheme(), panel: layout.theme.panel || { width: 800, height: 480 } }, widgets: widgets.length ? widgets : initialEinkLayout().widgets };
+  return { version: 1, preferences:{clock:{...surfaceClock(layout)},weather:sharedPreferences(layout).weather,photos:newPresetSettings().photos}, theme: { ...einkTheme(), panel: layout.theme.panel || { width: 800, height: 480 } }, widgets: widgets.length ? widgets : initialEinkLayout().widgets };
 }
 export function asNormal(layout: Layout): Layout {
   const widgets = layout.widgets.filter(widget => widget.type !== 'events');

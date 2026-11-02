@@ -11,19 +11,21 @@
   import Photos from './lib/Photos.svelte';
   import Icon from './lib/Icon.svelte';
   import WeatherSettings from './lib/WeatherSettings.svelte';
+  import ClockSettings from './lib/ClockSettings.svelte';
   import SeasonalSettings from './lib/SeasonalSettings.svelte';
   import DoorSettings from './lib/DoorSettings.svelte';
   import DoorAlert from './lib/DoorAlert.svelte';
   import { editorLocationURL, readEditorLocation, type EditorLocation } from './lib/editor-navigation';
   import { editorPB as pb, photoUrls, errorMessage, type RecordModel } from './lib/pb';
   import EinkStage from './lib/EinkStage.svelte';
-  import { newPresetSettings, sharedPreferences, type PresetView, initialLayout, asEink, asNormal, panelOf, einkSizes, newWidget, freePosition, overlaps, layoutTextIsEink, type Layout, type WidgetType } from './lib/layout';
+  import { newPresetSettings, sharedPreferences, surfaceClock, type PresetView, initialLayout, asEink, asNormal, panelOf, einkSizes, newWidget, freePosition, overlaps, layoutTextIsEink, type Layout, type WidgetType } from './lib/layout';
   let { workspace }: { workspace: PageData['workspace'] } = $props();
   let user = $state(pb.authStore.record);
   let surfaces = $state<RecordModel[]>([]); let surfaceId = $state(''); let title = $state('');
   const route = $derived(readEditorLocation(page.url));
   function prepareLayout(next:Layout):Layout {
     next.preferences ??= sharedPreferences(next);
+    next.preferences.clock ??= {...surfaceClock(next)};
     if(next.theme.horizonView==='rotate'){
       next.theme.rotateScreens ??= true;
       next.theme.horizonView='everyday';
@@ -261,7 +263,7 @@
         {:else if selected}
           {#if selected.type === 'photos'}<label class="checkbox"><input type="checkbox" checked={selected.settings.holidayArtwork !== false} onchange={e=>{selected.settings.holidayArtwork=e.currentTarget.checked;}} /> Seasonal photo surround</label>{/if}
           <label>Title<input maxlength="100" bind:value={selected.settings.title} /></label><fieldset><legend>Position & size</legend><div class="dimensions">{#each [['x','Column',12],['y','Row',8],['w','Width',12],['h','Height',8]] as [key,label,max]}<label>{label}<input type="number" min="1" {max} value={selected[key as 'x'|'y'|'w'|'h']+(key==='x'||key==='y'?1:0)} onchange={e=>resize(key as 'x'|'y'|'w'|'h',e)} /></label>{/each}</div></fieldset>
-          {#if selected.type==='clock'}<label>Timezone<input placeholder="America/New_York" bind:value={selected.settings.timezone} /></label><p class="hint">Use an IANA timezone, such as Europe/London.</p><label>Time format<select bind:value={selected.settings.format}><option value="12">12 hour</option><option value="24">24 hour</option></select></label>
+          {#if selected.type==='clock'}<ClockSettings bind:settings={layout.preferences!.clock!}/>
           {:else if selected.type==='note'}<label>Event date (optional)<input type="date" bind:value={selected.settings.date}/></label><label>Message<textarea rows="7" maxlength="4000" bind:value={selected.settings.text}></textarea></label>
           {:else if selected.type==='weather'}{#key selected.id}<WeatherSettings bind:settings={layout.preferences!.weather}/>{/key}
           {:else if selected.type==='countdown'}<label>Count down to<input type="date" bind:value={selected.settings.target} /></label>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { Layout } from './layout';
-  import { overlaps, withSurfaceWeather } from './layout';
+  import { overlaps, withSurfacePreferences } from './layout';
   import { gridPitch, moveBox, pointerCells, resizeBox, type Box, type ResizeAxis } from './geometry';
   import EinkWidget from './EinkWidget.svelte';
   let { layout, mode = 'display', label = 'E-ink panel', embedded = false, width, height, selected = '', onselect, onmessage }: {
@@ -89,7 +89,7 @@
   {#each layout.widgets as widget (widget.id)}
     {@const position = interaction?.id === widget.id && ghost ? ghost : widget}
     <section class:editor={Boolean(onselect)} class:selected={selected === widget.id} class:manipulating={interaction?.id === widget.id} class:invalid={interaction?.id === widget.id && invalid} style:grid-column={`${position.x + 1} / span ${position.w}`} style:grid-row={`${position.y + 1} / span ${position.h}`} aria-label={widget.settings.title}>
-      <EinkWidget widget={withSurfaceWeather(layout,widget)} {now} {mode} />
+      <EinkWidget widget={withSurfacePreferences(layout,widget)} {now} {mode} />
       {#if onselect}
         <button type="button" class="move" aria-label={`Select ${widget.settings.title}`} aria-pressed={selected === widget.id} onpointerdown={event => begin(event, widget.id)} onclick={() => onselect?.(widget.id)} ondragstart={event => event.preventDefault()}>
         </button>

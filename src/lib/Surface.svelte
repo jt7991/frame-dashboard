@@ -3,7 +3,7 @@
   import Horizon from './Horizon.svelte';
   import WidgetView from './Widget.svelte';
   import SeasonalEffects from './SeasonalEffects.svelte';
-  import { themeStyle, withSurfaceWeather, type Layout } from './layout';
+  import { themeStyle, withSurfacePreferences, type Layout } from './layout';
   import EinkStage from './EinkStage.svelte';
   import { einkFrame, einkStageSize } from './eink';
   import './eink.css';
@@ -40,7 +40,7 @@
 <main class="display eink" data-eink="true" style={`--eink-width:${eink.width}px;--eink-height:${eink.height}px`} aria-label={label}>
   {#each layout.widgets as widget (widget.id)}
     <section style:grid-column={`${widget.x+1} / span ${widget.w}`} style:grid-row={`${widget.y+1} / span ${widget.h}`} aria-label={widget.settings.title}>
-      <WidgetView widget={withSurfaceWeather(layout,widget)} {urls} season={layout.theme.holiday || 'none'} weatherMode={mode} eink />
+      <WidgetView widget={withSurfacePreferences(layout,widget)} {urls} season={layout.theme.holiday || 'none'} weatherMode={mode} eink />
     </section>
   {/each}
 </main>
@@ -52,7 +52,7 @@
     <main class="display" style={themeStyle(layout)} aria-label={label}>
       {#each layout.widgets as widget (widget.id)}
         <section style:grid-column={`${widget.x+1} / span ${widget.w}`} style:grid-row={`${widget.y+1} / span ${widget.h}`} aria-label={widget.settings.title}>
-          <WidgetView widget={withSurfaceWeather(layout,widget)} {urls} season={layout.theme.holiday || 'none'} weatherMode={mode} onforecast={()=>openForecast({widget:withSurfaceWeather(layout,widget)})}/>
+          <WidgetView widget={withSurfacePreferences(layout,widget)} {urls} season={layout.theme.holiday || 'none'} weatherMode={mode} onforecast={()=>openForecast({widget:withSurfacePreferences(layout,widget)})}/>
         </section>
       {/each}
       <SeasonalEffects theme={layout.theme} motion={!forecastOpen}/>

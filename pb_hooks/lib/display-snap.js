@@ -195,7 +195,9 @@ function handle(e) {
     const layout = readLayout(publication);
     if (!layout || !Array.isArray(layout.widgets)) return send(e, 200, messagePage('Nothing published yet', 'Open this surface in the editor and press Publish.'));
     if(layout.preferences)layout.widgets=layout.widgets.map(widget=>widget.type==='weather'
-      ? {...widget,settings:{...layout.preferences.weather,title:widget.settings.title}} : widget);
+      ? {...widget,settings:{...layout.preferences.weather,title:widget.settings.title}}
+      : widget.type==='clock' && layout.preferences.clock
+        ? {...widget,settings:{...widget.settings,...layout.preferences.clock,title:widget.settings.title}} : widget);
     const query = e.request.url.query();
     const size = page.panelSize(layout, { w: query.get('w') || '', h: query.get('h') || '' });
     let token = '';

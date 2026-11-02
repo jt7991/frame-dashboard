@@ -90,12 +90,13 @@ function validateLayout(layout) {
   }
   if (layout.preferences !== undefined) {
     const shared=layout.preferences;
-    if (!shared || typeof shared!=='object' || Array.isArray(shared) || Object.keys(shared).some(key=>!['weather','photos'].includes(key))) fail('Invalid shared preferences.');
+    if (!shared || typeof shared!=='object' || Array.isArray(shared) || Object.keys(shared).some(key=>!['clock','weather','photos'].includes(key))) fail('Invalid shared preferences.');
     const selection=shared.photos?.photoIds;
     // Two legacy 200-photo selections can become one continuous background.
     if(!Array.isArray(selection)||selection.length>400||!selection.every(id=>/^[a-z0-9]{15}$/.test(id)))fail('Invalid shared photo selection.');
     const widgets=[{id:'shared-weather',type:'weather',x:0,y:0,w:4,h:4,settings:shared.weather},
       {id:'shared-photos',type:'photos',x:4,y:0,w:4,h:4,settings:{...shared.photos,photoIds:[]}}];
+    if(shared.clock!==undefined)widgets.push({id:'shared-clock',type:'clock',x:8,y:0,w:4,h:4,settings:shared.clock});
     if(eink && shared.photos?.photoIds?.length) fail('Photos are not available on an e-ink surface.');
     validateLayout({version:1,theme:{...layout.theme,kind:undefined},widgets});
     for(const id of selection)if(!photoIds.includes(id))photoIds.push(id);

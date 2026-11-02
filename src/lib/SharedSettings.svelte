@@ -1,10 +1,12 @@
 <script lang="ts">
   import WeatherSettings from './WeatherSettings.svelte';
+  import ClockSettings from './ClockSettings.svelte';
   import type { SharedPreferences } from './layout';
   let { preferences=$bindable(), photos, urls, background=true }: { preferences:SharedPreferences;photos:{id:string;caption?:string}[];urls:Record<string,string>;background?:boolean }=$props();
 </script>
 <details class="shared-settings" open>
   <summary>Shared preferences · all screens</summary>
+  {#if preferences.clock}<ClockSettings bind:settings={preferences.clock}/>{/if}
   <WeatherSettings bind:settings={preferences.weather}/>
   {#if background}
     <fieldset><legend>Continuous photo slideshow</legend>

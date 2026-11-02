@@ -13,7 +13,7 @@ test('PocketBase migrates existing drafts and publications without losing overla
   assert.ok(resolve(dir).startsWith(prefix));
   const old=resolve(dir,'old-migrations');await mkdir(old);
   const filename='1793630000_shared_preferences.js';
-  for(const file of await readdir('pb_migrations'))if(file!==filename)await copyFile(resolve('pb_migrations',file),resolve(old,file));
+  for(const file of await readdir('pb_migrations'))if(file!==filename && file!=='1793630100_shared_clock.js')await copyFile(resolve('pb_migrations',file),resolve(old,file));
   const binary=resolve('.tools/pocketbase'),origin='http://127.0.0.1:18094',password=randomBytes(24).toString('hex');
   const options=migrations=>['--dir='+resolve(dir,'data'),'--migrationsDir='+migrations,'--hooksDir='+resolve('pb_hooks')];
   const init=spawnSync(binary,['superuser','create','admin@example.test',password,...options(old)],{encoding:'utf8',windowsHide:true});
@@ -44,6 +44,8 @@ test('PocketBase migrates existing drafts and publications without losing overla
     layout.presets={everyday:newPresetSettings(),forecast:newPresetSettings()};
     Object.assign(layout.presets.everyday.weather,{latitude:42.36,longitude:-71.07,location:'Boston',unit:'fahrenheit'});
     layout.presets.everyday.photos.photoIds=[photoIds[0]];layout.presets.forecast.photos.photoIds=[photoIds[1]];
+    layout.presets.everyday.clock.timezone='America/New_York';
+    layout.presets.forecast.clock.timezone='Pacific/Honolulu';
     layout.presets.forecast.positions={clock:{x:4,y:2,scale:.75,align:'right'}};
     const surface=await editor.collection('dashboards').create({owner:user.id,title:'Existing frame',draft:layout});
     await editor.send('/api/frame/publish/'+surface.id,{method:'POST'});
@@ -59,7 +61,10 @@ test('PocketBase migrates existing drafts and publications without losing overla
     assert.deepEqual(draft.preferences,expected);
     assert.deepEqual(draft.widgets,layout.widgets);assert.deepEqual(draft.presets,layout.presets);
     assert.deepEqual(publication.layout.presets,before.layout.presets,'unpublished clock changes remain private');
-    assert.equal(publication.revision,before.revision+1);
+    assert.equal(publication.layout.preferences.clock.timezone,'America/New_York');
+    assert.equal(publication.layout.preferences.clock.format,'12');
+    assert.equal(draft.preferences.clock.format,'24');
+    assert.equal(publication.revision,before.revision+2);
     assert.equal(publication.layout.theme.horizonView,'everyday');assert.equal(publication.layout.theme.rotateScreens,true);
     assert.deepEqual([...publication.photos].sort(),[...before.photos].sort());
     for(const id of photoIds)await device.collection('photos').getOne(id);
