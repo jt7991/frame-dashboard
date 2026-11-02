@@ -11,8 +11,8 @@ export function errorMessage(error: unknown): string {
   }
   return 'Something went wrong. Please try again.';
 }
-export async function photoUrls(pb: PocketBase, photos: RecordModel[], thumb = '1920x1080') {
+export async function photoUrls(pb: PocketBase, photos: RecordModel[], thumb = '1920x1080', signal?: AbortSignal) {
   if (!photos.length) return {} as Record<string, string>;
-  const token = await pb.files.getToken({ requestKey: null });
+  const token = await pb.files.getToken({ requestKey: null, signal });
   return Object.fromEntries(photos.map(photo => [photo.id, pb.files.getURL(photo, photo.image, { thumb, token })]));
 }

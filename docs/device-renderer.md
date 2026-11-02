@@ -30,6 +30,8 @@ Weather retains real backend authorization, selected coordinates, units, caching
 
 ## App deployments versus content publishing
 
+Display refreshes have a shared 15-second deadline covering device authentication, publication, photo metadata and protected-file tokens. A stalled request releases the refresh lock; failed refreshes with a cached layout retry every ten seconds, while healthy polling stays once per minute. Returning online or making the app visible triggers an immediate refresh. The offline badge offers **Retry now** and remains visible until a complete refresh succeeds. Local backup-cache failures do not turn a successful refresh into an offline state. Permanent 401/403 responses still clear pairing and cached content. `npm run test:display-recovery` checks these paths against a disposable local PocketBase database; use `PLAYWRIGHT_CHANNEL=msedge` for an installed Edge browser.
+
 Publication subscriptions and the existing 60-second fallback update content. Each Vite build also produces a unique build ID, HTML meta marker and `/version.json` asset manifest.
 
 The production app checks after 15 seconds and then every 60 seconds, with a five-second confirmation for a new release. Before offering a refresh it verifies matching HTML, backend health, successful same-origin JS/CSS responses and an unchanged release manifest. Failed/offline/mixed-deployment checks leave the running page alone. Hidden pages pause checks. Requests time out and are cancelled on teardown.

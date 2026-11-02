@@ -14,36 +14,47 @@
   let urls = $state<Record<string,string>>({});
   let message = $state('Connecting to your surface…');
   let stale = $state(false);
+  let refreshing = $state(false);
+  let retry = $state<() => void>(() => {});
   let alertsReady = $state(false);
   let revoked = false;
   onMount(() => {
     const removeLinkGuard = guardKioskLinks(document);
     let disposed = false;
-    let unsubscribe: (() => void) | undefined;
-    let loading = false;
+    let unsubscribe: (() => Promise<void>) | undefined;
+    let request: AbortController | undefined;
+    let lastAttempt = 0;
     const cacheKey = () => `frame-layout-${pb.authStore.record?.id || 'none'}`;
     async function load() {
-      if (loading || disposed || revoked || !pb.authStore.record) return;
-      loading = true;
+      if (refreshing || disposed || revoked || !pb.authStore.record) return;
+      refreshing = true; lastAttempt = Date.now();
+      const controller = new AbortController(); request = controller;
+      const timeout = setTimeout(() => controller.abort(), 15000);
+      const options = { signal: controller.signal, requestKey: null };
       try {
-        await pb.collection('devices').authRefresh();
-        const publication = await pb.collection('publications').getFirstListItem(pb.filter('dashboard = {:id}', { id: pb.authStore.record!.dashboard }));
+        await pb.collection('devices').authRefresh(options);
+        const publication = await pb.collection('publications').getFirstListItem(pb.filter('dashboard = {:id}', { id: pb.authStore.record!.dashboard }), options);
         const ids = publication.photos as string[];
-        const photos = ids.length ? await pb.collection('photos').getFullList({ filter: ids.map(id => pb.filter('id = {:id}', { id })).join(' || ') }) : [];
-        const nextUrls = await photoUrls(pb, photos);
+        const photos = ids.length ? await pb.collection('photos').getFullList({ ...options, filter: ids.map(id => pb.filter('id = {:id}', { id })).join(' || ') }) : [];
+        const nextUrls = await photoUrls(pb, photos, '1920x1080', controller.signal);
         if (disposed) return;
         layout = publication.layout as Layout; urls = nextUrls; stale = false; message = '';
-        localStorage.setItem(cacheKey(), JSON.stringify(layout));
+        // A local backup failure must never relabel a successful server refresh as offline.
+        try { localStorage.setItem(cacheKey(), JSON.stringify(layout)); } catch { /* Keep the freshly loaded layout. */ }
       } catch (error) {
+        if (disposed) return;
         const status = (error as { status?: number }).status;
         if (status === 401 || status === 403) {
-          localStorage.removeItem(cacheKey()); pb.authStore.clear(); layout = null; urls = {}; revoked = true;
+          try { localStorage.removeItem(cacheKey()); } catch { /* Revocation still clears the active display. */ }
+          // Drop shared display subscriptions before clearing their authorization.
+          await pb.realtime.unsubscribe().catch(() => {}); unsubscribe = undefined;
+          pb.authStore.clear(); layout = null; urls = {}; revoked = true;
           message = 'Display access expired or was revoked. Create a new display link in the editor.';
         } else {
           stale = Boolean(layout);
           message = status === 404 ? 'Nothing published yet. Open this surface in the editor and press Publish.' : 'Unable to connect. Retrying automatically.';
         }
-      } finally { loading = false; }
+      } finally { clearTimeout(timeout); if (request === controller) request = undefined; refreshing = false; }
     }
     async function start() {
       const hashParams = new URLSearchParams(location.hash.slice(1));
@@ -63,20 +74,30 @@
         try { const cached = localStorage.getItem(cacheKey()); if (cached) layout = JSON.parse(cached); } catch { /* A bad local cache must not prevent connecting. */ }
         await load();
         if (disposed || revoked) return;
-        try { unsubscribe = await pb.collection('publications').subscribe('*', () => void load()); }
+        try {
+          const remove = await pb.collection('publications').subscribe('*', () => void load());
+          if (disposed || revoked) void remove().catch(() => {}); else unsubscribe = remove;
+        }
         finally { if (!disposed) alertsReady = true; }
       } catch (error) { if (!disposed) message = errorMessage(error); }
     }
+    retry = () => void load();
+    function resume() { if (!document.hidden) void load(); }
     void start();
-    const timer = setInterval(() => void load(), 60000);
-    return () => { disposed = true; clearInterval(timer); unsubscribe?.(); removeLinkGuard(); };
+    const timer = setInterval(() => { if (stale || Date.now() - lastAttempt >= 60000) void load(); }, 10000);
+    window.addEventListener('online', resume);
+    document.addEventListener('visibilitychange', resume);
+    return () => {
+      disposed = true; request?.abort(); clearInterval(timer); void unsubscribe?.().catch(() => {}); removeLinkGuard();
+      window.removeEventListener('online', resume); document.removeEventListener('visibilitychange', resume);
+    };
   });
 </script>
 
 <svelte:head><title>Frame Dashboard · Display</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
 {#if layout}
   <Surface {layout} {urls} />
-  {#if stale}<div class="connection" class:eink={eink || layout.theme.kind === 'eink'} role="status">Offline · showing last saved layout</div>{/if}
+  {#if stale}<div class="connection" class:eink={eink || layout.theme.kind === 'eink'} role="status"><span>Offline · showing last saved layout</span><button onclick={retry} disabled={refreshing}>{refreshing ? 'Retrying…' : 'Retry now'}</button></div>{/if}
 {:else}
   <main class="waiting" class:eink><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8m-4-4v4"/></svg><h1>Your surface lives here.</h1><p role="status">{message}</p></main>
 {/if}
@@ -87,7 +108,11 @@
   .waiting svg { color:#80d9cb; margin-bottom:16px; }
   h1 { font-size:32px; font-weight:500; margin:0; }
   p { max-width:46ch; line-height:1.6; color:#d6e3e8; }
-  .connection { position:fixed; bottom:12px; right:12px; background:#fff; color:#173746; padding:8px 14px; border-radius:6px; font-size:13px; }
+  .connection { position:fixed; bottom:12px; right:12px; max-width:calc(100vw - 24px); background:#fff; color:#173746; padding:8px 14px; border-radius:6px; font-size:13px; display:flex;align-items:center;gap:12px;flex-wrap:wrap; }
+  .connection button { font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;padding:6px 10px;min-height:36px;cursor:pointer; }
+  .connection button:focus-visible { outline:2px solid currentColor;outline-offset:3px; }
+  .connection button:disabled { cursor:default;opacity:.65; }
+  @media(pointer:coarse) { .connection button { min-height:44px; } }
   .waiting.eink { background:#fff; color:#000; }
   .waiting.eink svg, .waiting.eink p { color:#000; }
   .connection.eink { background:#fff; color:#000; border:2px solid #000; border-radius:0; }
