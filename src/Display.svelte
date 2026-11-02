@@ -1,12 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import PocketBase, {BaseAuthStore} from 'pocketbase';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import Surface from './lib/Surface.svelte';
   import DoorAlert from './lib/DoorAlert.svelte';
   import { guardKioskLinks } from './lib/kiosk-links';
-  import { displayPB as pb, photoUrls, errorMessage } from './lib/pb';
+  import { displayPB as pb, errorMessage, type RecordModel } from './lib/pb';
   import { einkFrame } from './lib/eink';
   import type { Layout } from './lib/layout';
   import {abortable} from './lib/abortable';
@@ -35,32 +34,20 @@
       const timeout = setTimeout(() => controller.abort(), 15000);
       const options = { signal: controller.signal, requestKey: null };
       const device=pb.authStore.record;
-      // A timed-out auth response must not overwrite newer pairing/session data.
-      const client=new PocketBase(pb.baseURL,new BaseAuthStore());
-      client.authStore.save(pb.authStore.token,device);
       const run=<T,>(operation:()=>Promise<T>)=>abortable(operation,controller.signal);
-      let stage='Checking display access';
+      const stage='Updating display';
       try {
-        await run(()=>client.collection('devices').authRefresh(options));
-        stage='Loading the published layout';
-        const publication = await run(()=>client.collection('publications').getFirstListItem(client.filter('dashboard = {:id}', { id: device.dashboard }), options));
-        const ids = publication.photos as string[];
-        stage='Loading photos';
-        // Device permissions already restrict this list to its published photos.
-        // A long OR filter exceeds PocketBase's expression limit on larger slideshows.
-        const selected=new Set(ids);
-        const photos = ids.length ? (await run(()=>client.collection('photos').getFullList({ ...options, batch:100, sort:'id', fields:'id,image,collectionId,collectionName' }))).filter(photo=>selected.has(photo.id)) : [];
-        stage='Refreshing photo access';
-        const nextUrls = await run(()=>photoUrls(client, photos, '1920x1080', controller.signal));
+        const snapshot=await run(()=>pb.send<{revision:number;layout:Layout;photos:RecordModel[];token:string;fileToken:string}>('/api/frame/display',{...options,method:'GET',cache:'no-store'}));
         if (disposed || controller.signal.aborted || pb.authStore.record?.id!==device.id) return;
-        pb.authStore.save(client.authStore.token,client.authStore.record);
-        layout = publication.layout as Layout; urls = nextUrls; stale = false; syncFailure = ''; message = '';
+        const nextUrls=Object.fromEntries(snapshot.photos.map(photo=>[photo.id,pb.files.getURL(photo,photo.image,{thumb:'1920x1080',token:snapshot.fileToken})]));
+        pb.authStore.save(snapshot.token,device);
+        layout = snapshot.layout; urls = nextUrls; stale = false; syncFailure = ''; message = '';
         // A local backup failure must never relabel a successful server refresh as offline.
         try { localStorage.setItem(cacheKey(), JSON.stringify(layout)); } catch { /* Keep the freshly loaded layout. */ }
       } catch (error) {
         if (disposed || pb.authStore.record?.id!==device.id) return;
         const status = (error as { status?: number }).status;
-        if (status === 401 || (status === 403 && stage==='Checking display access')) {
+        if (status === 401 || status === 403) {
           try { localStorage.removeItem(cacheKey()); } catch { /* Revocation still clears the active display. */ }
           // Drop shared display subscriptions before clearing their authorization.
           await run(()=>pb.realtime.unsubscribe()).catch(() => {}); unsubscribe = undefined;

@@ -46,10 +46,24 @@ test('PocketBase ownership, draft isolation, publishing, protected photos and de
     assert.equal(result.revision,1);
     let publication=await device.collection('publications').getFirstListItem('');
     assert.equal(publication.layout.widgets[0].settings.title,'Time');
+    const frameResponse=await fetch(admin.baseURL+'/api/frame/display',{headers:{Authorization:device.authStore.token}});
+    assert.equal(frameResponse.status,200);
+    assert.equal(frameResponse.headers.get('cache-control'),'private, no-store','session tokens and private layouts must not be proxy cached');
+    const frame=await frameResponse.json();
+    assert.equal(frame.layout.widgets[0].settings.title,'Time');
+    assert.deepEqual(frame.photos,[]);
+    assert.equal(frame.fileToken,'');
+    assert.equal(frame.revision,1);
+    const renewedDevice=new PocketBase(admin.baseURL);renewedDevice.authStore.save(frame.token,device.authStore.record);
+    assert.equal((await renewedDevice.send('/api/frame/display')).revision,1,'snapshot renews the same device session without auth-refresh');
+    await assert.rejects(()=>anonymous.send('/api/frame/display'),reason=>reason.status===401);
+    await assert.rejects(()=>editor.send('/api/frame/display'),reason=>[401,403].includes(reason.status));
+    await assert.rejects(()=>stranger.send('/api/frame/display'),reason=>[401,403].includes(reason.status));
     const next=layout();next.widgets[0].settings.title='Draft change';
     await editor.collection('dashboards').update(surface.id,{draft:next});
     publication=await device.collection('publications').getOne(publication.id);
     assert.equal(publication.layout.widgets[0].settings.title,'Time','draft must not leak');
+    assert.equal((await device.send('/api/frame/display')).layout.widgets[0].settings.title,'Time','snapshot never returns an unpublished draft');
     const painted=await snapshot('mode=eink&email='+encodeURIComponent(credentials.email)+'&password='+encodeURIComponent(credentials.password));
     assert.equal(painted.status,200);
     assert.match(painted.headers.get('content-type')||'',/text\/html/);
@@ -92,10 +106,16 @@ test('PocketBase ownership, draft isolation, publishing, protected photos and de
     assert.match(photoHtml,/grayscale\(1\)/);
     assert.equal(photoHtml.includes(credentials.password),false);
     const deviceToken=await device.files.getToken();assert.equal((await fetch(device.files.getURL(photo,photo.image,{token:deviceToken}))).status,200);
+    const photoFrame=await device.send('/api/frame/display');
+    assert.deepEqual(photoFrame.photos.map(p=>p.id),[photo.id]);
+    assert.deepEqual(Object.keys(photoFrame.photos[0]).sort(),['collectionId','collectionName','id','image']);
+    assert.equal((await fetch(device.files.getURL(photoFrame.photos[0],photoFrame.photos[0].image,{token:photoFrame.fileToken}))).status,200,'snapshot token opens its own published photos');
+    assert.equal((await fetch(device.files.getURL(foreignPhoto,foreignPhoto.image,{token:photoFrame.fileToken}))).status,404,'snapshot file token cannot open another owner’s photos');
     await assert.rejects(()=>editor.collection('photos').delete(photo.id),'published photos cannot be removed');
     const second=await editor.collection('dashboards').create({owner:owner.id,title:'Office',draft:layout()});
     await editor.send('/api/frame/publish/'+second.id,{method:'POST'});
     const secondPub=await editor.collection('publications').getFirstListItem(editor.filter('dashboard = {:id}',{id:second.id}));
+    assert.equal((await device.send('/api/frame/display',{query:{dashboard:second.id}})).revision,photoFrame.revision,'client input cannot select another surface snapshot');
     await assert.rejects(()=>device.collection('publications').getOne(secondPub.id),'a paired device must not read another surface');
     // Cached fixtures exercise real hook authorization without contacting a live weather service.
     const cachedWeather=await admin.collection('weather_cache').create({key:'forecast-v2:51.5074:-0.1278:celsius',payload:{temperature:12,feelsLike:11,code:2,isDay:true,wind:10,observedAt:Date.now(),timezone:'Europe/London',days:[]},fetchedAt:Date.now(),retryAt:0,touchedAt:Date.now()});
@@ -227,6 +247,8 @@ test('PocketBase ownership, draft isolation, publishing, protected photos and de
     await editor.send('/api/frame/publish/'+surface.id,{method:'POST'});
     assert.equal((await editor.send('/api/frame/devices/'+surface.id,{method:'POST'})).eink, false, 'publishing the color draft returns to the browser link');
     await assert.rejects(()=>device.collection('devices').authRefresh(),'revoked devices must lose access');
+    await assert.rejects(()=>device.send('/api/frame/display'),reason=>reason.status===401,'snapshot rejects revoked credentials rather than returning cached data');
+    assert.equal((await fetch(device.files.getURL(photoFrame.photos[0],photoFrame.photos[0].image,{token:photoFrame.fileToken}))).status,404,'revocation also invalidates snapshot photo access');
     await assert.rejects(()=>device.collection('publications').getOne(publication.id));
     console.log('API security smoke checks passed.');
   }catch(error){console.error(logs.slice(-10000));throw error;}

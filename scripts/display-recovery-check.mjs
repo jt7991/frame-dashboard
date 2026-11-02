@@ -42,87 +42,96 @@ try {
  await context.addInitScript(()=>{
   const original=Storage.prototype.setItem;
   Storage.prototype.setItem=function(key,value){
+   if(key==='frame-display')window.authSaves=(window.authSaves||0)+1;
    if(key==='frame-display' && window.blockAuthPersistence)throw new DOMException('Test: auth storage is full','QuotaExceededError');
    if(key.startsWith('frame-layout-'))throw new DOMException('Test: local cache is full','QuotaExceededError');
    return original.call(this,key,value);
   };
  });
- const page=await context.newPage(),errors=[],photoQueries=[];
- await page.route('**/api/collections/photos/records*',route=>{photoQueries.push(new URL(route.request().url()));return route.continue();});page.on('pageerror',e=>errors.push(e.message));
+ const page=await context.newPage(),errors=[];
+ const requests={snapshots:0,authRefresh:0,photoLists:0,fileTokens:0};
+ page.on('pageerror',error=>errors.push(error.message));
+ page.on('request',request=>{
+  const path=new URL(request.url()).pathname;
+  if(path==='/api/frame/display')requests.snapshots++;
+  if(path.endsWith('/devices/auth-refresh'))requests.authRefresh++;
+  if(path==='/api/collections/photos/records')requests.photoLists++;
+  if(path==='/api/files/token')requests.fileTokens++;
+ });
+ // Reproduce the failing access-check service: healthy display sync must not use it.
+ await page.route('**/api/collections/devices/auth-refresh',route=>route.fulfill({status:503,contentType:'application/json',body:'{"status":503,"message":"Auth refresh unavailable"}'}));
  const now=Date.now();await page.clock.install({time:new Date(now)});await page.clock.pauseAt(new Date(now+1000));
  await page.goto(origin+'/display#'+new URLSearchParams({email:pairing.email,password:pairing.password}));
  await page.getByRole('main',{name:'Published dashboard'}).waitFor();
- await page.evaluate(()=>document.fonts.ready);
- assert.equal(await page.locator('.connection').count(),0,'a successful refresh must stay online when only the backup cache is full');
-
- assert.ok(photoQueries.length>=2,'large photo selections load in bounded pages');
- assert.equal(photoQueries.some(url=>url.searchParams.has('filter')),false,'photo lookup relies on device authorization instead of a long OR filter');
- const refreshedFiles=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/files/token' && response.status()===200);
+ await page.waitForFunction(()=>document.querySelector('.photo-mat img')?.naturalWidth>0);
+ assert.equal(await page.locator('.connection').count(),0,'initial sync succeeds with full cache and broken auth-refresh');
+ assert.equal(requests.snapshots,1,'one request provides layout, all 150 photos and access tokens');
+ for(let minute=0;minute<30;minute++){
+  const before=await page.evaluate(()=>window.authSaves||0);
+  const refreshed=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/frame/display' && response.status()===200);
+  await page.clock.runFor(60001);await refreshed;
+  await page.waitForFunction(count=>(window.authSaves||0)>count,before);
+  assert.equal(await page.locator('.connection').count(),0,'periodic sync stays online at simulated minute '+(minute+1));
+ }
+ assert.deepEqual({authRefresh:requests.authRefresh,photoLists:requests.photoLists,fileTokens:requests.fileTokens},{authRefresh:0,photoLists:0,fileTokens:0});
+ const beforeQuotaRefresh=await page.evaluate(()=>window.authSaves||0);
+ const refreshed=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/frame/display' && response.status()===200);
  await page.evaluate(()=>{window.blockAuthPersistence=true;window.dispatchEvent(new Event('online'));});
- await refreshedFiles;
- assert.equal(await page.locator('.connection').count(),0,'full auth storage must not turn a successful server refresh into Offline');
+ await refreshed;await page.waitForFunction(count=>(window.authSaves||0)>count,beforeQuotaRefresh);
+ assert.equal(await page.locator('.connection').count(),0,'full auth storage does not interrupt the successful sync');
  await page.evaluate(()=>window.blockAuthPersistence=false);
- let photoFailure=true;
- await page.route('**/api/collections/photos/records*',route=>photoFailure?route.fulfill({status:400,contentType:'application/json',body:'{"status":400,"message":"Photo query rejected"}'}):route.continue());
- await page.evaluate(()=>window.dispatchEvent(new Event('online')));
- await page.locator('.connection').getByText('Loading photos failed (HTTP 400)',{exact:false}).waitFor();
- assert.equal(await page.getByRole('main',{name:'Published dashboard'}).count(),1,'photo sync failure keeps the last complete display');
- await page.setViewportSize({width:390,height:844});
- assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'specific sync errors fit on mobile');
- await page.screenshot({path:output+'/photo-sync-mobile.png'});
- await page.setViewportSize({width:1280,height:720});
- photoFailure=false;await page.clock.runFor(10001);await page.locator('.connection').waitFor({state:'hidden'});
- await page.unroute('**/api/collections/photos/records*');
 
- await context.setOffline(true);await page.clock.runFor(60000);
- await page.locator('.connection').waitFor();
+ await context.setOffline(true);await page.clock.runFor(70001);
+ await page.locator('.connection').getByText('Offline',{exact:false}).waitFor();
  assert.equal(await page.getByRole('main',{name:'Published dashboard'}).count(),1,'network failures retain the useful layout');
  await page.screenshot({path:output+'/offline-desktop.png'});
  await page.setViewportSize({width:390,height:844});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'retry banner fits on mobile');
  await page.screenshot({path:output+'/offline-mobile.png'});
  await page.setViewportSize({width:1280,height:720});
- await context.setOffline(false);
- await page.locator('.connection').waitFor({state:'hidden'});
+ await context.setOffline(false);await page.locator('.connection').waitFor({state:'hidden'});
 
- // Simulate a connection that stalls instead of returning an HTTP error.
+ // Even an adapter that ignores abort cannot leave the retry button locked.
  await page.evaluate(()=>{
-  const original=window.fetch;window.hangAuth=true;window.authAttempts=0;
+  const original=window.fetch;window.hangSync=true;window.syncAttempts=0;
   window.fetch=(input,init)=>{
-   if(String(input).includes('/collections/devices/auth-refresh')){
-    window.authAttempts++;
-    if(window.hangAuth)return new Promise((resolve,reject)=>{
-     // Model a WebView/network adapter that never settles, even after abort.
-     window.finishStalledAuth=()=>resolve(new Response('{"status":401,"message":"Late stale response"}',{status:401,headers:{'Content-Type':'application/json'}}));
+   if(String(input).includes('/api/frame/display')){
+    window.syncAttempts++;
+    if(window.hangSync)return new Promise(resolve=>{
+     window.finishStalledSync=()=>resolve(new Response('{"status":401,"message":"Late stale response"}',{status:401,headers:{'Content-Type':'application/json'}}));
     });
    }
    return original.call(window,input,init);
   };
   window.dispatchEvent(new Event('online'));
  });
- await page.waitForFunction(()=>window.authAttempts>0);
- await page.clock.runFor(15001);await page.locator('.connection').waitFor();
- await page.evaluate(()=>window.hangAuth=false);
- await page.getByRole('button',{name:'Retry now',exact:true}).click();
- await page.locator('.connection').waitFor({state:'hidden'});
- await page.evaluate(()=>window.finishStalledAuth());
- assert.equal(await page.getByRole('main',{name:'Published dashboard'}).count(),1,'a late failed refresh cannot revoke a recovered display');
- assert.ok(await page.evaluate(()=>window.authAttempts)>=2,'a timeout releases the refresh lock so another attempt can succeed');
+ await page.waitForFunction(()=>window.syncAttempts>0);
+ await page.clock.runFor(15001);await page.locator('.connection').getByText('Updating display timed out',{exact:false}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Retry now',exact:true}).isEnabled(),true);
+ await page.evaluate(()=>window.hangSync=false);
+ await page.getByRole('button',{name:'Retry now',exact:true}).click();await page.locator('.connection').waitFor({state:'hidden'});
+ await page.evaluate(()=>window.finishStalledSync());
+ assert.equal(await page.getByRole('main',{name:'Published dashboard'}).count(),1,'a late auth failure cannot revoke the recovered display');
 
- // A real server failure retries automatically without a reboot or network event.
  let fail=true;
- await page.route('**/api/collections/devices/auth-refresh',route=>fail?route.fulfill({status:503,contentType:'application/json',body:'{"code":503,"message":"Test outage"}'}):route.continue());
- await page.evaluate(()=>window.dispatchEvent(new Event('online')));await page.locator('.connection').waitFor();
+ await page.route('**/api/frame/display',route=>fail?route.fulfill({status:429,contentType:'application/json',body:'{"status":429,"message":"Test rate limit"}'}):route.continue());
+ await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+ await page.locator('.connection').getByText('Updating display failed (HTTP 429)',{exact:false}).waitFor();
  fail=false;await page.clock.runFor(10001);await page.locator('.connection').waitFor({state:'hidden'});
- await page.unroute('**/api/collections/devices/auth-refresh');
- // Permanent authorization failures still clear the display and require re-pairing.
- await page.route('**/api/collections/devices/auth-refresh',route=>route.fulfill({status:401,contentType:'application/json',body:'{"code":401,"message":"Test revoked device"}'}));
+ await page.unroute('**/api/frame/display');
+ // A real device revocation is still enforced on the very next read.
+ await editor.collection('devices').delete(pairing.id);
  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
  await page.getByText('Display access expired or was revoked. Create a new display link in the editor.').waitFor();
  assert.equal(await page.getByRole('main',{name:'Published dashboard'}).count(),0);
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('frame-display')||'{}').token||''),'');
+ assert.equal(requests.authRefresh,0,'no access-check renewal calls are made during recovery either');
  assert.deepEqual(errors,[]);
- console.log('Display recovery passed: 150 published photos paginate without long filters; full auth and layout storage stay online; specific sync failure details recover; network return, stalled requests, manual/automatic retry and mobile banner recover correctly; revoked credentials still clear the display.');
+ console.log('Display recovery passed: 30 simulated minutes and 150 protected photos use one snapshot per sync with auth-refresh unavailable; quota errors, stalled responses, retry, network return and rate limits recover; real device revocation clears the screen.');
+
+} catch(error){
+ if(browser)for(const context of browser.contexts())for(const page of context.pages())console.error({displayStatus:await page.locator('.waiting,.connection').allInnerTexts()});
+ throw error;
 } finally {
  await browser?.close();
  const closed=new Promise(resolve=>server.once('close',resolve));server.kill();await closed;

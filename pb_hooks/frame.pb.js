@@ -1,3 +1,25 @@
+// One authenticated read for the frame. No password/auth-refresh round trip is
+// needed before every poll; the middleware still checks the live device record.
+routerAdd('GET','/api/frame/display',(e)=>{
+  let snapshot;
+  e.app.runInTransaction((app)=>{
+    const publication=app.findFirstRecordByFilter('publications','dashboard = {:dashboard} && owner = {:owner}',{
+      dashboard:e.auth.getString('dashboard'),owner:e.auth.getString('owner'),
+    });
+    const selected=new Set(publication.getStringSlice('photos'));
+    const photos=selected.size ? app.findRecordsByFilter('photos','publications_via_photos.id ?= {:publication} && owner = {:owner}','id',200,0,{
+      publication:publication.id,owner:e.auth.getString('owner'),
+    }).filter(photo=>selected.has(photo.id)).map(photo=>({id:photo.id,collectionId:photo.collection().id,collectionName:'photos',image:photo.getString('image')})) : [];
+    snapshot={revision:publication.getInt('revision'),layout:JSON.parse(publication.getString('layout')),photos};
+  });
+  // Renew the existing, verified session in the same response. Protected photo
+  // tokens retain their normal short lifetime and publication access rules.
+  snapshot.token=e.auth.newAuthToken();
+  snapshot.fileToken=snapshot.photos.length ? e.auth.newFileToken() : '';
+  e.response.header().set('Cache-Control','private, no-store');
+  return e.json(200,snapshot);
+},$apis.requireAuth('devices'));
+
 routerAdd('POST', '/api/frame/publish/{id}', (e) => {
   const validate = require(__hooks + '/lib/layout.js').validateLayout;
   const dashboard = e.app.findRecordById('dashboards', e.request.pathValue('id'));
