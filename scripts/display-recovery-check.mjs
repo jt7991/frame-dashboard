@@ -119,6 +119,41 @@ try {
  await page.locator('.connection').getByText('Updating display failed (HTTP 429)',{exact:false}).waitFor();
  fail=false;await page.clock.runFor(10001);await page.locator('.connection').waitFor({state:'hidden'});
  await page.unroute('**/api/frame/display');
+ // A stale deployment can fail before Display mounts. Recover that full-page
+ // error only after the replacement app has passed release/asset validation.
+ const crashed=await context.newPage();
+ let missingModule=true,recoveryNavigations=0;
+ crashed.on('request',request=>{if(request.isNavigationRequest() && request.frame()===crashed.mainFrame())recoveryNavigations++;});
+ await crashed.route(/\/_app\/immutable\/nodes\/3\.[^/]+\.js$/,route=>missingModule
+  ?route.fulfill({status:404,contentType:'application/json',body:'{"message":"Missing app file"}'})
+  :route.continue());
+ const crashTime=Date.now();await crashed.clock.install({time:new Date(crashTime)});await crashed.clock.pauseAt(new Date(crashTime+1000));
+ await crashed.goto(origin+'/display');
+ await crashed.locator('.route-error').waitFor();
+ assert.match(await crashed.locator('.reference').innerText(),/APP-FILE/);
+ assert.equal(await crashed.getByRole('link',{name:'Open editor'}).count(),0,'the frame error page remains a kiosk');
+ await crashed.screenshot({path:output+'/page-error.png'});
+ // The missing file remains unavailable: validation must not reload the page.
+ const firstManifest=crashed.waitForResponse(response=>new URL(response.url()).pathname==='/version.json');
+ await crashed.clock.runFor(15001);await firstManifest;
+ const failedValidation=crashed.waitForResponse(response=>new URL(response.url()).pathname.startsWith('/_app/immutable/nodes/3.') && response.status()===404);
+ await crashed.clock.runFor(5001);await failedValidation;
+ assert.equal(recoveryNavigations,1,'unhealthy app files do not cause a reload');
+ missingModule=false;
+ const healthyManifest=crashed.waitForResponse(response=>new URL(response.url()).pathname==='/version.json');
+ await crashed.evaluate(()=>window.dispatchEvent(new Event('online')));await healthyManifest;
+ await crashed.clock.runFor(5001);
+ await crashed.waitForURL(url=>url.searchParams.has('release'));
+ await crashed.getByRole('main',{name:'Published dashboard'}).waitFor();
+ assert.equal(recoveryNavigations,2,'a healthy app recovers with one navigation');
+ assert.ok(await crashed.evaluate(()=>JSON.parse(localStorage.getItem('frame-display')||'{}').token),'page recovery preserves pairing');
+ missingModule=true;await crashed.goto(origin+'/display?repeat=1');
+ await crashed.locator('.route-error').waitFor();missingModule=false;
+ const repeatManifest=crashed.waitForResponse(response=>new URL(response.url()).pathname==='/version.json');
+ await crashed.clock.runFor(15001);await repeatManifest;await crashed.clock.runFor(5001);
+ await crashed.getByRole('status').getByText('Automatic recovery was already attempted.',{exact:false}).waitFor();
+ assert.equal(recoveryNavigations,3,'a persistent error cannot create an automatic reload loop');
+ await crashed.close();
  // A real device revocation is still enforced on the very next read.
  await editor.collection('devices').delete(pairing.id);
  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
@@ -127,7 +162,7 @@ try {
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('frame-display')||'{}').token||''),'');
  assert.equal(requests.authRefresh,0,'no access-check renewal calls are made during recovery either');
  assert.deepEqual(errors,[]);
- console.log('Display recovery passed: 30 simulated minutes and 150 protected photos use one snapshot per sync with auth-refresh unavailable; quota errors, stalled responses, retry, network return and rate limits recover; real device revocation clears the screen.');
+ console.log('Display recovery passed: 30 simulated minutes and 150 protected photos use one snapshot per sync with auth-refresh unavailable; quota errors, stalled responses, retry, network return and rate limits recover; missing app files wait for healthy validation then recover without losing pairing or looping; real device revocation clears the screen.');
 
 } catch(error){
  if(browser)for(const context of browser.contexts())for(const page of context.pages())console.error({displayStatus:await page.locator('.waiting,.connection').allInnerTexts()});

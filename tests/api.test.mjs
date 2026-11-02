@@ -21,6 +21,10 @@ test('PocketBase ownership, draft isolation, publishing, protected photos and de
     let ready=false;
     for(let i=0;i<100;i++){try{const r=await fetch('http://127.0.0.1:18090/api/health');if(r.ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,100));}
     assert.ok(ready,logs);
+    assert.equal((await fetch('http://127.0.0.1:18090/display')).headers.get('cache-control'),'no-store','frame HTML must not be cached across releases');
+    const missingChunk=await fetch('http://127.0.0.1:18090/_app/immutable/nodes/missing.js');
+    assert.equal(missingChunk.status,404,'a missing script must not return SPA HTML');
+    assert.equal(missingChunk.headers.get('cache-control'),'no-store');
     const admin=new PocketBase('http://127.0.0.1:18090');
     await admin.collection('_superusers').authWithPassword('admin@example.test',adminPassword);
     const password=randomBytes(24).toString('hex');

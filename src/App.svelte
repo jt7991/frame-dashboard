@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
   import { watchDeployments, reloadForRelease } from './lib/deployment-updates';
+  import {pairedDisplayCanReload} from './lib/page-recovery';
   let update = $state('');
   let { children }: { children: Snippet } = $props();
   onMount(() => {
     if (import.meta.env.PROD) return watchDeployments(__FRAME_BUILD_ID__, release => {
       if (location.pathname.startsWith('/display')) {
         // Never interrupt first pairing while its fragment credentials are in flight.
-        if (!document.querySelector('main.display, main.horizon-display')) return false;
+        if (!pairedDisplayCanReload(location.href,Boolean(document.querySelector('main.display, main.horizon-display')),Boolean(document.querySelector('.route-error')))) return false;
         reloadForRelease(__FRAME_BUILD_ID__, release.id);
       } else update = release.id;
     });

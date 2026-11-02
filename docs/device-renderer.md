@@ -40,6 +40,10 @@ Paired `/display` automatically navigates to the same route with a cache-busting
 
 This is not an offline service worker: cold offline startup and an outage racing an already-approved navigation are not guaranteed. Do not cache HTML or `version.json` at a CDN/proxy; cache fingerprinted assets normally. Normal web deployments do not require reinstalling the kiosk APK. The first deployment that adds the updater still requires opening/reloading the app once.
 
+PocketBase enforces `Cache-Control: no-store` on the app shell and release manifest. Missing fingerprinted JS/CSS returns 404 instead of the SPA HTML fallback, preventing a stale chunk URL from being cached as a successful script response. Existing fingerprinted files retain normal caching.
+
+A paired display's full-page error also runs release validation, including same-build recovery. It may reload once per source/target build pair in a browser session after all files and backend health pass; unavailable files leave the error and manual Retry visible. The guard prevents a persistent crash from creating a reload loop. Recovery keeps pairing and never interrupts initial credential exchange. Retry adds a fresh query parameter. Unexpected page errors show a shortened, redacted message and a category/file reference in place of the generic Internal Error; URL credentials, query strings, email addresses and session tokens are removed. The display error page has no editor link. The display-recovery browser fixture includes a missing display module, unsuccessful asset validation, successful same-build recovery and a persistent error that cannot loop.
+
 ## Assets and rights
 
 All interface assets are local. GSAP 3.13.0 is lazy-loaded for the spider (the bat renderer no longer imports MotionPathPlugin) and governed by the GSAP Standard License, **not MIT or an OSI license**; retain `public/seasonal/GSAP-LICENSE.txt` and review its competing-builder restrictions before productizing. The bat silhouette is CC0; spider/web drawings and canvas snow implementation are original. Nunito Sans is SIL OFL.
