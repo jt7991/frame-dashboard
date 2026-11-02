@@ -33,7 +33,7 @@ export function layoutPhotoIds(layout: Layout): string[] {
 export interface Layout {
   version: 1;
   presets?: Partial<Record<PresetView, PresetSettings>>;
-  theme: { presentation?: 'grid' | 'horizon'; horizonView?: 'everyday' | 'forecast' | 'rotate'; background: string; foreground: string; surface: string; accent: string; gap: number; radius: number; font: 'system' | 'serif' | 'rounded'; appearance?: Appearance; holiday?: HolidayId | 'none' | 'auto'; effects?: { level: 'off' | 'subtle' | 'standard'; bats?: boolean; spider?: boolean; webs?: boolean; snow?: boolean }; kind?: 'eink'; panel?: { width: number; height: number } };
+  theme: { presentation?: 'grid' | 'horizon'; horizonView?: 'everyday' | 'forecast' | 'rotate'; background: string; foreground: string; surface: string; accent: string; gap: number; radius: number; font: 'system' | 'serif' | 'rounded'; appearance?: Appearance; holiday?: HolidayId | 'none' | 'auto'; effects?: { level: 'off' | 'subtle' | 'standard'; bats?: boolean; spider?: boolean; webs?: boolean; snow?: boolean; leaves?: boolean; turkey?: boolean }; kind?: 'eink'; panel?: { width: number; height: number } };
   widgets: Widget[];
 }
 export function newWidget(type: WidgetType, x = 0, y = 0): Widget {
@@ -48,7 +48,7 @@ export function newWidget(type: WidgetType, x = 0, y = 0): Widget {
   } };
 }
 export function photoFirstTheme(): Layout['theme'] {
-  return { background:'#262c30', foreground:'#f4f5ee', surface:'#3c4b53', accent:'#cfdbdb', gap:24, radius:24, font:'rounded', appearance:'device', holiday:'none', effects:{level:'standard',bats:true,spider:true,webs:true,snow:true} };
+  return { background:'#262c30', foreground:'#f4f5ee', surface:'#3c4b53', accent:'#cfdbdb', gap:24, radius:24, font:'rounded', appearance:'device', holiday:'none', effects:{level:'standard',bats:true,spider:true,webs:true,snow:true,leaves:true,turkey:true} };
 }
 export const einkSizes = [{ width: 800, height: 480 }, { width: 600, height: 448 }, { width: 960, height: 540 }] as const;
 export function isEink(layout: Layout) { return layout.theme.kind === 'eink'; }
@@ -63,7 +63,7 @@ export function panelOf(layout: Layout) {
   return { width, height };
 }
 export function einkTheme(): Layout['theme'] {
-  return { background:'#ffffff', foreground:'#000000', surface:'#ffffff', accent:'#000000', gap:0, radius:0, font:'system', appearance:'device', holiday:'none', effects:{ level:'off', bats:false, spider:false, webs:false, snow:false }, kind:'eink', presentation:'grid', panel:{ width:800, height:480 } };
+  return { background:'#ffffff', foreground:'#000000', surface:'#ffffff', accent:'#000000', gap:0, radius:0, font:'system', appearance:'device', holiday:'none', effects:{ level:'off', bats:false, spider:false, webs:false, snow:false, leaves:false, turkey:false }, kind:'eink', presentation:'grid', panel:{ width:800, height:480 } };
 }
 export function initialEinkLayout(): Layout {
   const clock = newWidget('clock'); clock.w = 7; clock.h = 4;

@@ -26,3 +26,16 @@ test('invalid seasonal configuration is rejected server-side',()=>{
 test('legacy saved data is accepted without mutation or automatic holiday opt-in',()=>{
  for(const appearance of [undefined,'classic','photo-first']){const l=initialLayout();delete l.theme.effects;delete l.theme.holiday;l.theme.appearance=appearance;const before=JSON.stringify(l);validate(l);assert.equal(JSON.stringify(l),before);}
 });
+
+test('Thanksgiving effects are independent, optional booleans that survive publishing validation',()=>{
+ const layout=initialLayout(); layout.theme.holiday='thanksgiving';
+ for(const leaves of [true,false])for(const turkey of [true,false]){
+  layout.theme.effects={level:'standard',leaves,turkey};
+  assert.deepEqual(validate(layout),[]);
+  assert.deepEqual(layout.theme.effects,{level:'standard',leaves,turkey});
+ }
+ for(const key of ['leaves','turkey'])for(const value of ['true',1,null,[]]){
+  layout.theme.effects={level:'standard',[key]:value};assert.throws(()=>validate(layout));
+ }
+ layout.theme.effects={level:'subtle'};assert.deepEqual(validate(layout),[]);
+});

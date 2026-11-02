@@ -9,7 +9,7 @@
   let width = $state(1920), height = $state(1080), now = $state(new Date());
   const holiday = $derived(resolveHoliday(theme.holiday, now)?.id);
   // Publication polling must not restart a burst or reset its quiet interval.
-  const options = $derived(JSON.stringify({ holiday, level: theme.effects?.level || 'off', motion, bats: theme.effects?.bats, spider: theme.effects?.spider, snow: theme.effects?.snow, webs: theme.effects?.webs }));
+  const options = $derived(JSON.stringify({ holiday, level: theme.effects?.level || 'off', motion, bats: theme.effects?.bats, spider: theme.effects?.spider, snow: theme.effects?.snow, webs: theme.effects?.webs, leaves: theme.effects?.leaves, turkey: theme.effects?.turkey }));
   onMount(() => { const timer = setInterval(() => now = new Date(), 30000); return () => clearInterval(timer); });
   $effect(() => {
     const element = root, settings: EffectOptions = JSON.parse(options);

@@ -1,8 +1,9 @@
 import { gsap } from 'gsap';
 import { prepareBatAtlas, startBatFlock } from './bat-canvas';
 import { cornerWeb as web } from './corner-web';
+import { prepareTurkeyAtlas, startThanksgivingEffect } from './thanksgiving-canvas';
 
-export interface EffectOptions { holiday?: string; level: 'off' | 'subtle' | 'standard'; motion?: boolean; bats?: boolean; spider?: boolean; snow?: boolean; webs?: boolean }
+export interface EffectOptions { holiday?: string; level: 'off' | 'subtle' | 'standard'; motion?: boolean; bats?: boolean; spider?: boolean; snow?: boolean; webs?: boolean; leaves?: boolean; turkey?: boolean }
 export function mountEffects(root: HTMLElement, options: EffectOptions) {
   const actors = root.querySelector<HTMLElement>('.seasonal-actors')!;
   const canvas = root.querySelector('canvas')!;
@@ -11,31 +12,33 @@ export function mountEffects(root: HTMLElement, options: EffectOptions) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const random = (min: number,max: number) => min + Math.random()*(max-min);
   const subtle = () => options.level === 'subtle';
-  const state = {timeline:null as gsap.core.Timeline | null, cancelBats:undefined as (()=>void)|undefined, raf:0, timer:0, busy:false, disposed:false};
+  const state = {timeline:null as gsap.core.Timeline | null, cancelCanvas:undefined as (()=>void)|undefined, raf:0, timer:0, busy:false, disposed:false, lastHarvest:''};
   const active = () => !state.disposed && options.motion !== false && !document.hidden && !reduced.matches && options.level !== 'off';
-  const permitted = (kind: 'bats' | 'spider' | 'snow') => active() && options[kind] !== false && options.holiday === (kind === 'snow' ? 'christmas' : 'halloween');
+  const permitted = (kind: 'bats' | 'spider' | 'snow' | 'leaves' | 'turkey') => active() && options[kind] !== false && options.holiday === (kind === 'snow' ? 'christmas' : kind === 'leaves' || kind === 'turkey' ? 'thanksgiving' : 'halloween');
   webs.innerHTML = options.holiday === 'halloween' && options.level !== 'off' && options.webs !== false ? web + web : '';
   function clear() {
-    clearTimeout(state.timer); cancelAnimationFrame(state.raf); state.timeline?.kill(); state.cancelBats?.(); state.cancelBats=undefined;
+    clearTimeout(state.timer); cancelAnimationFrame(state.raf); state.timeline?.kill(); state.cancelCanvas?.(); state.cancelCanvas=undefined;
     state.timer=0; state.raf=0; state.timeline=null; state.busy=false;
-    actors.replaceChildren(); ctx?.clearRect(0,0,1920,1080);
+    actors.replaceChildren(); ctx?.clearRect(0,0,canvas.width,canvas.height);
   }
-  function schedule(delay=options.holiday === 'halloween' && options.bats !== false ? random(20000,35000) : random(55000,95000)) {
+  function schedule(delay=options.holiday === 'thanksgiving' ? (subtle() ? random(45000,70000) : random(20000,35000)) : options.holiday === 'halloween' && options.bats !== false ? random(20000,35000) : random(55000,95000)) {
     clearTimeout(state.timer);
     if (!active() || state.busy) return;
     // Favor grouped bat passes 3:1 over the spider without overlapping actors.
-    const choices = (['bats','bats','bats','spider','snow'] as const).filter(permitted);
+    const choices = (['bats','bats','bats','spider','snow','leaves','turkey'] as const).filter(permitted);
     if (!choices.length) return;
     state.timer=window.setTimeout(()=>{
       if (!active()) return;
       state.busy=true;
-      const kind=choices[Math.floor(Math.random()*choices.length)];
-      if(kind==='bats')flyBats();else if(kind==='spider')lowerSpider();else snow();
+      // Alternate harvest visits so the turkey cannot be starved by random leaf passes.
+      const kind=options.holiday==='thanksgiving' ? choices.find(choice=>choice!==state.lastHarvest) || choices[0] : choices[Math.floor(Math.random()*choices.length)];
+      if(kind==='bats')flyBats();else if(kind==='spider')lowerSpider();else if(kind==='snow')snow();
+      else { state.lastHarvest=kind; state.cancelCanvas=startThanksgivingEffect(canvas,kind,subtle(),()=>permitted(kind),finish); }
     },delay);
   }
-  function finish(){state.timeline=null;state.cancelBats=undefined;state.busy=false;actors.replaceChildren();ctx?.clearRect(0,0,canvas.width,canvas.height);schedule();}
+  function finish(){state.timeline=null;state.cancelCanvas=undefined;state.busy=false;actors.replaceChildren();ctx?.clearRect(0,0,canvas.width,canvas.height);schedule();}
   function flyBats() {
-    state.cancelBats=startBatFlock(canvas,subtle(),()=>permitted('bats'),finish);
+    state.cancelCanvas=startBatFlock(canvas,subtle(),()=>permitted('bats'),finish);
   }
   function lowerSpider() {
     const rig = document.createElement('div'); rig.className = 'spider-rig';
@@ -83,6 +86,7 @@ export function mountEffects(root: HTMLElement, options: EffectOptions) {
   document.addEventListener('visibilitychange',resume);
   reduced.addEventListener('change',resume);
   if(options.holiday==='halloween' && options.level!=='off' && options.bats!==false && options.motion!==false && !reduced.matches)void prepareBatAtlas().catch(()=>{});
+  if(options.holiday==='thanksgiving' && options.level!=='off' && options.turkey!==false && options.motion!==false && !reduced.matches)void prepareTurkeyAtlas().catch(()=>{});
   schedule(1500);
   return () => {
     state.disposed=true; clear(); webs.replaceChildren();

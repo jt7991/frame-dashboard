@@ -15,6 +15,7 @@
     "test:door-api": "node scripts/door-command-api-check.mjs",
     "test:navigation": "npm run build && node scripts/navigation-integration-check.mjs",
     "test:resize": "node scripts/resize-check.mjs",
+    "test:thanksgiving": "node scripts/thanksgiving-check.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.node.json"

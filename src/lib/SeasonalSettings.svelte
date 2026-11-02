@@ -10,8 +10,8 @@
   <p>Automatic follows the frame’s local date and the supported US holiday calendar. Photos and weather settings stay independent.</p>
   <fieldset><legend>Screen effects</legend>
     <label>Intensity<select aria-label="Effects intensity" value={theme.effects?.level || 'off'} onchange={e=>theme.effects={...theme.effects,level:e.currentTarget.value as 'off'|'subtle'|'standard'}}><option value="off">Off</option><option value="subtle">Subtle</option><option value="standard">Standard</option></select></label>
-    {#each [{key:'bats',label:'Bats'},{key:'spider',label:'Spider'},{key:'webs',label:'Corner webs'},{key:'snow',label:'Snow'}] as effect (effect.key)}<label class="checkbox"><input type="checkbox" checked={theme.effects?.[effect.key as 'bats'|'spider'|'webs'|'snow'] !== false} onchange={e=>theme.effects={...theme.effects,level:theme.effects?.level || 'off',[effect.key]:e.currentTarget.checked}}/>{effect.label}</label>{/each}
-    <p>Halloween: bats, spider and webs. Christmas: snow. Motion respects reduced-motion settings; the editor shows static decorations only.</p>
+    {#each [{key:'bats',label:'Bats'},{key:'spider',label:'Spider'},{key:'webs',label:'Corner webs'},{key:'snow',label:'Snow'},{key:'leaves',label:'Falling leaves'},{key:'turkey',label:'Running turkey'}] as effect (effect.key)}<label class="checkbox"><input type="checkbox" checked={theme.effects?.[effect.key as 'bats'|'spider'|'webs'|'snow'|'leaves'|'turkey'] !== false} onchange={e=>theme.effects={...theme.effects,level:theme.effects?.level || 'off',[effect.key]:e.currentTarget.checked}}/>{effect.label}</label>{/each}
+    <p>Halloween: bats, spider and webs. Christmas: snow. Thanksgiving: falling leaves and a turkey running along the bottom. Motion respects reduced-motion settings; the editor shows static decorations only.</p>
   </fieldset>
 </details>
 <style>

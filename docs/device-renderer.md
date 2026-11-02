@@ -24,6 +24,8 @@ Screen effects have Off/Subtle/Standard plus independent bats, spider, webs and 
 
 Photos retain Full bleed/Polaroid plus the six approved seasonal compositions: haunted frame, filmstrip, house-window, Christmas mantel, wrapped photograph and photos on the tree. Multi-photo compositions use only the selected, authorized photo IDs. Seasonal surrounds can be disabled independently. The house-window surround uses the licensed web photograph instead of introducing an unverified stock-house asset.
 
+Thanksgiving adds independent **Falling leaves** and **Running turkey** switches under Screen effects. Select Thanksgiving and Subtle or Standard intensity, then save and publish. Leaves tumble in copper, ochre and russet during a bounded 16-second pass (26 Standard / 12 Subtle). A small turkey uses an original local eight-frame transparent sprite sheet, running along the bottom in nine seconds with alternating visit types and randomly chosen travel direction. Both use the shared 1280×720 canvas at at most 30 paints/second. Standard visits have 20–35-second quiet intervals; Subtle uses 45–70 seconds and a smaller turkey. Disabling one effect leaves the other enabled. Off, reduced motion, hidden documents and editor manipulation prevent moving effects; cancellation clears pixels and pending work. Existing layouts without effects remain Off. Sprite generation provenance and the full prompt are in `public/seasonal/turkey-run.md`.
+
 Weather retains real backend authorization, selected coordinates, units, caching, staleness and attribution. Current conditions appear above the following two forecast days. Snow photography is selected by actual weather conditions, never inferred from Christmas. Notes show an event date only when the owner supplies one.
 
 ## App deployments versus content publishing
@@ -43,6 +45,8 @@ All interface assets are local. GSAP 3.13.0 is lazy-loaded for the spider (the b
 Official source pages confirmed free Unsplash licensing and creators for every production background. Credits, source image IDs and SHA-256 hashes are in `public/seasonal/photos-provenance.json`; the license is alongside it. The sky background was replaced with a source-verified max fuchs photograph; the approved photographic composition is unchanged. This verifies source copyright licensing, not every possible third-party right. Study-only photographs remain archived, outside production.
 
 ## Verification and rollout limits
+
+`npm run test:thanksgiving` uses an isolated Vite/Playwright fixture to exercise both Thanksgiving effects, quiet intervals, independent switches, Dashboard/Photo clock/Forecast, portrait proportions, visibility, reduced motion and teardown. It does not authenticate or change saved surfaces. Set `PLAYWRIGHT_CHANNEL=msedge` to use an installed Edge browser instead of Playwright Chromium. Captures go to `.impeccable/review/thanksgiving/`.
 
 `npm run check`, `npm test`, and `npm run test:browser` cover contracts, calendar boundaries, backend authorization, shared renderer content, six photo treatments, effect lifecycle/visibility/reduced motion, mobile overflow and a real two-build deployment that refreshes the paired browser while preserving an unsaved editor. Browser tests use their own temporary PocketBase database on port 18091; API tests use 18090. Screenshots/results: `.impeccable/review/device-integration/`.
 
