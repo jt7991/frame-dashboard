@@ -41,6 +41,22 @@ try {
  await page.goto(`${origin}/${fixture}`); await page.waitForFunction(()=>window.surface);
  // Load the sprite before advancing mocked time, so asynchronous decoding is deterministic.
  await page.evaluate(async()=>{await (await import('/src/lib/thanksgiving-canvas.ts')).prepareTurkeyAtlas();});
+ const sprite=await page.evaluate(async()=>{
+  const image=await (await import('/src/lib/thanksgiving-canvas.ts')).prepareTurkeyAtlas();
+  const {TURKEY_SPRITE:s}=await import('/src/lib/turkey-sprite.ts');
+  const canvas=document.createElement('canvas');canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+  const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+  let transparentEdges=true,whiteDetails=0;
+  for(let frame=0;frame<s.frames;frame++){
+   const x=frame%s.columns*s.cell,y=Math.floor(frame/s.columns)*s.cell;
+   for(let i=0;i<s.cell;i++)for(const [px,py] of [[x+i,y],[x+i,y+s.cell-1],[x,y+i],[x+s.cell-1,y+i]])if(pixels[(py*canvas.width+px)*4+3])transparentEdges=false;
+  }
+  for(let i=0;i<pixels.length;i+=4)if(pixels[i+3]>200&&pixels[i]>245&&pixels[i+1]>245&&pixels[i+2]>245)whiteDetails++;
+  return {dimensions:[canvas.width,canvas.height],transparentEdges,whiteDetails};
+ });
+ assert.deepEqual(sprite.dimensions,[1920,2720]);assert.equal(sprite.transparentEdges,true,'all 198 frames have clear edges, without an opaque background');
+ assert.ok(sprite.whiteDetails>100,'white sneaker details survive background conversion');
  const hasInk = () => {
   const c=document.querySelector('canvas'),pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
   return pixels.some((value,i)=>i%4===3&&value>0);
@@ -60,7 +76,7 @@ try {
   for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(p[(y*c.width+x)*4+3]){min=Math.min(min,y);max=Math.max(max,y);}
   return {min,max};
  });
- assert.ok(turkeyBounds.min>590&&turkeyBounds.max<720,'turkey stays at the bottom');
+ assert.ok(turkeyBounds.min>480&&turkeyBounds.min<550&&turkeyBounds.max<720,'larger turkey stays within the bottom third');
  await page.screenshot({path:`${output}/turkey-desktop.png`});
  await page.emulateMedia({reducedMotion:'reduce'});await page.clock.runFor(100);
  assert.equal(await page.evaluate(effect),null);assert.equal(await page.evaluate(hasInk),false);

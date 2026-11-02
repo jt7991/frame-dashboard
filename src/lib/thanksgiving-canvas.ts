@@ -1,43 +1,23 @@
 // Seasonal motion shares one 720p canvas, with no per-leaf DOM/compositor layers.
-const WIDTH = 1280, HEIGHT = 720, CELL = 192, FRAMES = 8;
-let turkeyAtlas: Promise<HTMLCanvasElement> | undefined;
+import { TURKEY_SPRITE } from './turkey-sprite';
+const WIDTH = 1280, HEIGHT = 720;
+let turkeyAtlas: Promise<HTMLImageElement> | undefined;
 let leafAtlas: HTMLCanvasElement | undefined;
 const random = (min: number, max: number) => min + Math.random() * (max - min);
 
-export function prepareTurkeyAtlas(): Promise<HTMLCanvasElement> {
+export function prepareTurkeyAtlas(): Promise<HTMLImageElement> {
   if (turkeyAtlas) return turkeyAtlas;
-  turkeyAtlas = new Promise<HTMLCanvasElement>((resolve, reject) => {
+  turkeyAtlas = new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
     image.onload = () => {
-      try {
-        // Normalize transparent padding once; generated cells have different margins.
-        const source = document.createElement('canvas');
-        source.width = image.naturalWidth; source.height = image.naturalHeight;
-        const sourceContext = source.getContext('2d', { willReadFrequently: true });
-        if (!sourceContext) throw new Error('Canvas unavailable');
-        sourceContext.drawImage(image, 0, 0);
-        const pixels = sourceContext.getImageData(0, 0, source.width, source.height).data;
-        const bounds = Array.from({ length: FRAMES }, (_, frame) => {
-          const left = Math.floor(frame % 4 * source.width / 4), right = Math.floor((frame % 4 + 1) * source.width / 4);
-          const top = Math.floor(Math.floor(frame / 4) * source.height / 2), bottom = Math.floor((Math.floor(frame / 4) + 1) * source.height / 2);
-          let x1 = right, x2 = left, y1 = bottom, y2 = top;
-          for (let y = top; y < bottom; y++) for (let x = left; x < right; x++) {
-            if (pixels[(y * source.width + x) * 4 + 3] < 64) continue;
-            x1 = Math.min(x1, x); x2 = Math.max(x2, x); y1 = Math.min(y1, y); y2 = Math.max(y2, y);
-          }
-          if (x2 <= x1 || y2 <= y1) throw new Error('Empty turkey frame');
-          return { x: x1, y: y1, w: x2 - x1 + 1, h: y2 - y1 + 1 };
-        });
-        const atlas = document.createElement('canvas'); atlas.width = CELL * FRAMES; atlas.height = CELL;
-        const ctx = atlas.getContext('2d'); if (!ctx) throw new Error('Canvas unavailable');
-        const scale = (CELL - 12) / Math.max(...bounds.flatMap(b => [b.w, b.h]));
-        bounds.forEach((b, frame) => ctx.drawImage(image, b.x, b.y, b.w, b.h,
-          frame * CELL + (CELL - b.w * scale) / 2, CELL - 6 - b.h * scale, b.w * scale, b.h * scale));
-        resolve(atlas);
-      } catch (error) { reject(error); }
+      if (image.naturalWidth !== TURKEY_SPRITE.width || image.naturalHeight !== TURKEY_SPRITE.height) {
+        reject(new Error('Unexpected turkey sprite dimensions')); return;
+      }
+      // All background conversion and packing happens before shipping, not on Android.
+      resolve(image);
     };
     image.onerror = () => reject(new Error('Turkey sprite unavailable'));
-    image.src = '/seasonal/turkey-run.png';
+    image.src = TURKEY_SPRITE.path;
   }).catch(error => { turkeyAtlas = undefined; throw error; });
   return turkeyAtlas;
 }
@@ -81,7 +61,7 @@ export function startThanksgivingEffect(canvas: HTMLCanvasElement, kind: 'leaves
       x: random(20, WIDTH - 20), delay: random(0, 4), duration: random(8, 11),
       size: random(17, 31), phase: random(0, Math.PI * 2), drift: random(-90, 90), sprite: i % 4,
     })) : [];
-    const reverse = Math.random() < .5, size = subtle ? 82 : 108;
+    const reverse = Math.random() < .5, size = subtle ? 164 : 216;
     canvas.dataset.effect = kind; canvas.dataset.count = String(count);
     let start: number | undefined, lastPaint = -Infinity;
     function render(now: number) {
@@ -94,11 +74,13 @@ export function startThanksgivingEffect(canvas: HTMLCanvasElement, kind: 'leaves
       lastPaint = now;
       ctx!.setTransform(1, 0, 0, 1, 0, 0); ctx!.clearRect(0, 0, WIDTH, HEIGHT);
       if (kind === 'turkey') {
-        const progress = elapsed / duration, stride = elapsed * 12;
+        const progress = elapsed / duration;
+        const frame = Math.floor(elapsed * TURKEY_SPRITE.fps) % TURKEY_SPRITE.frames;
+        const { cell, columns } = TURKEY_SPRITE;
         const x = -size + progress * (WIDTH + size * 2);
-        ctx!.translate(reverse ? WIDTH - x : x, HEIGHT - 6 - Math.abs(Math.sin(stride * Math.PI / 4)) * 2);
+        ctx!.translate(reverse ? WIDTH - x : x, HEIGHT - 6);
         ctx!.scale(reverse ? -1 : 1, aspectCorrection);
-        ctx!.drawImage(atlas, Math.floor(stride) % FRAMES * CELL, 0, CELL, CELL, -size / 2, -size, size, size);
+        ctx!.drawImage(atlas, frame % columns * cell, Math.floor(frame / columns) * cell, cell, cell, -size / 2, -size, size, size);
       } else {
         for (const leaf of leaves) {
           const progress = (elapsed - leaf.delay) / leaf.duration;
