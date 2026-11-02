@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import PocketBase, {BaseAuthStore} from 'pocketbase';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import Surface from './lib/Surface.svelte';
@@ -8,12 +9,14 @@
   import { displayPB as pb, photoUrls, errorMessage } from './lib/pb';
   import { einkFrame } from './lib/eink';
   import type { Layout } from './lib/layout';
+  import {abortable} from './lib/abortable';
   const eink = einkFrame(location.search);
   if (eink) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#ffffff');
   let layout = $state<Layout | null>(null);
   let urls = $state<Record<string,string>>({});
   let message = $state('Connecting to your surface…');
   let stale = $state(false);
+  let syncFailure = $state('');
   let refreshing = $state(false);
   let retry = $state<() => void>(() => {});
   let alertsReady = $state(false);
@@ -31,27 +34,42 @@
       const controller = new AbortController(); request = controller;
       const timeout = setTimeout(() => controller.abort(), 15000);
       const options = { signal: controller.signal, requestKey: null };
+      const device=pb.authStore.record;
+      // A timed-out auth response must not overwrite newer pairing/session data.
+      const client=new PocketBase(pb.baseURL,new BaseAuthStore());
+      client.authStore.save(pb.authStore.token,device);
+      const run=<T,>(operation:()=>Promise<T>)=>abortable(operation,controller.signal);
+      let stage='Checking display access';
       try {
-        await pb.collection('devices').authRefresh(options);
-        const publication = await pb.collection('publications').getFirstListItem(pb.filter('dashboard = {:id}', { id: pb.authStore.record!.dashboard }), options);
+        await run(()=>client.collection('devices').authRefresh(options));
+        stage='Loading the published layout';
+        const publication = await run(()=>client.collection('publications').getFirstListItem(client.filter('dashboard = {:id}', { id: device.dashboard }), options));
         const ids = publication.photos as string[];
-        const photos = ids.length ? await pb.collection('photos').getFullList({ ...options, filter: ids.map(id => pb.filter('id = {:id}', { id })).join(' || ') }) : [];
-        const nextUrls = await photoUrls(pb, photos, '1920x1080', controller.signal);
-        if (disposed) return;
-        layout = publication.layout as Layout; urls = nextUrls; stale = false; message = '';
+        stage='Loading photos';
+        // Device permissions already restrict this list to its published photos.
+        // A long OR filter exceeds PocketBase's expression limit on larger slideshows.
+        const selected=new Set(ids);
+        const photos = ids.length ? (await run(()=>client.collection('photos').getFullList({ ...options, batch:100, sort:'id', fields:'id,image,collectionId,collectionName' }))).filter(photo=>selected.has(photo.id)) : [];
+        stage='Refreshing photo access';
+        const nextUrls = await run(()=>photoUrls(client, photos, '1920x1080', controller.signal));
+        if (disposed || controller.signal.aborted || pb.authStore.record?.id!==device.id) return;
+        pb.authStore.save(client.authStore.token,client.authStore.record);
+        layout = publication.layout as Layout; urls = nextUrls; stale = false; syncFailure = ''; message = '';
         // A local backup failure must never relabel a successful server refresh as offline.
         try { localStorage.setItem(cacheKey(), JSON.stringify(layout)); } catch { /* Keep the freshly loaded layout. */ }
       } catch (error) {
-        if (disposed) return;
+        if (disposed || pb.authStore.record?.id!==device.id) return;
         const status = (error as { status?: number }).status;
-        if (status === 401 || status === 403) {
+        if (status === 401 || (status === 403 && stage==='Checking display access')) {
           try { localStorage.removeItem(cacheKey()); } catch { /* Revocation still clears the active display. */ }
           // Drop shared display subscriptions before clearing their authorization.
-          await pb.realtime.unsubscribe().catch(() => {}); unsubscribe = undefined;
+          await run(()=>pb.realtime.unsubscribe()).catch(() => {}); unsubscribe = undefined;
           pb.authStore.clear(); layout = null; urls = {}; revoked = true;
           message = 'Display access expired or was revoked. Create a new display link in the editor.';
         } else {
           stale = Boolean(layout);
+          syncFailure = !navigator.onLine ? 'Offline · showing last saved layout'
+            : `${stage} ${controller.signal.aborted?'timed out':`failed${status?` (HTTP ${status})`:''}`} · retrying automatically`;
           message = status === 404 ? 'Nothing published yet. Open this surface in the editor and press Publish.' : 'Unable to connect. Retrying automatically.';
         }
       } finally { clearTimeout(timeout); if (request === controller) request = undefined; refreshing = false; }
@@ -97,7 +115,7 @@
 <svelte:head><title>Frame Dashboard · Display</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
 {#if layout}
   <Surface {layout} {urls} />
-  {#if stale}<div class="connection" class:eink={eink || layout.theme.kind === 'eink'} role="status"><span>Offline · showing last saved layout</span><button onclick={retry} disabled={refreshing}>{refreshing ? 'Retrying…' : 'Retry now'}</button></div>{/if}
+  {#if stale}<div class="connection" class:eink={eink || layout.theme.kind === 'eink'} role="status"><span>{syncFailure}</span><button onclick={retry} disabled={refreshing}>{refreshing ? 'Retrying…' : 'Retry now'}</button></div>{/if}
 {:else}
   <main class="waiting" class:eink><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8m-4-4v4"/></svg><h1>Your surface lives here.</h1><p role="status">{message}</p></main>
 {/if}

@@ -24,6 +24,16 @@ try {
  const owner=await api.collection('users').create({email:'owner@example.test',password,passwordConfirm:password});
  const editor=new PocketBase(origin);await editor.collection('users').authWithPassword(owner.email,password);
  const layout=initialLayout();layout.theme.holiday='none';layout.theme.effects={level:'off'};
+ // A real 150-photo publication used to exceed PocketBase's OR-expression limit.
+ const photoIds=[];
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQAQMAAAAlPW0iAAAAA1BMVEUsfoYjSvAzAAAADElEQVQI12NgIA0AAAAwAAHHqoWOAAAAAElFTkSuQmCC','base64');
+ for(let offset=0;offset<150;offset+=10){
+  const uploaded=await Promise.all(Array.from({length:10},async()=>{
+   const body=new FormData();body.set('owner',owner.id);body.set('image',new Blob([png],{type:'image/png'}),'photo.png');
+   return (await editor.collection('photos').create(body,{requestKey:null})).id;
+  }));photoIds.push(...uploaded);
+ }
+ layout.widgets.find(widget=>widget.type==='photos').settings.photoIds=photoIds;
  const surface=await editor.collection('dashboards').create({owner:owner.id,title:'Recovery fixture',draft:layout});
  await editor.send('/api/frame/publish/'+surface.id,{method:'POST'});
  const pairing=await editor.send('/api/frame/devices/'+surface.id,{method:'POST'});
@@ -32,16 +42,37 @@ try {
  await context.addInitScript(()=>{
   const original=Storage.prototype.setItem;
   Storage.prototype.setItem=function(key,value){
+   if(key==='frame-display' && window.blockAuthPersistence)throw new DOMException('Test: auth storage is full','QuotaExceededError');
    if(key.startsWith('frame-layout-'))throw new DOMException('Test: local cache is full','QuotaExceededError');
    return original.call(this,key,value);
   };
  });
- const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const page=await context.newPage(),errors=[],photoQueries=[];
+ await page.route('**/api/collections/photos/records*',route=>{photoQueries.push(new URL(route.request().url()));return route.continue();});page.on('pageerror',e=>errors.push(e.message));
  const now=Date.now();await page.clock.install({time:new Date(now)});await page.clock.pauseAt(new Date(now+1000));
  await page.goto(origin+'/display#'+new URLSearchParams({email:pairing.email,password:pairing.password}));
  await page.getByRole('main',{name:'Published dashboard'}).waitFor();
  await page.evaluate(()=>document.fonts.ready);
  assert.equal(await page.locator('.connection').count(),0,'a successful refresh must stay online when only the backup cache is full');
+
+ assert.ok(photoQueries.length>=2,'large photo selections load in bounded pages');
+ assert.equal(photoQueries.some(url=>url.searchParams.has('filter')),false,'photo lookup relies on device authorization instead of a long OR filter');
+ const refreshedFiles=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/files/token' && response.status()===200);
+ await page.evaluate(()=>{window.blockAuthPersistence=true;window.dispatchEvent(new Event('online'));});
+ await refreshedFiles;
+ assert.equal(await page.locator('.connection').count(),0,'full auth storage must not turn a successful server refresh into Offline');
+ await page.evaluate(()=>window.blockAuthPersistence=false);
+ let photoFailure=true;
+ await page.route('**/api/collections/photos/records*',route=>photoFailure?route.fulfill({status:400,contentType:'application/json',body:'{"status":400,"message":"Photo query rejected"}'}):route.continue());
+ await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+ await page.locator('.connection').getByText('Loading photos failed (HTTP 400)',{exact:false}).waitFor();
+ assert.equal(await page.getByRole('main',{name:'Published dashboard'}).count(),1,'photo sync failure keeps the last complete display');
+ await page.setViewportSize({width:390,height:844});
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'specific sync errors fit on mobile');
+ await page.screenshot({path:output+'/photo-sync-mobile.png'});
+ await page.setViewportSize({width:1280,height:720});
+ photoFailure=false;await page.clock.runFor(10001);await page.locator('.connection').waitFor({state:'hidden'});
+ await page.unroute('**/api/collections/photos/records*');
 
  await context.setOffline(true);await page.clock.runFor(60000);
  await page.locator('.connection').waitFor();
@@ -61,8 +92,8 @@ try {
    if(String(input).includes('/collections/devices/auth-refresh')){
     window.authAttempts++;
     if(window.hangAuth)return new Promise((resolve,reject)=>{
-     const abort=()=>reject(new DOMException('Test request timed out','AbortError'));
-     if(init?.signal?.aborted)abort();else init?.signal?.addEventListener('abort',abort,{once:true});
+     // Model a WebView/network adapter that never settles, even after abort.
+     window.finishStalledAuth=()=>resolve(new Response('{"status":401,"message":"Late stale response"}',{status:401,headers:{'Content-Type':'application/json'}}));
     });
    }
    return original.call(window,input,init);
@@ -74,6 +105,8 @@ try {
  await page.evaluate(()=>window.hangAuth=false);
  await page.getByRole('button',{name:'Retry now',exact:true}).click();
  await page.locator('.connection').waitFor({state:'hidden'});
+ await page.evaluate(()=>window.finishStalledAuth());
+ assert.equal(await page.getByRole('main',{name:'Published dashboard'}).count(),1,'a late failed refresh cannot revoke a recovered display');
  assert.ok(await page.evaluate(()=>window.authAttempts)>=2,'a timeout releases the refresh lock so another attempt can succeed');
 
  // A real server failure retries automatically without a reboot or network event.
@@ -89,7 +122,7 @@ try {
  assert.equal(await page.getByRole('main',{name:'Published dashboard'}).count(),0);
  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('frame-display')||'{}').token||''),'');
  assert.deepEqual(errors,[]);
- console.log('Display recovery passed: full local cache stays online; network return, stalled requests, manual/automatic retry and mobile banner recover correctly; revoked credentials still clear the display.');
+ console.log('Display recovery passed: 150 published photos paginate without long filters; full auth and layout storage stay online; specific sync failure details recover; network return, stalled requests, manual/automatic retry and mobile banner recover correctly; revoked credentials still clear the display.');
 } finally {
  await browser?.close();
  const closed=new Promise(resolve=>server.once('close',resolve));server.kill();await closed;

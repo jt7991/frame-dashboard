@@ -1,8 +1,9 @@
 import PocketBase, { LocalAuthStore, type RecordModel } from 'pocketbase';
+import {DisplayAuthStore} from './display-auth';
 export type { RecordModel };
 const base = import.meta.env.VITE_POCKETBASE_URL || window.location.origin;
 export const editorPB = new PocketBase(base, new LocalAuthStore('frame-editor'));
-export const displayPB = new PocketBase(base, new LocalAuthStore('frame-display'));
+export const displayPB = new PocketBase(base, new DisplayAuthStore());
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) {
     const data = (error as Error & { response?: { data?: Record<string, { message?: string }> } }).response?.data;
