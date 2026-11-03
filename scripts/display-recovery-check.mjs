@@ -81,6 +81,23 @@ try {
  assert.equal(await page.locator('.connection').count(),0,'full auth storage does not interrupt the successful sync');
  await page.evaluate(()=>window.blockAuthPersistence=false);
 
+ // Photo-only failures must not erase the last decoded slide or require a new
+ // publication/token before the same photo can recover.
+ const goodPhoto=await page.locator('.photo-mat img').first().getAttribute('src');
+ let failPhotoFiles=true;
+ await page.route('**/api/files/**',route=>failPhotoFiles
+  ?route.fulfill({status:503,contentType:'application/json',body:'{"message":"Temporary photo outage"}'})
+  :route.continue());
+ const rejectedPhoto=page.waitForResponse(response=>new URL(response.url()).pathname.startsWith('/api/files/') && response.status()===503);
+ await page.clock.runFor(16001);await rejectedPhoto;
+ assert.equal(await page.locator('.photo-mat img').first().getAttribute('src'),goodPhoto,'a failed next slide retains the painted photo');
+ await page.screenshot({path:output+'/photo-outage.png'});
+ failPhotoFiles=false;
+ const recoveredPhoto=page.waitForResponse(response=>new URL(response.url()).pathname.startsWith('/api/files/') && response.status()===200);
+ await page.clock.runFor(10001);await recoveredPhoto;
+ await page.waitForFunction(previous=>document.querySelector('.photo-mat img')?.getAttribute('src')!==previous,goodPhoto);
+ await page.unroute('**/api/files/**');
+
  await context.setOffline(true);await page.clock.runFor(70001);
  await page.locator('.connection').getByText('Offline',{exact:false}).waitFor();
  assert.equal(await page.getByRole('main',{name:'Published dashboard'}).count(),1,'network failures retain the useful layout');
@@ -91,22 +108,28 @@ try {
  await page.setViewportSize({width:1280,height:720});
  await context.setOffline(false);await page.locator('.connection').waitFor({state:'hidden'});
 
- // Even an adapter that ignores abort cannot leave the retry button locked.
+ // Native snapshot cancellation must release a stalled request before retry.
  await page.evaluate(()=>{
-  const original=window.fetch;window.hangSync=true;window.syncAttempts=0;
-  window.fetch=(input,init)=>{
-   if(String(input).includes('/api/frame/display')){
+  const prototype=XMLHttpRequest.prototype,open=prototype.open,send=prototype.send,abort=prototype.abort;
+  window.hangSync=true;window.syncAttempts=0;window.syncAborts=0;
+  prototype.open=function(method,url,...rest){this.frameSync=String(url).includes('/api/frame/display');return open.call(this,method,url,...rest);};
+  prototype.abort=function(){if(this.frameSync)window.syncAborts++;return abort.call(this);};
+  prototype.send=function(...args){
+   if(this.frameSync){
     window.syncAttempts++;
-    if(window.hangSync)return new Promise(resolve=>{
-     window.finishStalledSync=()=>resolve(new Response('{"status":401,"message":"Late stale response"}',{status:401,headers:{'Content-Type':'application/json'}}));
-    });
+    if(window.hangSync){
+     const late=this.onload;
+     window.finishStalledSync=()=>{Object.defineProperty(this,'status',{value:401});late?.call(this,new Event('load'));};
+     return;
+    }
    }
-   return original.call(window,input,init);
+   return send.apply(this,args);
   };
   window.dispatchEvent(new Event('online'));
  });
  await page.waitForFunction(()=>window.syncAttempts>0);
  await page.clock.runFor(15001);await page.locator('.connection').getByText('Updating display timed out',{exact:false}).waitFor();
+ assert.equal(await page.evaluate(()=>window.syncAborts),1,'the timed-out native request is actually aborted');
  assert.equal(await page.getByRole('button',{name:'Retry now',exact:true}).isEnabled(),true);
  await page.evaluate(()=>window.hangSync=false);
  await page.getByRole('button',{name:'Retry now',exact:true}).click();await page.locator('.connection').waitFor({state:'hidden'});
@@ -114,11 +137,11 @@ try {
  assert.equal(await page.getByRole('main',{name:'Published dashboard'}).count(),1,'a late auth failure cannot revoke the recovered display');
 
  let fail=true;
- await page.route('**/api/frame/display',route=>fail?route.fulfill({status:429,contentType:'application/json',body:'{"status":429,"message":"Test rate limit"}'}):route.continue());
+ await page.route('**/api/frame/display*',route=>fail?route.fulfill({status:429,contentType:'application/json',body:'{"status":429,"message":"Test rate limit"}'}):route.continue());
  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
  await page.locator('.connection').getByText('Updating display failed (HTTP 429)',{exact:false}).waitFor();
  fail=false;await page.clock.runFor(10001);await page.locator('.connection').waitFor({state:'hidden'});
- await page.unroute('**/api/frame/display');
+ await page.unroute('**/api/frame/display*');
  // A stale deployment can fail before Display mounts. Recover that full-page
  // error only after the replacement app has passed release/asset validation.
  const crashed=await context.newPage();

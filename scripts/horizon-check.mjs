@@ -169,6 +169,7 @@ try {
  assert.equal(await preview.locator('.backdrop').getAttribute('src'),firstPhoto,'overlay rotation does not advance or restart photos');
  assert.match(await preview.locator('.source').innerText(),/Boston/,'forecast inherits the Photo clock location');
  await preview.clock.fastForward(15000);await preview.locator('.current strong').waitFor();
+ await preview.waitForFunction(previous=>document.querySelector('.backdrop')?.getAttribute('src')!==previous,firstPhoto);
  assert.notEqual(await preview.locator('.backdrop').getAttribute('src'),firstPhoto,'photo advances at its original 30-second deadline across rotations');
  const continuingPhoto=await preview.locator('.backdrop').getAttribute('src');
  await preview.getByRole('button',{name:'Open forecast',exact:true}).click();await assertBostonForecast(preview);
@@ -227,6 +228,26 @@ try {
  await editor.getByRole('button',{name:'Publish surface',exact:true}).click();
  await device.waitForFunction(()=>!document.querySelector('.horizon')?.hasAttribute('data-holiday'));
  assert.equal(await device.locator('.seasonal-webs svg').count(),0);
+ // A photo download outage must leave the clock/forecast over the last good
+ // background, then recover without another publication or page reload.
+ await device.waitForFunction(()=>document.querySelector('.backdrop')?.naturalWidth>0);
+ await device.clock.pauseAt(new Date(await device.evaluate(()=>Date.now()+1000)));
+ const retainedPhoto=await device.locator('.backdrop').getAttribute('src');
+ let failBackgrounds=true;
+ await device.route('**/api/files/**',route=>failBackgrounds
+  ?route.fulfill({status:503,contentType:'application/json',body:'{"message":"Temporary photo failure"}'})
+  :route.continue());
+ const failedBackground=device.waitForResponse(response=>new URL(response.url()).pathname.startsWith('/api/files/') && response.status()===503);
+ await device.clock.runFor(31001);await failedBackground;
+ assert.equal(await device.locator('.backdrop').getAttribute('src'),retainedPhoto,'forecast keeps the last good photo through a failed replacement');
+ await device.screenshot({path:output+'/photo-retry-desktop.png'});
+ await device.setViewportSize({width:390,height:844});
+ assert.equal(await device.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await device.screenshot({path:output+'/photo-retry-mobile.png'});
+ failBackgrounds=false;
+ const restoredBackground=device.waitForResponse(response=>new URL(response.url()).pathname.startsWith('/api/files/') && response.status()===200);
+ await device.clock.runFor(10001);await restoredBackground;
+ await device.waitForFunction(previous=>document.querySelector('.backdrop')?.getAttribute('src')!==previous,retainedPhoto);
  assert.deepEqual(errors,[]);
  console.log('PASS: shared timezone and clock format across views, shared weather location, continuous slideshow across automatic and manual screen changes, per-screen overlays, three future days, photo backdrop, mobile editor, draft isolation, publishing, rotation and widget preservation.');
 } catch(error){if(browser)for(const context of browser.contexts())for(const page of context.pages())console.error({url:page.url(),body:(await page.locator('body').innerText().catch(()=>'' )).slice(0,1500)});throw error;} finally {await browser?.close();server.kill();await new Promise(r=>server.once('exit',r));await rm(dir,{recursive:true,force:true});}

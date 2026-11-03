@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Weather from './Weather.svelte';
+  import PhotoImage from './PhotoImage.svelte';
   import { holidayStyle, type HolidayId } from './holidays';
   import { resolveHoliday } from './holiday-calendar';
   import type { Widget, Appearance } from './layout';
   import './device-widgets.css';
   import './photo-treatments.css';
   let { widget, urls = {}, preview = false, weatherMode = 'display', season = 'none', eink = false, onforecast }: { widget: Widget; urls?: Record<string, string>; preview?: boolean; appearance?: Appearance; weatherMode?: 'editor' | 'display'; season?: HolidayId | 'none' | 'auto'; eink?: boolean; onforecast?:()=>void } = $props();
-  let now = $state(new Date()), index = $state(0), failedImage = $state('');
+  let now = $state(new Date()), index = $state(0);
   const holidayDay = $derived(`${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`);
   const holiday = $derived.by(() => {
     const [y,m,d] = holidayDay.split('-').map(Number);
@@ -18,7 +19,6 @@
   const slideshow = $derived(JSON.stringify({ type: widget.type, ids: ids.join(','), count: ids.length, shuffle: widget.settings.shuffle || false, interval: Math.max(5,widget.settings.interval || 15) }));
   const currentId = $derived(ids[index % Math.max(1, ids.length)]);
   const image = $derived(urls[currentId]);
-  const imageFailed = $derived(Boolean(image) && failedImage === image);
   function format(options: Intl.DateTimeFormatOptions) {
     try { return new Intl.DateTimeFormat('en-US', { ...options, timeZone: widget.settings.timezone || undefined }); }
     catch { return new Intl.DateTimeFormat('en-US', options); }
@@ -64,10 +64,10 @@
       <div class="clock-calendar"><p class="weekday">{part('weekday')}</p><strong class="calendar-day">{part('day')}</strong><p class="month-year">{part('month')} {part('year')}</p><p class="clock-zone">{widget.settings.title !== 'Time & date' ? widget.settings.title : part('timeZoneName')}</p></div>
     </div>
   {:else if widget.type === 'photos'}
-    {#if image && !imageFailed}
-      <div class="photo-mat" class:polaroid={widget.settings.photoStyle==='polaroid'}>{#each photoFrames as photoId, offset (`${photoId}-${offset}`)}<figure><img src={urls[photoId]} alt={widget.settings.title || 'Slideshow photo'} style:object-fit={widget.settings.fit || 'cover'} onerror={()=>failedImage=image || ''}/>{#if decoratedPhoto && treatment === 'filmstrip'}<figcaption>{String((index + offset) % ids.length + 1).padStart(2,'0')}</figcaption>{:else if widget.settings.title && widget.settings.title !== 'Photo slideshow'}<figcaption>{widget.settings.title}</figcaption>{/if}</figure>{/each}</div>
+    {#if image}
+      <div class="photo-mat" class:polaroid={widget.settings.photoStyle==='polaroid'}>{#each photoFrames as photoId, offset (offset)}<figure><PhotoImage src={urls[photoId]} alt={widget.settings.title || 'Slideshow photo'} fit={widget.settings.fit || 'cover'}/>{#if decoratedPhoto && treatment === 'filmstrip'}<figcaption>{String((index + offset) % ids.length + 1).padStart(2,'0')}</figcaption>{:else if widget.settings.title && widget.settings.title !== 'Photo slideshow'}<figcaption>{widget.settings.title}</figcaption>{/if}</figure>{/each}</div>
       {#if ids.length>1}<span class="photo-count">{index%ids.length+1} / {ids.length}</span>{/if}
-    {:else}<div class="device-empty"><p>{imageFailed ? 'Photo unavailable' : 'No photos selected'}</p>{#if preview}<span>Upload photos, then select them in this widget.</span>{/if}</div>{/if}
+    {:else}<div class="device-empty"><p>No photos selected</p>{#if preview}<span>Upload photos, then select them in this widget.</span>{/if}</div>{/if}
   {:else if widget.type === 'note'}
     <div class="device-note">{#if noteDate}<div class="note-date"><span>{noteDate.toLocaleDateString('en-US',{month:'short'}).toUpperCase()}</span><strong>{noteDate.getDate()}</strong></div>{/if}<div class="note-copy"><h2>{widget.settings.title}</h2><p class="note-text">{widget.settings.text || (preview ? 'Write your note in widget settings.' : '')}</p></div></div>
   {:else if widget.type === 'weather'}

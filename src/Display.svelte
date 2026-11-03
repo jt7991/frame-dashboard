@@ -9,6 +9,7 @@
   import { einkFrame } from './lib/eink';
   import type { Layout } from './lib/layout';
   import {abortable} from './lib/abortable';
+  import {readDisplaySnapshot} from './lib/display-request';
   const eink = einkFrame(location.search);
   if (eink) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#ffffff');
   let layout = $state<Layout | null>(null);
@@ -32,12 +33,11 @@
       refreshing = true; lastAttempt = Date.now();
       const controller = new AbortController(); request = controller;
       const timeout = setTimeout(() => controller.abort(), 15000);
-      const options = { signal: controller.signal, requestKey: null };
       const device=pb.authStore.record;
       const run=<T,>(operation:()=>Promise<T>)=>abortable(operation,controller.signal);
       const stage='Updating display';
       try {
-        const snapshot=await run(()=>pb.send<{revision:number;layout:Layout;photos:RecordModel[];token:string;fileToken:string}>('/api/frame/display',{...options,method:'GET',cache:'no-store'}));
+        const snapshot=await run(()=>readDisplaySnapshot<{revision:number;layout:Layout;photos:RecordModel[];token:string;fileToken:string}>(pb.buildURL('/api/frame/display'),pb.authStore.token,controller.signal));
         if (disposed || controller.signal.aborted || pb.authStore.record?.id!==device.id) return;
         const nextUrls=Object.fromEntries(snapshot.photos.map(photo=>[photo.id,pb.files.getURL(photo,photo.image,{thumb:'1920x1080',token:snapshot.fileToken})]));
         pb.authStore.save(snapshot.token,device);
@@ -56,7 +56,7 @@
         } else {
           stale = Boolean(layout);
           syncFailure = !navigator.onLine ? 'Offline · showing last saved layout'
-            : `${stage} ${controller.signal.aborted?'timed out':`failed${status?` (HTTP ${status})`:''}`} · retrying automatically`;
+            : `${stage} ${controller.signal.aborted || (error as Error).name==='TimeoutError'?'timed out':`failed${status?` (HTTP ${status})`:''}`} · retrying automatically`;
           message = status === 404 ? 'Nothing published yet. Open this surface in the editor and press Publish.' : 'Unable to connect. Retrying automatically.';
         }
       } finally { clearTimeout(timeout); if (request === controller) request = undefined; refreshing = false; }
