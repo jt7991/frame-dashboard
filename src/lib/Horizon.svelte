@@ -57,7 +57,13 @@
   <PhotoImage src={image} fit={photos.settings.fit || 'cover'} backdrop/>
   <div class="shade"></div>
   <div class="content">
-    <header><div class="clock-area"><FloatingRegion position={settings.positions?.clock} label="clock" editable={Boolean(onposition)} onmove={position=>onposition?.(view,'clock',position)}><time datetime={now.toISOString()} aria-label={formatter.format(now)}>{time}<span>{period || ''}</span></time></FloatingRegion></div>{#if view === 'forecast'}<div class="forecast-heading">{#if onback}<button class="back-button" onclick={onback} aria-label="Back to previous view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg>Back</button>{:else if onforecast && !preview}<button class="back-button" onclick={()=>rotated=!rotated} aria-label="Show Photo clock">Photo clock</button>{/if}<h1>Next three days</h1></div>{/if}</header>
+    <header>
+      <div class="clock-area">
+        <FloatingRegion position={settings.positions?.clock} label="clock" editable={Boolean(onposition)} onmove={position=>onposition?.(view,'clock',position)}><time datetime={now.toISOString()} aria-label={formatter.format(now)}>{time}<span>{period || ''}</span></time></FloatingRegion>
+      </div>
+      {#if view === 'forecast' && onback}<button type="button" class="back-button" onclick={onback} aria-label="Back to previous view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg>Back</button>{/if}
+      {#if view === 'forecast'}<h1 class="forecast-heading">Next three days</h1>{/if}
+    </header>
     <div class="weather-area"><FloatingRegion position={settings.positions?.weather} label="weather" defaultAlign={view==='forecast'?'left':'right'} contentWidth={view==='forecast'?width*.9:undefined} anchorRight={view==='everyday'} anchorBottom editable={Boolean(onposition)} onmove={position=>onposition?.(view,'weather',position)}>
       <Weather widget={weather} {mode} horizonView={view} preset={weatherPreset} onforecast={view==='everyday'&&onforecast?()=>onforecast?.(weather,view):undefined}/>
     </FloatingRegion></div>
@@ -79,10 +85,10 @@
   .clock-area { width:max-content;flex:none; }
   .weather-area { position:absolute;right:calc(var(--hu)*5);bottom:calc(var(--hu)*3.6);width:max-content; }
   .forecast .weather-area { left:calc(var(--hu)*5);right:auto; }
-  .forecast-heading { position:relative;z-index:20;display:flex;flex-direction:column;align-items:flex-end;gap:calc(var(--hu)*.8); }
-  .back-button { display:flex;align-items:center;gap:calc(var(--hu)*.7);font:inherit;font-size:calc(var(--hu)*2);color:white;background:#102d3bd9;border:1px solid #ffffff80;border-radius:8px;padding:calc(var(--hu)*.6) calc(var(--hu)*1);min-height:44px;cursor:pointer; }
-  .back-button svg { width:calc(var(--hu)*2);height:calc(var(--hu)*2); }
-  .back-button:hover { background:#244756; }
+  .forecast-heading { position:relative;z-index:20; }
+  .back-button { position:absolute;left:calc(var(--hu)*5);top:calc(var(--hu)*13);z-index:20;display:flex;align-items:center;gap:8px;font:inherit;font-size:clamp(14px,calc(var(--hu)*1.2),24px);color:inherit;background:transparent;border:0;border-radius:0;padding:6px 0;min-height:44px;cursor:pointer; }
+  .back-button svg { width:1em;height:1em; }
+  .back-button:hover { background:transparent;text-decoration:underline;text-underline-offset:4px; }
   .back-button:focus-visible { outline:3px solid #80d9cb;outline-offset:4px; }
   /* Leave the clock and heading clear of persistent corner decorations. */
   .horizon[data-holiday='halloween'] header { padding-left:calc(var(--hu)*6);padding-right:calc(var(--hu)*3); }
