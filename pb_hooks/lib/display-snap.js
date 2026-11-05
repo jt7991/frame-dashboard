@@ -208,6 +208,7 @@ function handle(e) {
       width: size.width,
       height: size.height,
       weather: forecasts(e.app, layout),
+      calendars: Object.fromEntries(layout.widgets.filter(w=>w.type==='calendar').map(w=>[w.id,require(__hooks+'/lib/calendar.js').read(e.app,publication.getString('owner'),w.settings)])),
       photos: photoURLs(e.app, publication, layout, originOf(e), token),
     });
     return send(e, 200, html);

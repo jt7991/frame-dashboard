@@ -170,6 +170,8 @@ The user explicitly chose **photos first, inspired by Skylight**. This is a dist
 
 ## Weather and Polaroid extensions
 
+Calendar extends the same device and editor vocabulary: theme-colored flat surface, ruled day groups, titles followed by times, seven columns for week views, and small configurable calendar markers. Empty/loading/error/connect/reconnect states contain no sample events. Widget typography scales with width (12–28px agenda/day, 10–24px week, compact 10–20px); script-free and live e-ink intentionally use black/white, 20px headings, 14–16px body and 11px status text. Small week views should be widened in the inspector. No color carries meaning without text. Editor controls retain the existing labelled field and button system.
+
 The owner requested configurable weather and optional Polaroid slideshows; both extend the photo-first frame, not the editor's identity.
 
 - Weather panels use a cool-blue tint computed by mixing 18% `#8fbad8` into the selected widget background. Rounded, static sun/moon/cloud/rain/snow/storm SVGs convey actual WMO conditions. Charcoal typography remains the same as the clock/note; forecasts never contain invented values. The city leads, with the complete selected place retained in the accessible name, title tooltip and inspector. A large temperature with a smaller raised unit balances an oversized, softly layered weather illustration. Conditions and feels-like/wind sit below the temperature. A ruled three-column forecast rail groups each day with its icon, bold high, quieter low and precipitation probability, without nested cards. Four rows show the full forecast; smaller widgets become compact while retaining provider attribution.

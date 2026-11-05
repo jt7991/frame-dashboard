@@ -53,7 +53,11 @@ Only fixed Open-Meteo HTTPS endpoints are fetched; no caller-supplied URLs. Requ
 
 ## Next integrations
 
-Google Calendar: server-side OAuth/offline refresh, minimal read-only scopes, cached events.
+Google Calendar is implemented in `pb_hooks/calendar.pb.js` and `pb_hooks/lib/calendar.js`. The private `calendar_connections` collection stores encrypted offline credentials; `calendar_oauth` holds expiring, hashed, browser-bound authorization states. Neither editors nor devices have ordinary API access to these collections or `calendar_cache`. A production consent-screen acknowledgement and server-only environment configuration gate connection; see `docs/google-calendar.md`.
+
+Editor preview and the five-minute backend job refresh normalized instances through fixed Google endpoints using only event-read and calendar-list-read scopes. Cache keys include owner, connection generation, selected calendar IDs and timezone. Devices resolve only their matching published calendar widget and read that cache; their calls never initiate Google requests. Cached data is fresh for five minutes, bounded stale for six hours with one-minute failure backoff. Missing/invalid credentials suppress event data and expose connect/reconnect states. Disconnect deletes credentials, pending state and cached events before attempting upstream revocation. Generation checks prevent an in-flight refresh restoring a disconnected connection.
+
+The shared Calendar renderer supplies agenda/day/week views on color and e-ink. The script-free e-ink painter uses the same cache and a vendored backend-only full timezone database. All-day end dates remain exclusive, timed events use the widget's IANA timezone, and omitted rows/truncated instances are labelled. Publications contain calendar IDs, colors and view preferences, never provider credentials or event payloads.
 
 ### Experimental Eufy live door alerts
 

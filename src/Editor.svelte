@@ -11,6 +11,8 @@
   import Photos from './lib/Photos.svelte';
   import Icon from './lib/Icon.svelte';
   import WeatherSettings from './lib/WeatherSettings.svelte';
+  import CalendarSettings from './lib/CalendarSettings.svelte';
+  import CalendarConnection from './lib/CalendarConnection.svelte';
   import ClockSettings from './lib/ClockSettings.svelte';
   import SeasonalSettings from './lib/SeasonalSettings.svelte';
   import DoorSettings from './lib/DoorSettings.svelte';
@@ -71,6 +73,7 @@
     {type:'note',title:'Note',description:'A reminder on the panel.'},
     {type:'countdown',title:'Countdown',description:'Days until a date.'},
     {type:'weather',title:'Weather',description:'Conditions and two forecast days.'},
+    {type:'calendar',title:'Google Calendar',description:'Read-only agenda, day and week.'},
     {type:'events',title:'Events',description:'A few dates you type in.'},
   ] : [
     {type:'clock',title:'Clock & date',description:'Your time, your timezone.'},
@@ -78,6 +81,7 @@
     {type:'note',title:'Note',description:'A reminder, a quote, a little hello.'},
     {type:'countdown',title:'Countdown',description:'Something worth looking forward to.'},
     {type:'weather',title:'Weather',description:'Your location. A three-day outlook.'},
+    {type:'calendar',title:'Google Calendar',description:'Read-only agenda, day and week.'},
   ]);
   async function loadPhotos(){photos=await pb.collection('photos').getFullList();urls=await photoUrls(pb,photos);}
   function normalizeRoute(state:EditorLocation):EditorLocation {
@@ -179,7 +183,7 @@
     document.querySelector('.inspector')?.scrollIntoView({block:'nearest',behavior:'instant'});
   }
   function add(type:WidgetType){
-    const height=type==='weather'?4:2;
+    const height=type==='weather'||type==='calendar'?4:2;
     const position=freePosition(layout.widgets,4,height);
     const existing=layout.widgets.find(widget=>widget.type===type);
     if(existing && (layout.theme.presentation==='horizon' || !position)){
@@ -241,7 +245,7 @@
     <p class="hint">The frame still runs the original demo. We won’t change its saved URL without your approval.</p>
   </section>
   {:else if tab==='integrations'}
-    <section class="settings-page"><h1>The useful things, together.</h1><p>Weather is available now. Eufy live door alerts require a Windows bridge and a hardware test. Google Calendar is not connected yet.</p><dl class="integration-list"><div><dt>Google Calendar</dt><dd>Next · read-only calendars, agenda and week views.</dd></div><div><dt>Weather</dt><dd>Available · add a Weather widget, choose a place and temperature units. Powered by Open-Meteo; no API key required for personal use.</dd></div></dl>
+    <section class="settings-page"><h1>The useful things, together.</h1><p>Connect read-only Google calendars, configure weather, or set up the experimental Eufy bridge.</p><CalendarConnection/><dl class="integration-list"><div><dt>Weather</dt><dd>Available · add a Weather widget, choose a place and temperature units. Powered by Open-Meteo; no API key required for personal use.</dd></div></dl>
     {#key surfaceId}<DoorSettings {surfaceId}/>{/key}
   </section>
   {:else}
@@ -266,6 +270,7 @@
           {#if selected.type==='clock'}<ClockSettings bind:settings={layout.preferences!.clock!}/>
           {:else if selected.type==='note'}<label>Event date (optional)<input type="date" bind:value={selected.settings.date}/></label><label>Message<textarea rows="7" maxlength="4000" bind:value={selected.settings.text}></textarea></label>
           {:else if selected.type==='weather'}{#key selected.id}<WeatherSettings bind:settings={layout.preferences!.weather}/>{/key}
+          {:else if selected.type==='calendar'}{#key selected.id}<CalendarSettings bind:settings={selected.settings}/>{/key}
           {:else if selected.type==='countdown'}<label>Count down to<input type="date" bind:value={selected.settings.target} /></label>
           {:else if selected.type==='events'}<fieldset><legend>Dates · {selected.settings.events?.length || 0} of 8</legend>{#each selected.settings.events || [] as event, index (index)}<label>Date<input type="date" bind:value={event.date} /></label><label>Title<input maxlength="80" bind:value={event.title} /></label><button type="button" onclick={()=>{selected.settings.events=(selected.settings.events||[]).filter((_,item)=>item!==index);}}>Remove event</button>{/each}<button type="button" onclick={()=>{const events=selected.settings.events||[]; if(events.length>=8)return; selected.settings.events=[...events,{date:new Date(Date.now()+86400000).toISOString().slice(0,10),title:''}];}}>Add event</button></fieldset>
           {:else if selected.type==='photos'}<label>Seasonal photo treatment<select aria-label="Seasonal photo treatment" value={selected.settings.photoTreatment || ''} onchange={e=>{selected.settings.photoTreatment=e.currentTarget.value as NonNullable<typeof selected.settings.photoTreatment> || undefined;}}><option value="">Follow holiday</option><option value="frame">Haunted picture frame</option><option value="filmstrip">Horror filmstrip</option><option value="window">House-window photograph</option><option value="mantel">Christmas mantel frame</option><option value="wrapped">Wrapped photograph</option><option value="tree">Photos on the tree</option></select></label><label>Photo presentation<select aria-label="Photo presentation" value={selected.settings.photoStyle || 'full-bleed'} onchange={e=>{selected.settings.photoStyle=e.currentTarget.value as 'full-bleed'|'polaroid';}}><option value="full-bleed">Full bleed</option><option value="polaroid">Polaroid</option></select></label><label>Change photo every<select bind:value={selected.settings.interval}>{#each [5,10,15,30,60,300] as value}<option {value}>{value<60?`${value} seconds`:`${value/60} minute${value===60?'':'s'}`}</option>{/each}</select></label><label>Image fit<select bind:value={selected.settings.fit}><option value="cover">Fill & crop</option><option value="contain">Fit whole photo</option></select></label><label class="checkbox"><input type="checkbox" bind:checked={selected.settings.shuffle} /> Shuffle photos</label><fieldset class="photo-selection"><legend>Slideshow photos · {selected.settings.photoIds?.length||0}</legend>{#each photos as photo}<label><input type="checkbox" value={photo.id} bind:group={selected.settings.photoIds} /><img src={urls[photo.id]} alt="" /><span>{photo.caption||'Untitled photo'}</span></label>{:else}<p class="hint">Upload your first photos in the Photos tab.</p>{/each}</fieldset>

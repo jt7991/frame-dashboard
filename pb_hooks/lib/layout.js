@@ -32,7 +32,7 @@ function validateLayout(layout) {
   for (const w of layout.widgets) {
     if (!/^[a-zA-Z0-9_-]{1,50}$/.test(w.id) || ids[w.id]) fail('Widget identifiers must be unique.');
     ids[w.id] = true;
-    if (!['clock', 'photos', 'note', 'countdown', 'weather', 'events'].includes(w.type)) fail('Unsupported widget type.');
+    if (!['clock', 'photos', 'note', 'countdown', 'weather', 'events', 'calendar'].includes(w.type)) fail('Unsupported widget type.');
     if (w.type === 'photos' && eink) fail('Photos are not available on an e-ink surface.');
     if (w.type === 'events' && !eink) fail('Events belong on an e-ink surface.');
     for (const k of ['x', 'y', 'w', 'h']) if (!Number.isInteger(w[k])) fail('Widget positions must be whole grid cells.');
@@ -50,6 +50,11 @@ function validateLayout(layout) {
       if(!['celsius','fahrenheit'].includes(s.unit))fail('Choose Celsius or Fahrenheit.');
       const hasLocation=s.latitude!==undefined||s.longitude!==undefined||Boolean(s.location);
       if(hasLocation && !(typeof s.latitude==='number'&&Number.isFinite(s.latitude)&&Math.abs(s.latitude)<=90&&typeof s.longitude==='number'&&Number.isFinite(s.longitude)&&Math.abs(s.longitude)<=180&&typeof s.location==='string'&&s.location.trim().length>0&&s.location.length<=160))fail('Choose a valid weather location.');
+    }
+    if(w.type==='calendar') {
+      if(!require('./calendar-vendor/timezone.js').tz.zone(s.timezone))fail('Choose a valid calendar timezone.');
+      if(!['agenda','day','week'].includes(s.calendarView)||typeof s.timezone!=='string'||!/^[A-Za-z0-9_+\-/]{1,80}$/.test(s.timezone)||!Array.isArray(s.calendars)||s.calendars.length>8||s.calendars.some(c=>!c||typeof c.id!=='string'||!c.id.length||c.id.length>256||!/^#[0-9a-f]{6}$/i.test(c.color))||new Set(s.calendars.map(c=>c.id)).size!==s.calendars.length)fail('Choose calendar view, timezone and up to eight calendars.');
+      if(Object.keys(s).some(k=>!['title','timezone','calendarView','calendars','holiday','holidayArtwork'].includes(k))||s.calendars.some(c=>Object.keys(c).some(k=>!['id','color'].includes(k))))fail('Calendar settings may contain only display preferences.');
     }
     if (w.type === 'note' && (typeof s.text !== 'string' || s.text.length > 4000)) fail('Notes must be under 4000 characters.');
     if (s.date !== undefined && s.date !== '' && (typeof s.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s.date) || !Number.isFinite(Date.parse(s.date)) || new Date(s.date).toISOString().slice(0,10) !== s.date)) fail('Choose a valid note date.');
