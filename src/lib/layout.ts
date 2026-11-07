@@ -2,23 +2,25 @@ import type { HolidayId } from './holidays';
 import { resolveHoliday } from './holiday-calendar.ts';
 // Historical values remain readable, but all surfaces use the one device renderer.
 export type Appearance = 'classic' | 'photo-first' | 'device';
-export type WidgetType = 'clock' | 'photos' | 'note' | 'countdown' | 'weather' | 'events' | 'commute';
+export type WidgetType = 'clock' | 'photos' | 'note' | 'countdown' | 'weather' | 'events' | 'calendar' | 'commute';
 export interface DatedEvent { date: string; title: string }
 export interface Widget {
   id: string; type: WidgetType; x: number; y: number; w: number; h: number;
   settings: { holiday?: HolidayId | 'none' | 'auto'; holidayArtwork?: boolean; title: string; date?: string; timezone?: string; format?: '12' | '24'; text?: string;
     photoIds?: string[]; interval?: number; fit?: 'cover' | 'contain'; shuffle?: boolean; target?: string; latitude?: number; longitude?: number; location?: string; unit?: 'celsius' | 'fahrenheit'; photoStyle?: 'full-bleed' | 'polaroid'; photoTreatment?: 'frame' | 'filmstrip' | 'window' | 'mantel' | 'wrapped' | 'tree';
-    events?: DatedEvent[]; origin?: string; destination?: string; avoidTolls?:boolean };
+    events?: DatedEvent[]; origin?: string; destination?: string; avoidTolls?:boolean; calendarView?: 'agenda'|'day'|'week'; calendars?: {id:string;color:string;connection?:string}[] };
 }
-export type PresetView = 'everyday' | 'forecast';
+export type PresetView = 'everyday' | 'forecast' | 'calendar';
 export interface OverlayPosition { x:number; y:number; scale?:number; align?:'left'|'right' }
-export type OverlayRegion = 'clock' | 'weather' | 'driveTime';
+export type OverlayRegion = 'clock' | 'weather' | 'nextEvent' | 'driveTime';
 export interface PresetSettings {
+  showNextEvent?: boolean;
   showDriveTime?: boolean;
   positions?: Partial<Record<OverlayRegion, OverlayPosition>>;
   clock: Widget['settings'];
   photos: Widget['settings'];
   weather: Widget['settings'];
+  calendar?: Widget['settings'];
 }
 export function newPresetSettings(): PresetSettings {
   return {
@@ -26,6 +28,14 @@ export function newPresetSettings(): PresetSettings {
     photos: { title:'Background photos', photoIds:[], interval:30, fit:'cover', shuffle:false },
     weather: { title:'Weather', unit:'celsius' },
   };
+}
+export function newCalendarPreset(): PresetSettings {
+  return {...newPresetSettings(),calendar:{title:'Calendar',calendarView:'agenda',calendars:[],timezone:Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'}};
+}
+export function photoScreenOrder(layout: Layout): PresetView[] {
+  const screens: PresetView[] = ['everyday','forecast'];
+  if(layout.presets?.calendar?.calendar?.calendars?.length || layout.theme.horizonView==='calendar')screens.push('calendar');
+  return screens;
 }
 export interface SharedPreferences {
   clock?: Widget['settings'];
@@ -72,14 +82,16 @@ export function layoutPhotoIds(layout: Layout): string[] {
 }
 export interface Layout {
   version: 1;
+  schedule?: import('./schedule').ScreenSchedule;
   presets?: Partial<Record<PresetView, PresetSettings>>;
   preferences?: SharedPreferences;
-  theme: { rotateScreens?: boolean; rotationInterval?: number; presentation?: 'grid' | 'horizon'; horizonView?: 'everyday' | 'forecast' | 'rotate'; background: string; foreground: string; surface: string; accent: string; gap: number; radius: number; font: 'system' | 'serif' | 'rounded'; appearance?: Appearance; holiday?: HolidayId | 'none' | 'auto'; effects?: { level: 'off' | 'subtle' | 'standard'; bats?: boolean; spider?: boolean; webs?: boolean; snow?: boolean; leaves?: boolean; turkey?: boolean }; kind?: 'eink'; panel?: { width: number; height: number } };
+  theme: { rotateScreens?: boolean; rotationInterval?: number; presentation?: 'grid' | 'horizon'; horizonView?: PresetView | 'rotate'; background: string; foreground: string; surface: string; accent: string; gap: number; radius: number; font: 'system' | 'serif' | 'rounded'; appearance?: Appearance; holiday?: HolidayId | 'none' | 'auto'; effects?: { level: 'off' | 'subtle' | 'standard'; bats?: boolean; spider?: boolean; webs?: boolean; snow?: boolean; leaves?: boolean; turkey?: boolean }; kind?: 'eink'; panel?: { width: number; height: number } };
   widgets: Widget[];
 }
 export function newWidget(type: WidgetType, x = 0, y = 0): Widget {
-  return { id: crypto.randomUUID(), type, x, y, w: 4, h: type==='weather'?4:2, settings: {
-    title: { clock: 'Time & date', photos: 'Photo slideshow', note: 'Note', countdown: 'Countdown', weather:'Weather', events:'Events', commute:'Drive time' }[type],
+  return { id: crypto.randomUUID(), type, x, y, w: 4, h: type==='weather'||type==='calendar'?4:2, settings: {
+    title: { clock: 'Time & date', photos: 'Photo slideshow', note: 'Note', countdown: 'Countdown', weather:'Weather', events:'Events', calendar:'Calendar', commute:'Drive time' }[type],
+    ...(type === 'calendar' ? {calendarView:'agenda' as const,calendars:[],timezone:Intl.DateTimeFormat().resolvedOptions().timeZone} : {}),
     ...(type === 'commute' ? { origin:'', destination:'' } : {}),
     ...(type === 'weather' ? {unit:'celsius' as const} : {}),
     ...(type === 'clock' ? { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, format: '12' as const } : {}),

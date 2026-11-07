@@ -20,7 +20,7 @@ test('editor routes validate bookmark values and omit secrets and draft content'
 });
 
 test('legacy query tabs canonicalize to Kit paths and defaults stay compact',()=>{
-  for(const tab of ['layout','photos','displays','integrations']){
+  for(const tab of ['layout','schedule','photos','displays','integrations']){
     const base=new URL(`${origin}/editor?surface=${surface}&tab=${tab}`);
     const parsed=readEditorLocation(base);
     const url=editorLocationURL(base,parsed);
@@ -31,4 +31,10 @@ test('legacy query tabs canonicalize to Kit paths and defaults stay compact',()=
   assert.equal(readEditorLocation(new URL(origin+'/editor/photos?tab=displays')).tab,'photos');
   assert.equal(readEditorLocation(new URL(origin+'/editor?surface=new')).surface,'new');
   assert.equal(readEditorLocation(new URL(origin+'/editor?surface=eink')).surface,'');
+});
+
+test('photo calendar settings have a bookmarkable editor view',()=>{
+  const url=new URL(origin+'/editor?surface='+surface+'&view=calendar');
+  const state=readEditorLocation(url);assert.equal(state.view,'calendar');
+  assert.equal(editorLocationURL(url,state).searchParams.get('view'),'calendar');
 });

@@ -3,6 +3,7 @@
   import type { Widget } from './layout';
   import { conditions, degrees, weatherDay, type WeatherData } from './weather';
   import WeatherSymbol from './WeatherSymbol.svelte';
+  import Calendar from './Calendar.svelte';
   let { widget, now, mode = 'display' }: { widget: Widget; now: Date; mode?: 'editor' | 'display' } = $props();
   let data = $state<WeatherData | null>(null);
   let loading = $state(false);
@@ -63,6 +64,8 @@
     <h2>{widget.settings.title}</h2>
     <p class="count">{remaining === null ? '—' : String(remaining).padStart(2, '0')}<span>{remaining === 1 ? 'day' : 'days'}</span></p>
     {#if target}<p class="kicker">{target.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</p>{/if}
+  {:else if widget.type === 'calendar'}
+    <Calendar {widget} {mode} eink/>
   {:else if widget.type === 'weather'}
     {#if data}
       <div class="weather-top">

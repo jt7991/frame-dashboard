@@ -10,7 +10,7 @@ import vm from 'node:vm';
 import PocketBase from 'pocketbase';
 import commute from '../pb_hooks/lib/commute.js';
 import validator from '../pb_hooks/lib/layout.js';
-import { initialLayout, newWidget, newPresetSettings, sharedPreferences, surfaceCommute, withSurfacePreferences, asEink } from '../src/lib/layout.ts';
+import { initialLayout, newWidget, newPresetSettings, newCalendarPreset, sharedPreferences, surfaceCommute, withSurfacePreferences, asEink } from '../src/lib/layout.ts';
 import { driveArrival, driveDuration, mapsRoute } from '../src/lib/commute.ts';
 
 const settings={origin:'123 Example Street, Example City, NY',destination:'456 Sample Road, Example City, NY'};
@@ -99,6 +99,24 @@ test('photo screens share the published route without needing a Dashboard widget
   value.preferences.commute={title:'Work',...settings,avoidTolls:true};
   assert.deepEqual(validator.validateLayout(value),[]);
   value.preferences.commute.avoidTolls='true';assert.throws(()=>validator.validateLayout(value),/toll/);
+});
+
+test('drive time and next-event overlays coexist with Calendar and scheduled screens',()=>{
+  const value=layout(),calendar=newWidget('calendar',4,0);
+  calendar.settings.timezone='America/New_York';
+  calendar.settings.calendars=[{id:'primary',color:'#123456'}];
+  value.widgets.push(calendar);
+  value.preferences={...sharedPreferences(value),commute:{title:'Home to work',...settings,avoidTolls:true}};
+  value.presets={
+    everyday:{...newPresetSettings(),showDriveTime:true,showNextEvent:true,positions:{driveTime:{x:2,y:-2},nextEvent:{x:0,y:0}}},
+    calendar:{...newCalendarPreset(),calendar:calendar.settings},
+  };
+  value.schedule={enabled:true,interval:60,rotation:['everyday','calendar','dashboard'],windows:[]};
+  assert.deepEqual(validator.validateLayout(value),[]);
+  assert.equal(commute.photoSettings(value).avoidTolls,true);
+  assert.equal(commute.publishedSettings(value,value.widgets[0].id).destination,settings.destination);
+  value.presets.everyday.showNextEvent='true';
+  assert.throws(()=>validator.validateLayout(value),/Next event/);
 });
 
 test('published route lookup excludes draft/other widget ids; throttle prevents repeat billed requests', () => {

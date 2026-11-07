@@ -3,7 +3,8 @@
   import Horizon from './Horizon.svelte';
   import WidgetView from './Widget.svelte';
   import SeasonalEffects from './SeasonalEffects.svelte';
-  import { themeStyle, withSurfacePreferences, type Layout } from './layout';
+  import { themeStyle, withSurfacePreferences, surfaceClock, type Layout, type PresetView } from './layout';
+  import {scheduleAt,scheduleTime} from './schedule';
   import EinkStage from './EinkStage.svelte';
   import { einkFrame, einkStageSize } from './eink';
   import './eink.css';
@@ -13,6 +14,31 @@
   const panel = $derived(einkStageSize(layout.theme.kind, layout.theme.panel, location.search));
   let forecastSource=$state<WeatherSource|null>(null),deadline=$state(0);
   const forecastOpen=$derived(forecastSource!==null);
+  let now=$state(new Date()),screenIndex=$state(0);
+  const scheduled=$derived(Boolean(layout.schedule?.enabled)&&!eink&&layout.theme.kind!=='eink');
+  const playback=$derived.by(()=>{
+    if(!scheduled||!layout.schedule)return null;
+    const local=scheduleTime(now,surfaceClock(layout).timezone || '');
+    return scheduleAt(layout.schedule,local.day,local.minute);
+  });
+  const playbackKey=$derived(playback?JSON.stringify({key:playback.key,screens:playback.screens,interval:layout.schedule?.interval}):'');
+  const scheduledScreen=$derived(playback?.screens[screenIndex % playback.screens.length]);
+  const horizon=$derived(scheduled ? scheduledScreen!=='dashboard' : layout.theme.presentation==='horizon');
+  $effect(()=>{
+    if(!scheduled)return;
+    now=new Date();
+    const timer=setInterval(()=>now=new Date(),1000);
+    return()=>clearInterval(timer);
+  });
+  $effect(()=>{if(playbackKey)screenIndex=0;});
+  $effect(()=>{
+    const key=playbackKey,paused=forecastOpen;
+    if(!key||paused)return;
+    const {screens,interval}=JSON.parse(key) as {screens:string[];interval:number};
+    if(screens.length<2)return;
+    const timer=setInterval(()=>screenIndex=(screenIndex+1)%screens.length,interval*1000);
+    return()=>clearInterval(timer);
+  });
   let opener:HTMLElement|null=null;
   const navigationKey=$derived(`${layout.theme.presentation || 'grid'}:${layout.theme.horizonView || 'everyday'}`);
   async function openForecast(source:WeatherSource){
@@ -45,9 +71,9 @@
   {/each}
 </main>
 {:else}
-<div class="base-view" class:covered={forecastOpen && layout.theme.presentation!=='horizon'} inert={forecastOpen && layout.theme.presentation!=='horizon'} aria-hidden={forecastOpen && layout.theme.presentation!=='horizon'}>
-  {#if layout.theme.presentation === 'horizon'}
-    <main class="horizon-display" class:forecast-overlay={forecastOpen} aria-label={forecastOpen?'Forecast':label}><Horizon {layout} {urls} {mode} {active} paused={forecastOpen} forcedView={forecastOpen?'forecast':undefined} weatherSource={forecastSource || undefined} onback={forecastOpen?back:undefined} onforecast={(widget,preset)=>openForecast({widget,preset})}/></main>
+<div class="base-view" class:covered={forecastOpen && !horizon} inert={forecastOpen && !horizon} aria-hidden={forecastOpen && !horizon}>
+  {#if horizon}
+    <main class="horizon-display" class:forecast-overlay={forecastOpen} aria-label={forecastOpen?'Forecast':label}><Horizon {layout} {urls} {mode} {active} paused={forecastOpen} forcedView={forecastOpen?'forecast':scheduled?scheduledScreen as PresetView:undefined} weatherSource={forecastSource || undefined} onback={forecastOpen?back:undefined} onforecast={(widget,preset)=>openForecast({widget,preset})}/></main>
   {:else}
     <main class="display" style={themeStyle(layout)} aria-label={label}>
       {#each layout.widgets as widget (widget.id)}
@@ -59,7 +85,7 @@
     </main>
   {/if}
 </div>
-{#if forecastSource && layout.theme.presentation!=='horizon'}<main class="forecast-overlay" aria-label="Forecast"><Horizon {layout} {urls} {mode} {active} forcedView="forecast" weatherSource={forecastSource} onback={back}/></main>{/if}
+{#if forecastSource && !horizon}<main class="forecast-overlay" aria-label="Forecast"><Horizon {layout} {urls} {mode} {active} forcedView="forecast" weatherSource={forecastSource} onback={back}/></main>{/if}
 {/if}
 <style>
   .base-view.covered { visibility:hidden;pointer-events:none; }

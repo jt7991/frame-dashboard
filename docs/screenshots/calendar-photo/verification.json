@@ -1,0 +1,23 @@
+{
+  "checks": [
+    "empty",
+    "expanded-day",
+    "seven rolling dates, cached day navigation, focus restoration and five-minute return",
+    "error",
+    "reconnect",
+    "setup",
+    "disconnected",
+    "day",
+    "week",
+    "week-1280",
+    "stale",
+    "three-screen rotation retains background",
+    "calendar bookmark, mobile settings, multiple calendars/colors and draft isolation",
+    "next-event stale label and six-hour cache expiration",
+    "next event empty/error/reconnect/setup/disconnected states from published cache",
+    "next-event opt-in, alignment, keyboard move/resize and draft isolation"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "note": "Disposable PocketBase publications with an empty calendar cache and bundled sky photo. No Google credentials or invented events."
+}

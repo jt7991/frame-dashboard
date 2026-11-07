@@ -68,7 +68,12 @@ try {
  await device.getByRole('button',{name:'Open forecast',exact:true}).click();
  await device.getByRole('button',{name:'Back to previous view'}).waitFor();
  await assertBostonForecast(device);
- await device.getByRole('button',{name:'Back to previous view'}).click();
+ const backButton=device.getByRole('button',{name:'Back to previous view'});
+ assert.equal(await backButton.evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)','Back has no filled button surface');
+ assert.ok(await backButton.evaluate(el=>el.getBoundingClientRect().right<innerWidth/2),'Back stays below the clock, away from the top-right heading');
+ assert.equal(await device.locator('.forecast-heading button').count(),0,'forecast heading has no navigation button');
+ await backButton.click();
+ await device.waitForFunction(()=>!document.querySelector('.forecast-overlay'));
  assert.equal(await device.locator('.forecast-overlay').count(),0);
  assert.equal(await device.locator('.base-view').getAttribute('aria-hidden'),'false');
  assert.equal(await device.getByRole('button',{name:'Open forecast',exact:true}).evaluate(el=>el===document.activeElement),true,'Back restores focus to the clicked widget');
@@ -128,6 +133,7 @@ try {
  await preview.waitForFunction(()=>[...document.querySelectorAll('.weather-symbol')].every(image=>image.complete && image.naturalWidth>0));
  assert.deepEqual(await preview.locator('.daily-symbol img').evaluateAll(images=>images.map(image=>new URL(image.src).pathname)),['/weather-icons/clear-day.svg','/weather-icons/overcast.svg','/weather-icons/rain.svg']);
  assert.match(await preview.locator('.horizon time').innerText(),/23:42/,'forecast uses the shared Tokyo timezone instead of its legacy Honolulu timezone');
+ assert.equal(await preview.getByRole('button',{name:'Show Photo clock'}).count(),0,'saved forecast has no Photo clock button');
  await preview.screenshot({path:output+'/forecast.png'});
  const overflow=await preview.locator('.horizon').evaluate(el=>el.scrollWidth>el.clientWidth||el.scrollHeight>el.clientHeight);assert.equal(overflow,false);
  await editor.getByRole('button',{name:'Publish surface',exact:true}).click();
@@ -182,7 +188,7 @@ try {
  await editor.getByRole('button',{name:'Save draft',exact:true}).click();await editor.getByText('Draft saved. Your displays are unchanged.').waitFor();
  await preview.reload();await preview.locator('.days section').first().waitFor();
  await preview.clock.fastForward(61000);assert.equal(await preview.locator('.days section').count(),3,'rotation off holds the selected screen');
- await preview.getByRole('button',{name:'Show Photo clock'}).click();await preview.locator('.current strong').waitFor();
+ assert.equal(await preview.getByRole('button',{name:'Show Photo clock'}).count(),0,'rotation-off forecast stays free of the removed screen-switch button');
 
  await editor.getByLabel('Display layout').selectOption('grid');assert.equal(await editor.locator('.canvas .device-widget').count(),5);
  assert.deepEqual((await api.collection('dashboards').getOne(surface.id)).draft.widgets,layout.widgets);

@@ -17,7 +17,7 @@
   {/if}
   {#if background}
     <fieldset><legend>Continuous photo slideshow</legend>
-      <p class="hint">One background for Photo clock and Forecast. Photos keep playing as the overlays change.</p>
+      <p class="hint">One background for Photo clock, Forecast and Calendar. Photos keep playing as the overlays change.</p>
       <label>Change photo every<select aria-label="Change background photo every" bind:value={preferences.photos.interval}>{#each [5,10,15,30,60,300] as value (value)}<option {value}>{value<60?`${value} seconds`:`${value/60} minute${value===60?'':'s'}`}</option>{/each}</select></label>
       <label>Image fit<select bind:value={preferences.photos.fit}><option value="cover">Fill &amp; crop</option><option value="contain">Fit whole photo</option></select></label>
       <label class="checkbox"><input type="checkbox" bind:checked={preferences.photos.shuffle}/> Shuffle photos</label>

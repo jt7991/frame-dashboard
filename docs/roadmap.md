@@ -14,11 +14,14 @@ Surfaces mean separate named dashboards. One surface can have several paired dis
 - Explicitly approved frame URL change; actual WebView 106 testing, reload/reboot and interrupted-network behavior.
 - Windows bridge is separate and must not become a requirement for the dashboard to run.
 
-## Google Calendar
+## Delivered: Google Calendar app path; owner OAuth setup pending
 
 - Server-side read-only OAuth connection, refresh-token storage, calendar selection, timezone handling and cached events.
 - Agenda/day/week widgets, multiple calendars and configurable colors.
+- Calendar photo screen with agenda/day/week layouts, shared continuous background, and opt-in three-screen rotation.
+- Multiple Google account connections for personal/work/family calendars, independent reconnect/revocation, account-grouped selection, and migration that preserves existing personal selections.
 - Reconnect/error states and credential revocation. Avoid short-lived development OAuth testing credentials for permanent unattended displays.
+- Implemented with encrypted backend credentials, publication-scoped cache reads and honest empty states on color and e-ink. See `docs/google-calendar.md` for exact production environment and Cloud Console setup. Live consent/refresh and physical hardware verification require owner configuration.
 
 ## Delivered: weather and photo presentation
 
@@ -26,7 +29,7 @@ Surfaces mean separate named dashboards. One surface can have several paired dis
 - Server-side cache, bounded stale-data fallback, retry backoff and private cache storage. Devices resolve settings only from their own publication.
 - Responsive compact weather views for smaller widgets.
 - Optional Polaroid presentation per slideshow, preserving the full-bleed default, photo selection, fit/crop and playback settings.
-- Google Calendar remains unconnected until server-side OAuth setup is implemented and configured.
+- Google Calendar connection is available after the owner configures production server OAuth; no Google credentials are bundled.
 
 ## Eufy: experimental live-video path, hardware verification pending
 

@@ -2,6 +2,8 @@
   let { name, size = 18 }: { name: keyof typeof paths; size?: number } = $props();
   const paths = {
     commute: 'M5 16H3v-5l3-6h12l3 6v5h-2 M7 16h10 M3 11h18 M6 16v3 M18 16v3 M7 13h.01 M17 13h.01',
+    schedule: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z M12 6v6l4 2',
+    calendar: 'M5 4h14v16H5Z M5 9h14 M8 2v5 M16 2v5 M8 13h3 M8 17h8',
     weather: 'M8 3v2 M3 8h2 M4 4l2 2 M8 12a4 4 0 1 1 4-4 M8 20a5 5 0 0 1-1-10 6 6 0 0 1 11 3 4 4 0 0 1 0 8H8',
     frame: 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z M7 7h10v10H7Z',
     layout: 'M3 3h7v7H3Z M14 3h7v7h-7Z M3 14h7v7H3Z M14 14h7v7h-7Z',

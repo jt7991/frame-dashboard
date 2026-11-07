@@ -5,6 +5,7 @@ import {mkdtemp,mkdir,readdir,copyFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
 import {randomBytes} from 'node:crypto';
+import {createServer} from 'node:net';
 import PocketBase from 'pocketbase';
 import {initialLayout,newPresetSettings,sharedPreferences} from '../src/lib/layout.ts';
 
@@ -14,13 +15,14 @@ test('PocketBase migrates existing drafts and publications without losing overla
   const old=resolve(dir,'old-migrations');await mkdir(old);
   const filename='1793630000_shared_preferences.js';
   for(const file of await readdir('pb_migrations'))if(file!==filename && file!=='1793630100_shared_clock.js')await copyFile(resolve('pb_migrations',file),resolve(old,file));
-  const binary=resolve('.tools/pocketbase'),origin='http://127.0.0.1:18094',password=randomBytes(24).toString('hex');
+  const probe=createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
+  const binary=resolve('.tools/pocketbase'),origin='http://127.0.0.1:'+port,password=randomBytes(24).toString('hex');
   const options=migrations=>['--dir='+resolve(dir,'data'),'--migrationsDir='+migrations,'--hooksDir='+resolve('pb_hooks')];
   const init=spawnSync(binary,['superuser','create','admin@example.test',password,...options(old)],{encoding:'utf8',windowsHide:true});
   assert.equal(init.status,0,init.stderr);
   let server,logs='';
   async function start(migrations){
-    server=spawn(binary,['serve','--http=127.0.0.1:18094','--hooksWatch=false',...options(migrations)],{windowsHide:true});
+    server=spawn(binary,['serve','--http=127.0.0.1:'+port,'--hooksWatch=false',...options(migrations)],{windowsHide:true});
     server.stdout.on('data',chunk=>logs+=chunk);server.stderr.on('data',chunk=>logs+=chunk);
     for(let i=0;i<100;i++){
       try{if((await fetch(origin+'/api/health')).ok)return;}catch{}

@@ -5,27 +5,30 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomBytes } from 'node:crypto';
+import { createServer } from 'node:net';
 import PocketBase from 'pocketbase';
 const layout=()=>({version:1,theme:{background:'#102d3b',foreground:'#f5fafb',surface:'#173d4d',accent:'#80d9cb',gap:16,radius:16,font:'system'},widgets:[{id:'clock-1',type:'clock',x:0,y:0,w:4,h:3,settings:{title:'Time',timezone:'UTC',format:'24'}}]});
 
 test('PocketBase ownership, draft isolation, publishing, protected photos and device revocation',{timeout:45000},async()=>{
   const dir=await mkdtemp(resolve(tmpdir(),'frame-api-'));
+  const probe=createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
+  const origin='http://127.0.0.1:'+port;
   const binary=resolve('.tools/pocketbase');
   const options=['--dir='+dir,'--migrationsDir='+resolve('pb_migrations'),'--hooksDir='+resolve('pb_hooks')];
   const adminPassword=randomBytes(24).toString('hex');
   const init=spawnSync(binary,['superuser','create','admin@example.test',adminPassword,...options],{encoding:'utf8'});
   assert.equal(init.status,0,init.stdout+init.stderr);
-  const server=spawn(binary,['serve','--http=127.0.0.1:18090','--hooksWatch=false','--hooksPool=2',...options],{stdio:['ignore','pipe','pipe']});
+  const server=spawn(binary,['serve','--http=127.0.0.1:'+port,'--hooksWatch=false','--hooksPool=2',...options],{stdio:['ignore','pipe','pipe']});
   let logs='';server.stdout.on('data',x=>logs+=x);server.stderr.on('data',x=>logs+=x);
   try{
     let ready=false;
-    for(let i=0;i<100;i++){try{const r=await fetch('http://127.0.0.1:18090/api/health');if(r.ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,100));}
+    for(let i=0;i<100;i++){try{const r=await fetch(origin+'/api/health');if(r.ok){ready=true;break;}}catch{}await new Promise(r=>setTimeout(r,100));}
     assert.ok(ready,logs);
-    assert.equal((await fetch('http://127.0.0.1:18090/display')).headers.get('cache-control'),'no-store','frame HTML must not be cached across releases');
-    const missingChunk=await fetch('http://127.0.0.1:18090/_app/immutable/nodes/missing.js');
+    assert.equal((await fetch(origin+'/display')).headers.get('cache-control'),'no-store','frame HTML must not be cached across releases');
+    const missingChunk=await fetch(origin+'/_app/immutable/nodes/missing.js');
     assert.equal(missingChunk.status,404,'a missing script must not return SPA HTML');
     assert.equal(missingChunk.headers.get('cache-control'),'no-store');
-    const admin=new PocketBase('http://127.0.0.1:18090');
+    const admin=new PocketBase(origin);
     await admin.collection('_superusers').authWithPassword('admin@example.test',adminPassword);
     const password=randomBytes(24).toString('hex');
     const owner=await admin.collection('users').create({email:'owner@example.test',password,passwordConfirm:password});
@@ -39,7 +42,7 @@ test('PocketBase ownership, draft isolation, publishing, protected photos and de
     await assert.rejects(()=>editor.collection('dashboards').update(surface.id,{owner:other.id}));
     await assert.rejects(()=>stranger.send('/api/frame/publish/'+surface.id,{method:'POST'}));
     const credentials=await editor.send('/api/frame/devices/'+surface.id,{method:'POST'});
-    const snapshot=async(search,headers)=>fetch('http://127.0.0.1:18090/display'+(search?'?'+search:''),headers?{headers}:undefined);
+    const snapshot=async(search,headers)=>fetch(origin+'/display'+(search?'?'+search:''),headers?{headers}:undefined);
     const device=new PocketBase(admin.baseURL);
     await device.collection('devices').authWithPassword(credentials.email,credentials.password);
     await assert.rejects(()=>device.collection('dashboards').getOne(surface.id));
@@ -105,7 +108,7 @@ test('PocketBase ownership, draft isolation, publishing, protected photos and de
     await device.collection('photos').getOne(photo.id);
     const photoSnap=await snapshot('mode=eink&email='+encodeURIComponent(credentials.email)+'&password='+encodeURIComponent(credentials.password));
     const photoHtml=await photoSnap.text();
-    assert.match(photoHtml,/http:\/\/127\.0\.0\.1:18090\/api\/files\/photos\//);
+    assert.ok(photoHtml.includes(origin+'/api/files/photos/'));
     assert.match(photoHtml,/token=/);
     assert.match(photoHtml,/grayscale\(1\)/);
     assert.equal(photoHtml.includes(credentials.password),false);

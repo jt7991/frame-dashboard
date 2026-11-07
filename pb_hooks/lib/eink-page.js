@@ -179,9 +179,10 @@ function safePhotoURL(url) {
   return typeof url === 'string' && /^https?:\/\/[^\s"'<>]+$/.test(url) ? url : '';
 }
 
-function widgetHTML(widget, now, zone, weather, photos) {
+function widgetHTML(widget, now, zone, weather, photos, calendars) {
   const settings = widget.settings || {};
   const type = widget.type;
+  if(type==='calendar')return require('./calendar-page.js').render(widget,calendars&&calendars[widget.id],now,esc);
   if (type === 'clock') {
     const face = clockText(now, settings.timezone || zone, settings.format);
     return '<p class="time">' + esc(face.time) + (face.dayPeriod ? '<span>' + esc(face.dayPeriod) + '</span>' : '') + '</p>'
@@ -244,6 +245,7 @@ function widgetHTML(widget, now, zone, weather, photos) {
 }
 
 const CSS = [
+  '.cached-calendar{display:flex;flex-direction:column;height:100%;gap:8px;font-size:14px;line-height:1.3}.cached-calendar h2{font-size:20px;line-height:1.2}.cached-calendar header p,.cached-calendar footer{font-size:11px}.cached-days{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:8px}.cached-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.cached-days h3{font-size:14px;margin:0 0 6px}.cached-days>div{border-top:1px solid;padding-top:6px;min-width:0}.cached-event{margin-bottom:6px;overflow-wrap:anywhere}.cached-event strong{display:block;max-height:3.9em;overflow:hidden}.cached-event span{display:block;font-size:12px}.cached-week p{font-size:12px}',
   'html,body{margin:0;background:#fff;color:#000;overflow:hidden;color-scheme:only light}',
   'body{font-family:ui-sans-serif,system-ui,sans-serif}',
   'main{box-sizing:border-box;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));gap:4px;padding:6px;background:#fff;color:#000}',
@@ -286,9 +288,9 @@ function renderEinkPage(options) {
   for (let i = 0; i < widgets.length; i++) {
     const widget = widgets[i];
     const place = widget && box(widget);
-    const allowed = widget && (widget.type === 'clock' || widget.type === 'note' || widget.type === 'countdown' || widget.type === 'weather' || widget.type === 'events' || widget.type === 'photos');
+    const allowed = widget && (widget.type === 'clock' || widget.type === 'note' || widget.type === 'countdown' || widget.type === 'weather' || widget.type === 'events' || widget.type === 'photos' || widget.type === 'calendar');
     if (!place || !allowed) continue;
-    const inner = widgetHTML(widget, now, zone, options.weather || {}, options.photos || {});
+    const inner = widgetHTML(widget, now, zone, options.weather || {}, options.photos || {}, options.calendars || {});
     if (!inner) continue;
     cells += '<section style="grid-column:' + (place.x + 1) + ' / span ' + place.w + ';grid-row:' + (place.y + 1) + ' / span ' + place.h + '" data-type="' + widget.type + '"><div class="ink">' + inner + '</div></section>';
   }

@@ -1,0 +1,21 @@
+{
+  "checks": [
+    "empty",
+    "empty-eink",
+    "empty-static",
+    "error",
+    "error-eink",
+    "reconnect",
+    "reconnect-eink",
+    "setup",
+    "setup-eink",
+    "disconnected",
+    "disconnected-eink",
+    "stale-1280",
+    "editor connection and widget settings, mobile overflow, timezone validation",
+    "multiple calendar selection, configurable color and saved preferences"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "note": "Isolated empty cache and state fixtures; no Google account, credentials or invented events. Actual OAuth consent requires owner setup."
+}

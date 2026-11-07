@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import Weather from './Weather.svelte';
   import DriveTime from './DriveTime.svelte';
+  import Calendar from './Calendar.svelte';
   import PhotoImage from './PhotoImage.svelte';
   import { holidayStyle, type HolidayId } from './holidays';
   import { resolveHoliday } from './holiday-calendar';
@@ -71,6 +72,8 @@
     {:else}<div class="device-empty"><p>No photos selected</p>{#if preview}<span>Upload photos, then select them in this widget.</span>{/if}</div>{/if}
   {:else if widget.type === 'note'}
     <div class="device-note">{#if noteDate}<div class="note-date"><span>{noteDate.toLocaleDateString('en-US',{month:'short'}).toUpperCase()}</span><strong>{noteDate.getDate()}</strong></div>{/if}<div class="note-copy"><h2>{widget.settings.title}</h2><p class="note-text">{widget.settings.text || (preview ? 'Write your note in widget settings.' : '')}</p></div></div>
+  {:else if widget.type === 'calendar'}
+    <Calendar {widget} mode={weatherMode} {eink}/>
   {:else if widget.type === 'weather'}
     <Weather {widget} mode={weatherMode} {eink} {onforecast}/>
   {:else if widget.type === 'commute'}
