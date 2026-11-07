@@ -1,5 +1,7 @@
 # Independent photo presets
 
+Photo screens now also include **Calendar**: choose it under **Screen to customize**, configure its calendars/view/colors/timezone in **View settings**, then save and publish. It shares the continuous background and clock preferences with Photo clock and Forecast. When configured, Calendar joins screen rotation; older two-screen rotations stay unchanged. Photo calendar display preferences live in `presets.calendar.calendar`, and devices read their published cache through `/api/frame/preset-calendar`. See [Google Calendar setup](google-calendar.md#calendar-over-a-photo-background) for the current calendar contract.
+
 Photo clock and Forecast are independent views, not arrangements of dashboard widgets. All three views live in one saved/published surface so the same frame can switch between them.
 
 ## Editor

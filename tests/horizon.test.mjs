@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import validator from '../pb_hooks/lib/layout.js';
 import weather from '../pb_hooks/lib/weather.js';
-import {initialLayout,newPresetSettings,layoutPhotoIds} from '../src/lib/layout.ts';
+import {initialLayout,newPresetSettings,newCalendarPreset,photoScreenOrder,layoutPhotoIds} from '../src/lib/layout.ts';
 test('presets validate without changing widget content or legacy defaults',()=>{
   const layout=initialLayout(),widgets=JSON.stringify(layout.widgets);
   assert.equal(layout.theme.presentation,undefined);
@@ -32,6 +32,20 @@ test('malformed independent settings are rejected',()=>{
     const layout=initialLayout();layout.presets={everyday:newPresetSettings()};mutate(layout.presets.everyday);
     assert.throws(()=>validator.validateLayout(layout));
   }
+});
+
+test('photo calendars validate display preferences and join rotation only when selected or configured',()=>{
+  const layout=initialLayout();layout.presets={calendar:newCalendarPreset()};
+  assert.deepEqual(validator.validateLayout(layout),[]);
+  assert.deepEqual(photoScreenOrder(layout),['everyday','forecast']);
+  layout.theme.horizonView='calendar';
+  assert.deepEqual(photoScreenOrder(layout),['everyday','forecast','calendar']);
+  layout.theme.horizonView='everyday';
+  layout.presets.calendar.calendar.calendars=[{id:'household',color:'#123456'}];
+  for(const view of ['agenda','day','week']){layout.presets.calendar.calendar.calendarView=view;validator.validateLayout(layout);}
+  assert.deepEqual(photoScreenOrder(layout),['everyday','forecast','calendar']);
+  layout.presets.calendar.calendar.refresh_token='secret';assert.throws(()=>validator.validateLayout(layout),/only display preferences/);
+  delete layout.presets.calendar.calendar.refresh_token;layout.presets.calendar.calendar.timezone='Invalid/Zone';assert.throws(()=>validator.validateLayout(layout),/calendar timezone/);
 });
 test('weather includes today and three future days with a separate cache version',()=>{
   const settings={latitude:0,longitude:0,location:'Test',unit:'celsius'};

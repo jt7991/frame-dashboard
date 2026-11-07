@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { newPresetSettings, sharedPreferences, surfaceClock, type Layout, type Widget, type PresetView, type OverlayRegion, type OverlayPosition } from './layout';
+  import { newPresetSettings, newCalendarPreset, photoScreenOrder, sharedPreferences, surfaceClock, type Layout, type Widget, type PresetView, type OverlayRegion, type OverlayPosition } from './layout';
+  import Calendar from './Calendar.svelte';
   import Weather from './Weather.svelte';
   import PhotoImage from './PhotoImage.svelte';
   import FloatingRegion from './FloatingRegion.svelte';
@@ -10,21 +11,23 @@
   import type { WeatherSource } from './weather';
   let { layout, urls, mode = 'display', preview = false, forcedView, paused=false, weatherSource, onforecast, onback, onposition }: { layout: Layout; urls: Record<string,string>; mode?: 'editor'|'display'; preview?: boolean; forcedView?:PresetView; paused?:boolean; weatherSource?:WeatherSource; onforecast?:(widget:Widget,preset:PresetView)=>void; onback?:()=>void; onposition?:(view:PresetView,region:OverlayRegion,position:OverlayPosition)=>void } = $props();
   let height = $state(1080);
-  let width = $state(1920), now = $state(new Date()), index = $state(0), rotated = $state(false);
+  let width = $state(1920), now = $state(new Date()), index = $state(0), screenIndex = $state(0);
   const holidayDay = $derived(`${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`);
   const holiday = $derived.by(()=>{
     const [year,month,day]=holidayDay.split('-').map(Number);
     return resolveHoliday(layout.theme.holiday,new Date(year,month,day));
   });
-  const startView = $derived(layout.theme.horizonView === 'forecast' ? 'forecast' : 'everyday');
-  const rotation = $derived(JSON.stringify({enabled:layout.theme.rotateScreens ?? layout.theme.horizonView==='rotate',interval:layout.theme.rotationInterval || 60,startView}));
-  const view = $derived(forcedView || (rotated ? (startView==='everyday'?'forecast':'everyday') : startView));
+  const startView = $derived(layout.theme.horizonView === 'calendar' ? 'calendar' : layout.theme.horizonView === 'forecast' ? 'forecast' : 'everyday');
+  const rotation = $derived(JSON.stringify({enabled:layout.theme.rotateScreens ?? layout.theme.horizonView==='rotate',interval:layout.theme.rotationInterval || 60,startView,screens:photoScreenOrder(layout)}));
+  const screens = $derived(photoScreenOrder(layout));
+  const view: PresetView = $derived(forcedView || screens[(screens.indexOf(startView)+screenIndex)%screens.length]);
   const settings = $derived(layout.presets?.[view] || newPresetSettings());
   const shared = $derived(sharedPreferences(layout));
   const photos = $derived({settings:shared.photos});
   const clock = $derived({settings:surfaceClock(layout)});
   const weather: Widget = $derived(weatherSource?.widget || {id:'preset-shared',type:'weather',x:0,y:0,w:12,h:8,settings:shared.weather});
-  const weatherPreset = $derived(weatherSource ? weatherSource.preset : 'everyday');
+  const weatherPreset = $derived(weatherSource ? weatherSource.preset==='calendar'?undefined:weatherSource.preset : 'everyday');
+  const calendar: Widget = $derived({id:'preset-calendar',type:'calendar',x:0,y:0,w:12,h:8,settings:layout.presets?.calendar?.calendar || newCalendarPreset().calendar!});
   const ids = $derived(photos?.settings.photoIds || []);
   const slideshow = $derived(JSON.stringify({ids,interval:Math.max(5,photos.settings.interval || 30),shuffle:Boolean(photos.settings.shuffle)}));
   const image = $derived(urls[ids[index % Math.max(1, ids.length)]]);
@@ -47,13 +50,13 @@
   });
   $effect(() => {
     const {enabled,interval} = JSON.parse(rotation) as {enabled:boolean;interval:number};
-    rotated=false;
+    screenIndex=0;
     if (!enabled || paused || forcedView) return;
-    const timer = setInterval(() => rotated = !rotated, interval*1000);
+    const timer = setInterval(() => screenIndex = (screenIndex+1)%screens.length, interval*1000);
     return () => clearInterval(timer);
   });
 </script>
-<div class="horizon" class:preview class:forecast={view === 'forecast'} bind:clientWidth={width} bind:clientHeight={height} data-holiday={holiday?.id} style={horizonSeasonStyle(holiday)} style:--hu={`${width/100}px`} style:--hv={`${height/100}px`} aria-label={view === 'forecast' ? 'Three-day forecast' : 'Photo clock'}>
+<div class="horizon" class:preview class:forecast={view === 'forecast'} class:calendar-screen={view === 'calendar'} bind:clientWidth={width} bind:clientHeight={height} data-holiday={holiday?.id} style={horizonSeasonStyle(holiday)} style:--hu={`${width/100}px`} style:--hv={`${height/100}px`} aria-label={view === 'calendar' ? 'Photo calendar' : view === 'forecast' ? 'Three-day forecast' : 'Photo clock'}>
   <PhotoImage src={image} fit={photos.settings.fit || 'cover'} backdrop/>
   <div class="shade"></div>
   <div class="content">
@@ -63,10 +66,15 @@
       </div>
       {#if view === 'forecast' && onback}<button type="button" class="back-button" onclick={onback} aria-label="Back to previous view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m10 5-7 7 7 7M3 12h18"/></svg>Back</button>{/if}
       {#if view === 'forecast'}<h1 class="forecast-heading">Next three days</h1>{/if}
+      {#if view === 'calendar'}<p class="calendar-date">{new Intl.DateTimeFormat('en-US',{timeZone:formatter.resolvedOptions().timeZone,weekday:'long',month:'long',day:'numeric'}).format(now)}</p>{/if}
     </header>
+    {#if view === 'calendar'}
+      <div class="calendar-area"><Calendar widget={calendar} {mode} photo preset/></div>
+    {:else}
     <div class="weather-area"><FloatingRegion position={settings.positions?.weather} label="weather" defaultAlign={view==='forecast'?'left':'right'} contentWidth={view==='forecast'?width*.9:undefined} anchorRight={view==='everyday'} anchorBottom editable={Boolean(onposition)} onmove={position=>onposition?.(view,'weather',position)}>
       <Weather widget={weather} {mode} horizonView={view} preset={weatherPreset} onforecast={view==='everyday'&&onforecast?()=>onforecast?.(weather,view):undefined}/>
     </FloatingRegion></div>
+    {/if}
     {#if preview && !image}<p class="photo-hint">Choose background photos in Shared preferences.</p>{/if}
   </div>
   <SeasonalEffects theme={layout.theme} motion={!preview&&!paused}/>
@@ -82,6 +90,10 @@
   time span { font-size:calc(var(--hu)*3);letter-spacing:0;margin-left:calc(var(--hu)*1); }
   h1 { font-size:calc(var(--hu)*3);font-weight:600;margin:0; }
   .forecast time { font-size:calc(var(--hu)*9); }
+  .calendar-screen time { font-size:calc(var(--hu)*8); }
+  .calendar-date { margin:calc(var(--hu)*1) 0 0;font-size:calc(var(--hu)*1.8);line-height:1.4;text-align:right; }
+  .calendar-area { position:absolute;left:calc(var(--hu)*5);right:calc(var(--hu)*5);top:calc(var(--hv)*30);bottom:calc(var(--hv)*7); }
+  .calendar-screen .shade { background:linear-gradient(180deg,rgba(var(--horizon-shade,9,22,31),.64),rgba(var(--horizon-shade,9,22,31),.72) 30%,rgba(var(--horizon-shade,9,22,31),.9)); }
   .clock-area { width:max-content;flex:none; }
   .weather-area { position:absolute;right:calc(var(--hu)*5);bottom:calc(var(--hu)*3.6);width:max-content; }
   .forecast .weather-area { left:calc(var(--hu)*5);right:auto; }

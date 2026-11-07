@@ -69,9 +69,17 @@ routerAdd('GET','/api/frame/calendar/{widget}',(e)=>{
   return e.json(200,require(__hooks+'/lib/calendar.js').read(e.app,publication.getString('owner'),w.settings));
 },$apis.requireAuth('devices'));
 
+routerAdd('GET','/api/frame/preset-calendar',(e)=>{
+  const publication=e.app.findFirstRecordByFilter('publications','dashboard = {:dashboard} && owner = {:owner}',{dashboard:e.auth.getString('dashboard'),owner:e.auth.getString('owner')});
+  const settings=JSON.parse(publication.getString('layout')).presets?.calendar?.calendar;
+  if(!settings)throw new NotFoundError('No published photo calendar.');
+  e.response.header().set('Cache-Control','private, no-store');
+  return e.json(200,require(__hooks+'/lib/calendar.js').read(e.app,publication.getString('owner'),settings));
+},$apis.requireAuth('devices'));
+
 cronAdd('calendar-refresh','*/5 * * * *',()=>{
   const lib=require(__hooks+'/lib/calendar.js');let offset=0;
-  while(true){const rows=$app.findRecordsByFilter('publications','','id',100,offset);for(const p of rows){try{for(const w of JSON.parse(p.getString('layout')).widgets)if(w.type==='calendar')lib.refresh($app,p.getString('owner'),w.settings);}catch{/* A broken publication must not stop other surfaces. */}}if(rows.length<100)break;offset+=100;}
+  while(true){const rows=$app.findRecordsByFilter('publications','','id',100,offset);for(const p of rows){try{const layout=JSON.parse(p.getString('layout'));for(const w of layout.widgets)if(w.type==='calendar')lib.refresh($app,p.getString('owner'),w.settings);if(layout.presets?.calendar?.calendar)lib.refresh($app,p.getString('owner'),layout.presets.calendar.calendar);}catch{/* A broken publication must not stop other surfaces. */}}if(rows.length<100)break;offset+=100;}
 });
 cronAdd('calendar-cleanup','25 3 * * *',()=>{
   for(const [name,filter] of [['calendar_cache','touchedAt < {:cutoff}'],['calendar_oauth','expiresAt < {:now}']])for(const r of $app.findRecordsByFilter(name,filter,'',500,0,{cutoff:Date.now()-3*86400000,now:Date.now()}))$app.delete(r);

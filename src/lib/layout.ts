@@ -10,7 +10,7 @@ export interface Widget {
     photoIds?: string[]; interval?: number; fit?: 'cover' | 'contain'; shuffle?: boolean; target?: string; latitude?: number; longitude?: number; location?: string; unit?: 'celsius' | 'fahrenheit'; photoStyle?: 'full-bleed' | 'polaroid'; photoTreatment?: 'frame' | 'filmstrip' | 'window' | 'mantel' | 'wrapped' | 'tree';
     events?: DatedEvent[]; calendarView?: 'agenda'|'day'|'week'; calendars?: {id:string;color:string}[] };
 }
-export type PresetView = 'everyday' | 'forecast';
+export type PresetView = 'everyday' | 'forecast' | 'calendar';
 export interface OverlayPosition { x:number; y:number; scale?:number; align?:'left'|'right' }
 export type OverlayRegion = 'clock' | 'weather';
 export interface PresetSettings {
@@ -18,6 +18,7 @@ export interface PresetSettings {
   clock: Widget['settings'];
   photos: Widget['settings'];
   weather: Widget['settings'];
+  calendar?: Widget['settings'];
 }
 export function newPresetSettings(): PresetSettings {
   return {
@@ -25,6 +26,14 @@ export function newPresetSettings(): PresetSettings {
     photos: { title:'Background photos', photoIds:[], interval:30, fit:'cover', shuffle:false },
     weather: { title:'Weather', unit:'celsius' },
   };
+}
+export function newCalendarPreset(): PresetSettings {
+  return {...newPresetSettings(),calendar:{title:'Calendar',calendarView:'agenda',calendars:[],timezone:Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'}};
+}
+export function photoScreenOrder(layout: Layout): PresetView[] {
+  const screens: PresetView[] = ['everyday','forecast'];
+  if(layout.presets?.calendar?.calendar?.calendars?.length || layout.theme.horizonView==='calendar')screens.push('calendar');
+  return screens;
 }
 export interface SharedPreferences {
   clock?: Widget['settings'];
@@ -68,7 +77,7 @@ export interface Layout {
   version: 1;
   presets?: Partial<Record<PresetView, PresetSettings>>;
   preferences?: SharedPreferences;
-  theme: { rotateScreens?: boolean; rotationInterval?: number; presentation?: 'grid' | 'horizon'; horizonView?: 'everyday' | 'forecast' | 'rotate'; background: string; foreground: string; surface: string; accent: string; gap: number; radius: number; font: 'system' | 'serif' | 'rounded'; appearance?: Appearance; holiday?: HolidayId | 'none' | 'auto'; effects?: { level: 'off' | 'subtle' | 'standard'; bats?: boolean; spider?: boolean; webs?: boolean; snow?: boolean; leaves?: boolean; turkey?: boolean }; kind?: 'eink'; panel?: { width: number; height: number } };
+  theme: { rotateScreens?: boolean; rotationInterval?: number; presentation?: 'grid' | 'horizon'; horizonView?: PresetView | 'rotate'; background: string; foreground: string; surface: string; accent: string; gap: number; radius: number; font: 'system' | 'serif' | 'rounded'; appearance?: Appearance; holiday?: HolidayId | 'none' | 'auto'; effects?: { level: 'off' | 'subtle' | 'standard'; bats?: boolean; spider?: boolean; webs?: boolean; snow?: boolean; leaves?: boolean; turkey?: boolean }; kind?: 'eink'; panel?: { width: number; height: number } };
   widgets: Widget[];
 }
 export function newWidget(type: WidgetType, x = 0, y = 0): Widget {

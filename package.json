@@ -10,6 +10,7 @@
     "test": "node --test tests/*.test.mjs",
     "vendor:calendar": "node scripts/vendor-calendar-timezones.mjs",
     "test:calendar": "npm run build && node scripts/calendar-browser-check.mjs",
+    "test:calendar-photo": "npm run build && node scripts/calendar-photo-check.mjs",
     "create-editor": "node scripts/create-editor.mjs",
     "tools:install": "node scripts/install-pocketbase.mjs",
     "test:browser": "npm run build && node scripts/device-integration-check.mjs",

@@ -59,6 +59,8 @@ Editor preview and the five-minute backend job refresh normalized instances thro
 
 The shared Calendar renderer supplies agenda/day/week views on color and e-ink. The script-free e-ink painter uses the same cache and a vendored backend-only full timezone database. All-day end dates remain exclusive, timed events use the widget's IANA timezone, and omitted rows/truncated instances are labelled. Publications contain calendar IDs, colors and view preferences, never provider credentials or event payloads.
 
+Photo screens also accept `theme.horizonView: "calendar"` and `presets.calendar.calendar` display preferences. The same Calendar component renders over Horizon's shared slideshow with a contrast scrim. The five-minute job warms published photo selections, and `/api/frame/preset-calendar` resolves only the authenticated device's publication and existing cache. It accepts no owner/calendar/timezone overrides and never fetches Google. Calendar joins rotation only when configured or explicitly selected, preserving legacy two-screen rotations. Editor bookmarks accept `view=calendar`; selecting, saving and publishing follow the existing draft boundary. No migration or new OAuth scope is required.
+
 ### Experimental Eufy live door alerts
 
 The owner now explicitly requires live video for the T8213/HomeBase 2. The optional Windows Node/FFmpeg relay uses the community Eufy SDK for ring/person events and local P2P video; it is not a runtime dependency of the production container. SDK support and latency remain unverified on the actual hardware, particularly given Eufy's legacy-service retirement. See `docs/eufy-bridge.md` for the trial procedure and limitations.

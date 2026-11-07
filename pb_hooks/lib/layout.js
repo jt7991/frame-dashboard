@@ -6,7 +6,7 @@ function validateLayout(layout) {
   if (![0, 8, 16, 24, 32].includes(layout.theme.gap) || ![0, 8, 16, 24].includes(layout.theme.radius)) fail('Invalid spacing or corner size.');
   if (!['system', 'serif', 'rounded'].includes(layout.theme.font)) fail('Invalid font.');
   if (layout.theme.presentation !== undefined && !['grid','horizon'].includes(layout.theme.presentation)) fail('Invalid presentation.');
-  if (layout.theme.horizonView !== undefined && !['everyday','forecast','rotate'].includes(layout.theme.horizonView)) fail('Invalid horizon view.');
+  if (layout.theme.horizonView !== undefined && !['everyday','forecast','calendar','rotate'].includes(layout.theme.horizonView)) fail('Invalid horizon view.');
   if (layout.theme.rotateScreens !== undefined && typeof layout.theme.rotateScreens !== 'boolean') fail('Screen rotation must be on or off.');
   if (layout.theme.rotationInterval !== undefined && (!Number.isInteger(layout.theme.rotationInterval) || layout.theme.rotationInterval < 15 || layout.theme.rotationInterval > 3600)) fail('Screen rotation must be between 15 and 3600 seconds.');
   if (layout.theme.appearance !== undefined && !['classic', 'photo-first', 'device'].includes(layout.theme.appearance)) fail('Invalid display appearance.');
@@ -76,10 +76,10 @@ function validateLayout(layout) {
     if (a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y) fail('Widgets overlap. Move or resize them before publishing.');
   }
   if (layout.presets !== undefined) {
-    if (!layout.presets || typeof layout.presets !== 'object' || Array.isArray(layout.presets) || Object.keys(layout.presets).some(key=>!['everyday','forecast'].includes(key))) fail('Invalid preset views.');
+    if (!layout.presets || typeof layout.presets !== 'object' || Array.isArray(layout.presets) || Object.keys(layout.presets).some(key=>!['everyday','forecast','calendar'].includes(key))) fail('Invalid preset views.');
     for (const view of Object.keys(layout.presets)) {
       const preset=layout.presets[view];
-      if (!preset || typeof preset !== 'object' || Array.isArray(preset) || Object.keys(preset).some(key=>!['clock','photos','weather','positions'].includes(key))) fail('Invalid preset settings.');
+      if (!preset || typeof preset !== 'object' || Array.isArray(preset) || Object.keys(preset).some(key=>!['clock','photos','weather','positions',...(view==='calendar'?['calendar']:[])].includes(key))) fail('Invalid preset settings.');
       if(preset.positions!==undefined){
         if(!preset.positions || typeof preset.positions!=='object' || Array.isArray(preset.positions) || Object.keys(preset.positions).some(key=>!['clock','weather'].includes(key)))fail('Invalid overlay positions.');
         for(const position of Object.values(preset.positions)){
@@ -90,6 +90,7 @@ function validateLayout(layout) {
       }
       const widgets=['clock','photos','weather'].map((type,index)=>({id:'preset-'+type,type,x:index*4,y:0,w:4,h:4,settings:preset[type]}));
       const presetIds=validateLayout({version:1,theme:layout.theme,widgets});
+      if(view==='calendar')validateLayout({version:1,theme:layout.theme,widgets:[{id:'preset-calendar',type:'calendar',x:0,y:0,w:12,h:8,settings:preset.calendar}]});
       for (const id of presetIds) if (!photoIds.includes(id)) photoIds.push(id);
     }
   }

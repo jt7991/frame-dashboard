@@ -1,10 +1,11 @@
 // Disposable local screenshot environment. No real account, Google credential or invented event.
 import {spawn,spawnSync} from 'node:child_process';
-import {mkdir,writeFile,rm} from 'node:fs/promises';
+import {mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomBytes,createHash} from 'node:crypto';
 import PocketBase from 'pocketbase';
+import {newCalendarPreset} from '../src/lib/layout.ts';
 export async function startCalendarQA(){
 const password=randomBytes(24).toString('hex'),origin='http://127.0.0.1:18093',dir=resolve('.local/calendar-qa-'+Date.now());
 await mkdir(dir,{recursive:true});
@@ -14,7 +15,7 @@ const server=spawn(binary,['serve','--http=127.0.0.1:18093','--publicDir='+resol
 try{
   for(let i=0;i<100;i++){try{if((await fetch(origin+'/api/health')).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
   const admin=new PocketBase(origin);await admin.collection('_superusers').authWithPassword('admin@example.test',password);
-  const result={origin,dir,pid:server.pid,displays:{},adminToken:admin.authStore.token};
+  const result={origin,dir,pid:server.pid,displays:{},photoSurfaces:{},adminToken:admin.authStore.token};
   const theme={background:'#262c30',foreground:'#f4f5ee',surface:'#3c4b53',accent:'#cfdbdb',gap:24,radius:24,font:'rounded',appearance:'device'};
   for(const state of ['empty','error','reconnect','setup','disconnected']){
     const owner=await admin.collection('users').create({email:state+'@example.test',password,passwordConfirm:password});
@@ -34,6 +35,13 @@ try{
       if(state==='setup'&&!eink)result.editor={email:owner.email,password,surface:surface.id,token:api.authStore.token,record:api.authStore.record};
       if(eink)result.displays[state+'-static']=origin+'/display?'+new URLSearchParams({mode:'eink',email:device.email,password:device.password});
     }
+    const upload=new FormData();upload.set('owner',owner.id);upload.set('caption','QA background: bundled sky photograph');upload.set('image',new Blob([await readFile('public/seasonal/sky.jpg')],{type:'image/jpeg'}),'sky.jpg');
+    const photo=await api.collection('photos').create(upload),preset=newCalendarPreset();preset.calendar={...widgets[0].settings,title:'Calendar'};
+    const layout={version:1,theme:{...theme,presentation:'horizon',horizonView:'calendar'},widgets:[],preferences:{clock:{title:'Time',timezone:'America/New_York',format:'12'},weather:{title:'Weather',unit:'celsius'},photos:{title:'Background photos',photoIds:[photo.id],interval:30,fit:'cover',shuffle:false}},presets:{calendar:preset}};
+    const surface=await api.collection('dashboards').create({owner:owner.id,title:'Photo Calendar QA · '+state,draft:layout});await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
+    const paired=await api.send('/api/frame/devices/'+surface.id,{method:'POST'});
+    result.displays['photo-'+state]=origin+'/display#'+new URLSearchParams({email:paired.email,password:paired.password});
+    result.photoSurfaces[state]={id:surface.id,owner:owner.id,token:api.authStore.token,record:api.authStore.record};
   }
   await writeFile('.local/calendar-qa.json',JSON.stringify(result));
   return {result,admin,server,async cleanup(){server.kill();await new Promise(r=>server.once('exit',r));if(!dir.startsWith(resolve('.local')+sep))throw Error('Invalid cleanup path');await rm(dir,{recursive:true,force:true});}};

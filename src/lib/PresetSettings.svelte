@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CalendarSettings from './CalendarSettings.svelte';
   import type { PresetSettings, PresetView, OverlayRegion } from './layout';
   let { settings=$bindable(), view='everyday' }: { settings:PresetSettings;view?:PresetView }=$props();
   function align(region:OverlayRegion,value:'left'|'right'){
@@ -7,10 +8,11 @@
   }
 </script>
 <div class="preset-settings">
-  <p class="hint">Customize this screen's overlays. Clock settings, location and the photo slideshow are shared below.</p>
+  <p class="hint">{view==='calendar'?'Choose the calendars and layout for this photo screen.':'Customize this screen’s overlays.'} Clock settings, location and the photo slideshow are shared below.</p>
+  {#if view==='calendar' && settings.calendar}<CalendarSettings bind:settings={settings.calendar}/>{/if}
   <fieldset><legend>Overlay layout</legend>
     <p class="hint">Drag to move. Drag a corner handle to resize the text and icons together. Arrow keys work on both controls.</p>
-    {#each ['clock','weather'] as region (region)}{@const key=region as OverlayRegion}<label>{region==='clock'?'Clock alignment':'Weather alignment'}<select aria-label={region==='clock'?'Clock alignment':'Weather alignment'} value={settings.positions?.[key]?.align || (key==='weather'&&view==='everyday'?'right':'left')} onchange={event=>align(key,event.currentTarget.value as 'left'|'right')}><option value="left">Left justified</option><option value="right">Right justified</option></select></label><p class="hint">{region==='clock'?'Clock':'Weather'} size: {Math.round((settings.positions?.[key]?.scale ?? 1)*100)}%</p>{/each}
+    {#each (view==='calendar'?['clock']:['clock','weather']) as region (region)}{@const key=region as OverlayRegion}<label>{region==='clock'?'Clock alignment':'Weather alignment'}<select aria-label={region==='clock'?'Clock alignment':'Weather alignment'} value={settings.positions?.[key]?.align || (key==='weather'&&view==='everyday'?'right':'left')} onchange={event=>align(key,event.currentTarget.value as 'left'|'right')}><option value="left">Left justified</option><option value="right">Right justified</option></select></label><p class="hint">{region==='clock'?'Clock':'Weather'} size: {Math.round((settings.positions?.[key]?.scale ?? 1)*100)}%</p>{/each}
     <button type="button" onclick={()=>settings.positions={}}>Reset overlay layout</button>
   </fieldset>
 

@@ -32,6 +32,12 @@ Google Calendar uses server-side, read-only OAuth. One Google connection belongs
 
 The connect action remains disabled until all server settings and the production acknowledgement are present. No client secret, access token or refresh token is returned to the browser. Google's public client ID appears in the authorization URL; Google's temporary authorization code arrives only at the server callback and is immediately exchanged there.
 
+### Calendar over a photo background
+
+Choose **Display layout → Photo screens → Screen to customize → Calendar**. In **View settings**, choose Agenda, Day or Week, refresh the calendar list, select up to eight calendars and set colors/timezone. Shared preferences supplies the continuous background slideshow and clock. Save and publish to update the display.
+
+The photo calendar uses large white type, a dark contrast scrim and ruled day groups without opaque widget panels. Agenda shows up to three upcoming days with two events per day; Day shows up to four events; Week shows seven columns with three events per day. Additional events/days are labelled. Empty, loading, unavailable, reconnect and bounded stale states use the same server cache rules as widgets. Calendar joins **Rotate screens** after calendars are selected; existing two-screen rotations stay unchanged until configured. With rotation off, the selected screen stays on the frame. The calendar settings are independent of dashboard Calendar widgets. E-ink continues using its widget grid.
+
 ## Refresh, privacy, and display behavior
 
 - Refresh tokens and temporary access tokens are encrypted with PocketBase AES-256-GCM and a server environment key. Ordinary collection APIs are locked for editors, devices and anonymous callers. OAuth states are hashed, expire after ten minutes, and are browser-bound and consumed once.
@@ -46,6 +52,8 @@ The connect action remains disabled until all server settings and the production
 - Reverse proxies and application request logs must exclude OAuth callback query strings and authorization/cookie headers. Keep production logging restricted; codes are short-lived but must not be collected as analytics. The callback uses `no-store` and `no-referrer`, and redirects to an editor URL without query credentials. No real Google secret is needed for the test suite.
 
 ## Verification
+
+Run `npm run test:calendar-photo` for publication-backed photo agenda/day/week captures, empty/error/reconnect/setup/disconnected/stale states, continuous-background rotation, mobile editor settings, multiple calendar/color persistence and draft isolation. Captures and the verification report are in `docs/screenshots/calendar-photo/`. It uses a bundled sky photograph and empty caches, with no real credentials or invented events.
 
 Run `npm run check`, `npm test`, `npm run build`, then `npm run test:calendar` with PocketBase 0.40.5 available at `.tools/pocketbase[.exe]` and Playwright Chromium installed (`npx playwright install chromium --no-shell`). The browser workflow creates and removes its own database, verifies empty/error/reconnect/setup states on color and e-ink surfaces, captures screenshots in `docs/screenshots/google-calendar`, checks mobile editor settings, and rejects external browser requests. It does not contact Google or manufacture events. Synthetic calendar-list metadata exercises multiple selection and color persistence; no event data is invented in the UI. Unit tests use explicitly synthetic provider responses to test token exchange/rotation, replay rejection, pagination, normalization, stale fallback, and DST. API tests exercise actual PocketBase encryption, collection locks, publication isolation and local revocation.
 
