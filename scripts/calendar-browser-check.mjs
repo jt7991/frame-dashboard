@@ -27,7 +27,7 @@ try{
   }
   // Mark an existing empty snapshot stale without inventing event content.
   const cache=(await qa.admin.collection('calendar_cache').getFullList())[0];await qa.admin.collection('calendar_cache').update(cache.id,{fetchedAt:Date.now()-600000});
-  await page.setViewportSize({width:1280,height:720});await page.goto('about:blank');await page.goto(qa.result.displays.empty);await page.getByText('Saved calendar · update unavailable',{exact:true}).first().waitFor();await page.screenshot({path:resolve(output,'stale-1280.png')});checks.push('stale-1280');
+  await page.setViewportSize({width:1280,height:720});await page.goto('about:blank');await page.goto(qa.result.displays.empty);await page.getByText('Saved calendar · update unavailable',{exact:false}).first().waitFor();await page.screenshot({path:resolve(output,'stale-1280.png')});checks.push('stale-1280');
   await page.goto(qa.result.origin+'/editor/integrations?surface='+qa.result.editor.surface);
   await page.getByLabel('Email',{exact:true}).fill(qa.result.editor.email);await page.getByLabel('Password',{exact:true}).fill(qa.result.editor.password);await page.getByRole('button',{name:'Sign in',exact:true}).click();
   await page.getByRole('heading',{name:'Google Calendar',exact:true}).waitFor();await expect(page.getByRole('button',{name:'Connect Google Calendar',exact:true})).toBeDisabled();

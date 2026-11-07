@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import lib from '../pb_hooks/lib/calendar.js';
 import validator from '../pb_hooks/lib/layout.js';
 import painter from '../pb_hooks/lib/calendar-page.js';
-import {civilDay,calendarDays,onDay} from '../src/lib/calendar.ts';
+import {civilDay,calendarDays,onDay,eventsForDay,eventRange,fittingEventCount,nextCalendarEvent} from '../src/lib/calendar.ts';
 const require=createRequire(import.meta.url);
 const moment=require('../pb_hooks/lib/calendar-vendor/timezone.js');
 const settings={title:'Calendar',calendarView:'agenda',timezone:'America/New_York',calendars:[{id:'household',color:'#8465b0'}]};
@@ -41,4 +41,43 @@ test('script-free painter escapes titles and uses the selected timezone even wit
   const widget={settings:{...settings,title:'<script>',calendarView:'day'}};
   const html=painter.render(widget,{status:'ready',events:[]},new Date('2026-11-05T01:00:00Z'),esc);
   assert.match(html,/Wed 4/);assert.match(html,/No events/);assert.doesNotMatch(html,/<script>/);
+});
+
+test('rolling agenda covers seven civil days across the DST change; full day includes every meeting in time order',()=>{
+  const now=new Date('2026-11-06T14:42:00Z'),zone='America/New_York';
+  assert.deepEqual(calendarDays(now,zone,'agenda'),['2026-11-06','2026-11-07','2026-11-08','2026-11-09','2026-11-10','2026-11-11','2026-11-12']);
+  const meetings=Array.from({length:9},(_,i)=>({id:String(i),calendarId:'unit-fixture',title:'Synthetic unit fixture',start:`2026-11-06T${String(9+i).padStart(2,'0')}:00:00-05:00`,end:`2026-11-06T${String(9+i).padStart(2,'0')}:30:00-05:00`,allDay:false}));
+  const allDay={id:'all-day',calendarId:'unit-fixture',title:'Synthetic unit fixture',start:'2026-11-06',end:'2026-11-07',allDay:true};
+  const result=eventsForDay([...meetings].reverse().concat(allDay),'2026-11-06',zone);
+  assert.equal(result.length,10);assert.equal(result[0].id,'all-day');assert.deepEqual(result.slice(1).map(e=>e.id),meetings.map(e=>e.id));
+  assert.equal(eventRange(meetings[0],zone),'9:00 AM – 9:30 AM');assert.equal(eventRange(allDay,zone),'All day');
+  assert.equal(eventsForDay([allDay],'2026-11-07',zone).length,0,'all-day end remains exclusive');
+});
+
+test('day capacity uses rendered event heights and reserves a counter only for genuine overflow',()=>{
+  assert.equal(fittingEventCount([60,120,180,240,300,360,420,480],500,30),8,'no arbitrary event cap');
+  assert.equal(fittingEventCount([60,120,180,240,300,360,420,480,540],500,30),7);
+  assert.equal(fittingEventCount([80,230,310],250,30),1,'wrapped titles consume actual space');
+  assert.equal(fittingEventCount([70,70,140,140,210,210],160,20),4,'two-column rows fit together');
+  assert.equal(fittingEventCount([],0,30),0);assert.equal(fittingEventCount([100],90,30),0);
+  assert.equal(fittingEventCount([100],100,30),1,'do not reserve unnecessary counter space');
+});
+
+test('next event uses selected-zone civil days, skips ended events and advances without a new cache',()=>{
+  const now=new Date('2026-11-06T14:42:00Z'),zone='America/New_York';
+  const event=(id,start,end,allDay=false)=>({id,calendarId:'unit-fixture',title:'Synthetic unit fixture',start,end,allDay});
+  const ended=event('ended','2026-11-06T13:00:00Z','2026-11-06T14:00:00Z');
+  const ongoing=event('ongoing','2026-11-06T14:00:00Z','2026-11-06T15:00:00Z');
+  const upcoming=event('next','2026-11-06T16:00:00Z','2026-11-06T17:00:00Z');
+  const allDay=event('all-day','2026-11-06','2026-11-07',true);
+  const tomorrow=event('tomorrow','2026-11-07','2026-11-08',true);
+  const beyond=event('beyond','2026-11-13T14:00:00Z','2026-11-13T15:00:00Z');
+  assert.deepEqual(nextCalendarEvent([beyond,tomorrow,allDay,upcoming,ongoing,ended],now,zone),{event:upcoming,ongoing:false});
+  assert.deepEqual(nextCalendarEvent([allDay,ongoing,ended],now,zone),{event:ongoing,ongoing:true});
+  assert.deepEqual(nextCalendarEvent([allDay,ended],now,zone),{event:allDay,ongoing:true});
+  assert.equal(nextCalendarEvent([ended,beyond],now,zone),null);
+  assert.equal(nextCalendarEvent([allDay],new Date('2026-11-07T05:00:00Z'),zone),null,'exclusive end at local midnight');
+  assert.equal(nextCalendarEvent([tomorrow,upcoming],new Date('2026-11-06T17:00:00Z'),zone).event.id,'tomorrow');
+  const localTomorrow=event('local','2026-11-07T02:00:00Z','2026-11-07T03:00:00Z');
+  assert.equal(nextCalendarEvent([tomorrow,localTomorrow],now,zone).event.id,'local','sort in selected timezone');
 });

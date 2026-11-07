@@ -34,6 +34,15 @@ test('malformed independent settings are rejected',()=>{
   }
 });
 
+test('next event is opt-in and its layout contains only validated display preferences',()=>{
+  const layout=initialLayout();layout.presets={everyday:newPresetSettings()};
+  assert.equal(layout.presets.everyday.showNextEvent,undefined);
+  Object.assign(layout.presets.everyday,{showNextEvent:true,positions:{nextEvent:{x:5,y:-4,scale:.8,align:'right'}}});
+  validator.validateLayout(layout);
+  layout.presets.everyday.showNextEvent='yes';assert.throws(()=>validator.validateLayout(layout),/Next event/);
+  layout.presets.everyday.showNextEvent=false;layout.presets.everyday.positions.nextEvent.token='secret';assert.throws(()=>validator.validateLayout(layout),/overlay/);
+});
+
 test('photo calendars validate display preferences and join rotation only when selected or configured',()=>{
   const layout=initialLayout();layout.presets={calendar:newCalendarPreset()};
   assert.deepEqual(validator.validateLayout(layout),[]);

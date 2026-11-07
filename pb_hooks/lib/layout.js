@@ -83,9 +83,10 @@ function validateLayout(layout) {
     if (!layout.presets || typeof layout.presets !== 'object' || Array.isArray(layout.presets) || Object.keys(layout.presets).some(key=>!['everyday','forecast','calendar'].includes(key))) fail('Invalid preset views.');
     for (const view of Object.keys(layout.presets)) {
       const preset=layout.presets[view];
-      if (!preset || typeof preset !== 'object' || Array.isArray(preset) || Object.keys(preset).some(key=>!['clock','photos','weather','positions',...(view==='calendar'?['calendar']:[])].includes(key))) fail('Invalid preset settings.');
+      if (!preset || typeof preset !== 'object' || Array.isArray(preset) || Object.keys(preset).some(key=>!['clock','photos','weather','positions','showNextEvent',...(view==='calendar'?['calendar']:[])].includes(key))) fail('Invalid preset settings.');
+      if(preset.showNextEvent!==undefined&&typeof preset.showNextEvent!=='boolean')fail('Next event must be on or off.');
       if(preset.positions!==undefined){
-        if(!preset.positions || typeof preset.positions!=='object' || Array.isArray(preset.positions) || Object.keys(preset.positions).some(key=>!['clock','weather'].includes(key)))fail('Invalid overlay positions.');
+        if(!preset.positions || typeof preset.positions!=='object' || Array.isArray(preset.positions) || Object.keys(preset.positions).some(key=>!['clock','weather','nextEvent'].includes(key)))fail('Invalid overlay positions.');
         for(const position of Object.values(preset.positions)){
           if(!position || typeof position!=='object' || Array.isArray(position) || Object.keys(position).some(key=>!['x','y','scale','align'].includes(key)) || !['x','y'].every(key=>typeof position[key]==='number'&&Number.isFinite(position[key])&&Math.abs(position[key])<=100))fail('Invalid overlay position.');
           if(position.scale!==undefined && (typeof position.scale!=='number'||!Number.isFinite(position.scale)||position.scale<.35||position.scale>2))fail('Invalid overlay scale.');

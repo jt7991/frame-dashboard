@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { newPresetSettings, newCalendarPreset, photoScreenOrder, sharedPreferences, surfaceClock, type Layout, type Widget, type PresetView, type OverlayRegion, type OverlayPosition } from './layout';
   import Calendar from './Calendar.svelte';
+  import NextEvent from './NextEvent.svelte';
   import Weather from './Weather.svelte';
   import PhotoImage from './PhotoImage.svelte';
   import FloatingRegion from './FloatingRegion.svelte';
@@ -75,6 +76,9 @@
       <Weather widget={weather} {mode} horizonView={view} preset={weatherPreset} onforecast={view==='everyday'&&onforecast?()=>onforecast?.(weather,view):undefined}/>
     </FloatingRegion></div>
     {/if}
+    {#if view==='everyday'&&settings.showNextEvent}
+      <div class="next-event-area"><FloatingRegion position={settings.positions?.nextEvent} label="next event" anchorBottom editable={Boolean(onposition)} onmove={position=>onposition?.(view,'nextEvent',position)}><NextEvent widget={calendar} {mode}/></FloatingRegion></div>
+    {/if}
     {#if preview && !image}<p class="photo-hint">Choose background photos in Shared preferences.</p>{/if}
   </div>
   <SeasonalEffects theme={layout.theme} motion={!preview&&!paused}/>
@@ -95,6 +99,7 @@
   .calendar-area { position:absolute;left:calc(var(--hu)*5);right:calc(var(--hu)*5);top:calc(var(--hv)*30);bottom:calc(var(--hv)*7); }
   .calendar-screen .shade { background:linear-gradient(180deg,rgba(var(--horizon-shade,9,22,31),.64),rgba(var(--horizon-shade,9,22,31),.72) 30%,rgba(var(--horizon-shade,9,22,31),.9)); }
   .clock-area { width:max-content;flex:none; }
+  .next-event-area { position:absolute;left:calc(var(--hu)*5);bottom:calc(var(--hu)*3.6);width:max-content; }
   .weather-area { position:absolute;right:calc(var(--hu)*5);bottom:calc(var(--hu)*3.6);width:max-content; }
   .forecast .weather-area { left:calc(var(--hu)*5);right:auto; }
   .forecast-heading { position:relative;z-index:20; }

@@ -2,6 +2,8 @@
 
 Photo screens now also include **Calendar**: choose it under **Screen to customize**, configure its calendars/view/colors/timezone in **View settings**, then save and publish. It shares the continuous background and clock preferences with Photo clock and Forecast. When configured, Calendar joins screen rotation; older two-screen rotations stay unchanged. Photo calendar display preferences live in `presets.calendar.calendar`, and devices read their published cache through `/api/frame/preset-calendar`. See [Google Calendar setup](google-calendar.md#calendar-over-a-photo-background) for the current calendar contract.
 
+The agenda shows all seven dates. Tap a day or its overflow count for a day agenda sized to the actual screen space, with readable text and **+N more** only for events that genuinely do not fit. There is no scrolling or automatic paging. For a compact overlay on Photo clock, enable **View settings → Show next event**, then save and publish. It uses the Calendar photo screen's selected calendars, colors and timezone; move/resize/align it like the clock and weather. The flag is opt-in and devices continue reading only published server cache.
+
 Photo clock and Forecast are independent views, not arrangements of dashboard widgets. All three views live in one saved/published surface so the same frame can switch between them.
 
 ## Editor

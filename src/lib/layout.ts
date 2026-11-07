@@ -12,8 +12,9 @@ export interface Widget {
 }
 export type PresetView = 'everyday' | 'forecast' | 'calendar';
 export interface OverlayPosition { x:number; y:number; scale?:number; align?:'left'|'right' }
-export type OverlayRegion = 'clock' | 'weather';
+export type OverlayRegion = 'clock' | 'weather' | 'nextEvent';
 export interface PresetSettings {
+  showNextEvent?: boolean;
   positions?: Partial<Record<OverlayRegion, OverlayPosition>>;
   clock: Widget['settings'];
   photos: Widget['settings'];
