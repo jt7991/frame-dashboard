@@ -19,7 +19,7 @@ async function open(context){
  await page.goto(credentials.url+'/editor');
  await page.getByLabel('Email',{exact:true}).fill(credentials.email);
  await page.getByLabel('Password',{exact:true}).fill(credentials.password);
- await page.getByRole('button',{name:'Open your workspace'}).click();
+ await page.getByRole('button',{name:'Sign in'}).click();
  await page.getByLabel('Choose surface').selectOption(surface.id);
  await expect(page.getByLabel('Surface name',{exact:true})).toHaveValue(surface.title);
  await page.getByRole('button',{name:'Select Resize test clock',exact:true}).click();

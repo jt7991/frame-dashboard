@@ -20,7 +20,7 @@ test('editor routes validate bookmark values and omit secrets and draft content'
 });
 
 test('legacy query tabs canonicalize to Kit paths and defaults stay compact',()=>{
-  for(const tab of ['layout','photos','displays','integrations']){
+  for(const tab of ['layout','schedule','photos','displays','integrations']){
     const base=new URL(`${origin}/editor?surface=${surface}&tab=${tab}`);
     const parsed=readEditorLocation(base);
     const url=editorLocationURL(base,parsed);

@@ -41,7 +41,7 @@
   }
 </script>
 <section class="photo-library">
-  <header><div><h2>Your photo library</h2><p>Upload once. Use across all your surfaces.</p></div><label class="upload-button"><Icon name="publish" size={17} />{busy?'Uploading…':'Upload photos'}<input aria-label="Upload photos" type="file" accept="image/jpeg,image/png,image/webp" multiple onchange={upload} disabled={busy} /></label></header>
+  <header><div><h2>Your photo library</h2><p>Photos are shared across surfaces.</p></div><label class="upload-button"><Icon name="publish" size={17} />{busy?'Uploading…':'Upload photos'}<input aria-label="Upload photos" type="file" accept="image/jpeg,image/png,image/webp" multiple onchange={upload} disabled={busy} /></label></header>
   <div class="album-bar"><label>Album<select aria-label="Album" bind:value={album}><option value="">All photos / no album for uploads</option>{#each albums as item}<option value={item.id}>{item.title}</option>{/each}</select></label><form onsubmit={createAlbum}><label class="sr-only" for="new-album">New album name</label><input id="new-album" placeholder="New album name" maxlength="100" bind:value={albumTitle} /><button disabled={busy||!albumTitle.trim()}>Create album</button></form></div>
   <p class="hint">JPEG, PNG or WebP · up to 20 MB each. Saved as optimized JPEGs up to 2048 px; location metadata is removed. Keep your originals elsewhere. Export HEIC photos as JPEG first.</p>
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
