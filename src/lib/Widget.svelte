@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Weather from './Weather.svelte';
+  import DriveTime from './DriveTime.svelte';
   import PhotoImage from './PhotoImage.svelte';
   import { holidayStyle, type HolidayId } from './holidays';
   import { resolveHoliday } from './holiday-calendar';
   import type { Widget, Appearance } from './layout';
   import './device-widgets.css';
   import './photo-treatments.css';
-  let { widget, urls = {}, preview = false, weatherMode = 'display', season = 'none', eink = false, onforecast }: { widget: Widget; urls?: Record<string, string>; preview?: boolean; appearance?: Appearance; weatherMode?: 'editor' | 'display'; season?: HolidayId | 'none' | 'auto'; eink?: boolean; onforecast?:()=>void } = $props();
+  let { widget, urls = {}, preview = false, weatherMode = 'display', season = 'none', eink = false, active=true, onforecast }: { widget: Widget; urls?: Record<string, string>; preview?: boolean; appearance?: Appearance; weatherMode?: 'editor' | 'display'; season?: HolidayId | 'none' | 'auto'; eink?: boolean; active?:boolean; onforecast?:()=>void } = $props();
   let now = $state(new Date()), index = $state(0);
   const holidayDay = $derived(`${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`);
   const holiday = $derived.by(() => {
@@ -72,6 +73,8 @@
     <div class="device-note">{#if noteDate}<div class="note-date"><span>{noteDate.toLocaleDateString('en-US',{month:'short'}).toUpperCase()}</span><strong>{noteDate.getDate()}</strong></div>{/if}<div class="note-copy"><h2>{widget.settings.title}</h2><p class="note-text">{widget.settings.text || (preview ? 'Write your note in widget settings.' : '')}</p></div></div>
   {:else if widget.type === 'weather'}
     <Weather {widget} mode={weatherMode} {eink} {onforecast}/>
+  {:else if widget.type === 'commute'}
+    <DriveTime {widget} {now} mode={weatherMode} {active}/>
   {:else}
     <div class="device-countdown"><h2>{widget.settings.title}</h2><div><strong style:--digit-size={`${Math.min(29,66 / String(remaining ?? '—').length)}cqw`}>{remaining === null ? '—' : String(remaining).padStart(2,'0')}</strong><span>{remaining===1?'day':'days'}<br>to go</span></div>{#if target}<p>{target.toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})}</p>{/if}</div>
   {/if}

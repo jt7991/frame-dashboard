@@ -2,18 +2,19 @@ import type { HolidayId } from './holidays';
 import { resolveHoliday } from './holiday-calendar.ts';
 // Historical values remain readable, but all surfaces use the one device renderer.
 export type Appearance = 'classic' | 'photo-first' | 'device';
-export type WidgetType = 'clock' | 'photos' | 'note' | 'countdown' | 'weather' | 'events';
+export type WidgetType = 'clock' | 'photos' | 'note' | 'countdown' | 'weather' | 'events' | 'commute';
 export interface DatedEvent { date: string; title: string }
 export interface Widget {
   id: string; type: WidgetType; x: number; y: number; w: number; h: number;
   settings: { holiday?: HolidayId | 'none' | 'auto'; holidayArtwork?: boolean; title: string; date?: string; timezone?: string; format?: '12' | '24'; text?: string;
     photoIds?: string[]; interval?: number; fit?: 'cover' | 'contain'; shuffle?: boolean; target?: string; latitude?: number; longitude?: number; location?: string; unit?: 'celsius' | 'fahrenheit'; photoStyle?: 'full-bleed' | 'polaroid'; photoTreatment?: 'frame' | 'filmstrip' | 'window' | 'mantel' | 'wrapped' | 'tree';
-    events?: DatedEvent[] };
+    events?: DatedEvent[]; origin?: string; destination?: string; avoidTolls?:boolean };
 }
 export type PresetView = 'everyday' | 'forecast';
 export interface OverlayPosition { x:number; y:number; scale?:number; align?:'left'|'right' }
-export type OverlayRegion = 'clock' | 'weather';
+export type OverlayRegion = 'clock' | 'weather' | 'driveTime';
 export interface PresetSettings {
+  showDriveTime?: boolean;
   positions?: Partial<Record<OverlayRegion, OverlayPosition>>;
   clock: Widget['settings'];
   photos: Widget['settings'];
@@ -28,8 +29,12 @@ export function newPresetSettings(): PresetSettings {
 }
 export interface SharedPreferences {
   clock?: Widget['settings'];
+  commute?: Widget['settings'];
   weather: Widget['settings'];
   photos: Widget['settings'];
+}
+export function surfaceCommute(layout: Layout): Widget['settings'] {
+  return layout.preferences?.commute || layout.widgets.find(widget=>widget.type==='commute')?.settings || {title:'Drive time',origin:'',destination:''};
 }
 export function surfaceClock(layout: Layout): Widget['settings'] {
   return layout.preferences?.clock || layout.presets?.everyday?.clock
@@ -55,6 +60,7 @@ export function sharedPreferences(layout: Layout): SharedPreferences {
   };
 }
 export function withSurfacePreferences(layout: Layout, widget: Widget): Widget {
+  if(widget.type==='commute' && layout.preferences?.commute)return {...widget,settings:{...layout.preferences.commute,title:widget.settings.title}};
   if(widget.type==='weather')return {...widget,settings:{...sharedPreferences(layout).weather,title:widget.settings.title}};
   if(widget.type==='clock')return {...widget,settings:{...widget.settings,...surfaceClock(layout),title:widget.settings.title}};
   return widget;
@@ -73,7 +79,8 @@ export interface Layout {
 }
 export function newWidget(type: WidgetType, x = 0, y = 0): Widget {
   return { id: crypto.randomUUID(), type, x, y, w: 4, h: type==='weather'?4:2, settings: {
-    title: { clock: 'Time & date', photos: 'Photo slideshow', note: 'Note', countdown: 'Countdown', weather:'Weather', events:'Events' }[type],
+    title: { clock: 'Time & date', photos: 'Photo slideshow', note: 'Note', countdown: 'Countdown', weather:'Weather', events:'Events', commute:'Drive time' }[type],
+    ...(type === 'commute' ? { origin:'', destination:'' } : {}),
     ...(type === 'weather' ? {unit:'celsius' as const} : {}),
     ...(type === 'clock' ? { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, format: '12' as const } : {}),
     ...(type === 'photos' ? { photoIds: [], interval: 15, fit: 'cover' as const, shuffle: false } : {}),
@@ -110,7 +117,7 @@ export function initialEinkLayout(): Layout {
   return { version: 1, theme: einkTheme(), widgets: [clock, weather, note, countdown, events] };
 }
 export function asEink(layout: Layout): Layout {
-  const widgets = layout.widgets.filter(widget => widget.type !== 'photos');
+  const widgets = layout.widgets.filter(widget => widget.type !== 'photos' && widget.type !== 'commute');
   return { version: 1, preferences:{clock:{...surfaceClock(layout)},weather:sharedPreferences(layout).weather,photos:newPresetSettings().photos}, theme: { ...einkTheme(), panel: layout.theme.panel || { width: 800, height: 480 } }, widgets: widgets.length ? widgets : initialEinkLayout().widgets };
 }
 export function asNormal(layout: Layout): Layout {

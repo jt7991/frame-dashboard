@@ -1,14 +1,15 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { newPresetSettings, sharedPreferences, surfaceClock, type Layout, type Widget, type PresetView, type OverlayRegion, type OverlayPosition } from './layout';
+  import { newPresetSettings, sharedPreferences, surfaceClock, surfaceCommute, type Layout, type Widget, type PresetView, type OverlayRegion, type OverlayPosition } from './layout';
   import Weather from './Weather.svelte';
+  import DriveTime from './DriveTime.svelte';
   import PhotoImage from './PhotoImage.svelte';
   import FloatingRegion from './FloatingRegion.svelte';
   import SeasonalEffects from './SeasonalEffects.svelte';
   import { resolveHoliday } from './holiday-calendar';
   import { horizonSeasonStyle } from './holidays';
   import type { WeatherSource } from './weather';
-  let { layout, urls, mode = 'display', preview = false, forcedView, paused=false, weatherSource, onforecast, onback, onposition }: { layout: Layout; urls: Record<string,string>; mode?: 'editor'|'display'; preview?: boolean; forcedView?:PresetView; paused?:boolean; weatherSource?:WeatherSource; onforecast?:(widget:Widget,preset:PresetView)=>void; onback?:()=>void; onposition?:(view:PresetView,region:OverlayRegion,position:OverlayPosition)=>void } = $props();
+  let { layout, urls, mode = 'display', preview = false, forcedView, paused=false, active=true, weatherSource, onforecast, onback, onposition }: { layout: Layout; urls: Record<string,string>; mode?: 'editor'|'display'; preview?: boolean; forcedView?:PresetView; paused?:boolean; active?:boolean; weatherSource?:WeatherSource; onforecast?:(widget:Widget,preset:PresetView)=>void; onback?:()=>void; onposition?:(view:PresetView,region:OverlayRegion,position:OverlayPosition)=>void } = $props();
   let height = $state(1080);
   let width = $state(1920), now = $state(new Date()), index = $state(0), rotated = $state(false);
   const holidayDay = $derived(`${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`);
@@ -25,6 +26,8 @@
   const clock = $derived({settings:surfaceClock(layout)});
   const weather: Widget = $derived(weatherSource?.widget || {id:'preset-shared',type:'weather',x:0,y:0,w:12,h:8,settings:shared.weather});
   const weatherPreset = $derived(weatherSource ? weatherSource.preset : 'everyday');
+  const commute: Widget = $derived({id:'photo-commute',type:'commute',x:0,y:0,w:4,h:2,settings:surfaceCommute(layout)});
+  const hasDriveTime = $derived(Boolean(layout.presets?.everyday?.showDriveTime || layout.presets?.forecast?.showDriveTime));
   const ids = $derived(photos?.settings.photoIds || []);
   const slideshow = $derived(JSON.stringify({ids,interval:Math.max(5,photos.settings.interval || 30),shuffle:Boolean(photos.settings.shuffle)}));
   const image = $derived(urls[ids[index % Math.max(1, ids.length)]]);
@@ -61,6 +64,9 @@
     <div class="weather-area"><FloatingRegion position={settings.positions?.weather} label="weather" defaultAlign={view==='forecast'?'left':'right'} contentWidth={view==='forecast'?width*.9:undefined} anchorRight={view==='everyday'} anchorBottom editable={Boolean(onposition)} onmove={position=>onposition?.(view,'weather',position)}>
       <Weather widget={weather} {mode} horizonView={view} preset={weatherPreset} onforecast={view==='everyday'&&onforecast?()=>onforecast?.(weather,view):undefined}/>
     </FloatingRegion></div>
+    {#if hasDriveTime}<div class="drive-area" class:hidden={!settings.showDriveTime} inert={!settings.showDriveTime} aria-hidden={!settings.showDriveTime}><FloatingRegion position={settings.positions?.driveTime} label="drive time" anchorBottom={view==='everyday'} editable={Boolean(onposition)} onmove={position=>onposition?.(view,'driveTime',position)}>
+      <DriveTime widget={commute} {mode} {now} clock={clock.settings} photo active={active && Boolean(settings.showDriveTime)}/>
+    </FloatingRegion></div>{/if}
     {#if preview && !image}<p class="photo-hint">Choose background photos in Shared preferences.</p>{/if}
   </div>
   <SeasonalEffects theme={layout.theme} motion={!preview&&!paused}/>
@@ -79,6 +85,9 @@
   .clock-area { width:max-content;flex:none; }
   .weather-area { position:absolute;right:calc(var(--hu)*5);bottom:calc(var(--hu)*3.6);width:max-content; }
   .forecast .weather-area { left:calc(var(--hu)*5);right:auto; }
+  .drive-area { position:absolute;left:calc(var(--hu)*5);bottom:calc(var(--hu)*3.6);width:max-content; }
+  .forecast .drive-area { left:calc(var(--hu)*43);top:calc(var(--hu)*3.6);bottom:auto; }
+  .drive-area.hidden { visibility:hidden;pointer-events:none; }
   .forecast-heading { position:relative;z-index:20;display:flex;flex-direction:column;align-items:flex-end;gap:calc(var(--hu)*.8); }
   .back-button { display:flex;align-items:center;gap:calc(var(--hu)*.7);font:inherit;font-size:calc(var(--hu)*2);color:white;background:#102d3bd9;border:1px solid #ffffff80;border-radius:8px;padding:calc(var(--hu)*.6) calc(var(--hu)*1);min-height:44px;cursor:pointer; }
   .back-button svg { width:calc(var(--hu)*2);height:calc(var(--hu)*2); }

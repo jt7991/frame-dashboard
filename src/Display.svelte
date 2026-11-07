@@ -20,6 +20,7 @@
   let refreshing = $state(false);
   let retry = $state<() => void>(() => {});
   let alertsReady = $state(false);
+  let doorShowing = $state(false);
   let revoked = false;
   onMount(() => {
     const removeLinkGuard = guardKioskLinks(document);
@@ -101,12 +102,12 @@
 
 <svelte:head><title>Frame Dashboard · Display</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
 {#if layout}
-  <Surface {layout} {urls} />
+  <Surface {layout} {urls} active={!doorShowing} />
   {#if stale}<div class="connection" class:eink={eink || layout.theme.kind === 'eink'} role="status"><span>{syncFailure}</span><button onclick={retry} disabled={refreshing}>{refreshing ? 'Retrying…' : 'Retry now'}</button></div>{/if}
 {:else}
   <main class="waiting" class:eink><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8m-4-4v4"/></svg><h1>Your surface lives here.</h1><p role="status">{message}</p></main>
 {/if}
-{#if !eink && layout?.theme.kind !== 'eink' && alertsReady}<DoorAlert />{/if}
+{#if !eink && layout?.theme.kind !== 'eink' && alertsReady}<DoorAlert onshowing={showing=>doorShowing=showing} />{/if}
 
 <style>
   .waiting { min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:32px; background:#102d3b; color:#f5fafb; }
