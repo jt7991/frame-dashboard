@@ -75,6 +75,7 @@ export function layoutPhotoIds(layout: Layout): string[] {
 }
 export interface Layout {
   version: 1;
+  schedule?: import('./schedule').ScreenSchedule;
   presets?: Partial<Record<PresetView, PresetSettings>>;
   preferences?: SharedPreferences;
   theme: { rotateScreens?: boolean; rotationInterval?: number; presentation?: 'grid' | 'horizon'; horizonView?: PresetView | 'rotate'; background: string; foreground: string; surface: string; accent: string; gap: number; radius: number; font: 'system' | 'serif' | 'rounded'; appearance?: Appearance; holiday?: HolidayId | 'none' | 'auto'; effects?: { level: 'off' | 'subtle' | 'standard'; bats?: boolean; spider?: boolean; webs?: boolean; snow?: boolean; leaves?: boolean; turkey?: boolean }; kind?: 'eink'; panel?: { width: number; height: number } };

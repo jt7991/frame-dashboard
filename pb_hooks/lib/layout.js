@@ -16,6 +16,10 @@ function validateLayout(layout) {
     if (!panel || typeof panel !== 'object' || Array.isArray(panel) || !Number.isInteger(panel.width) || !Number.isInteger(panel.height) || panel.width < 240 || panel.width > 4096 || panel.height < 240 || panel.height > 4096) fail('Choose a valid e-ink panel size.');
   }
   const eink = layout.theme.kind === 'eink';
+  if (layout.schedule !== undefined) {
+    if(eink) fail('Screen schedules are available on color displays only.');
+    require('./schedule.js').validateSchedule(layout.schedule);
+  }
   if (eink && layout.theme.presentation === 'horizon') fail('E-ink surfaces use the panel grid.');
   if (eink && layout.presets !== undefined) fail('E-ink surfaces do not use photo presets.');
   // Retired IDs round-trip old saved data, but are no longer offered, rendered

@@ -40,10 +40,10 @@ try{
   await page.goto(`${origin}/editor?surface=${office.id}&tab=integrations`);
   await page.getByLabel('Email',{exact:true}).fill(owner.email);
   await page.getByLabel('Password',{exact:true}).fill(password);
-  await page.getByRole('button',{name:'Open your workspace',exact:true}).click();
-  await page.getByRole('heading',{name:'The useful things, together.'}).waitFor();
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await page.getByRole('heading',{name:'Integrations'}).waitFor();
   assert.equal(await page.getByLabel('Choose surface').inputValue(),office.id);
-  await page.reload();await page.getByRole('heading',{name:'The useful things, together.'}).waitFor();
+  await page.reload();await page.getByRole('heading',{name:'Integrations'}).waitFor();
   assert.equal(await routeValue('surface'),office.id);assert.equal(await routeValue('tab'),'integrations');
   await page.getByRole('button',{name:'Photos',exact:true}).click();
   await page.getByRole('heading',{name:'Your photo library'}).waitFor();
@@ -53,10 +53,10 @@ try{
   assert.equal(await page.getByLabel('Album',{exact:true}).inputValue(),album.id);
   assert.equal(await page.locator('.photo-grid article').count(),1);
   await page.getByRole('button',{name:'Displays',exact:true}).click();
-  await page.getByRole('heading',{name:'A surface. Any screen.'}).waitFor();
+  await page.getByRole('heading',{name:'Displays'}).waitFor();
   await page.goBack();await page.getByRole('heading',{name:'Your photo library'}).waitFor();
   assert.equal(await routeValue('album'),album.id);
-  await page.goForward();await page.getByRole('heading',{name:'A surface. Any screen.'}).waitFor();
+  await page.goForward();await page.getByRole('heading',{name:'Displays'}).waitFor();
   await page.getByRole('button',{name:'Layout',exact:true}).click();
   const clock=office.draft.widgets.find(widget=>widget.type==='clock');
   await page.getByRole('button',{name:'Select Time & date',exact:true}).click();
@@ -66,7 +66,7 @@ try{
   await page.goBack();await page.getByLabel('Title',{exact:true}).waitFor();
   await page.getByLabel('Title',{exact:true}).fill('Draft clock');
   await page.getByRole('button',{name:'Integrations',exact:true}).click();
-  await page.getByRole('heading',{name:'The useful things, together.'}).waitFor();
+  await page.getByRole('heading',{name:'Integrations'}).waitFor();
   await page.goBack();await page.getByLabel('Title',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('Title',{exact:true}).inputValue(),'Draft clock','tab history preserves unsaved layout content');
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
@@ -108,7 +108,7 @@ try{
   assert.equal(await page.locator('.save-state').innerText(),'Unsaved changes','edits made while saving stay dirty');
   const savedId=await routeValue('surface');assert.match(savedId,/^[a-zA-Z0-9]{15}$/);
   await page.getByRole('button',{name:'Integrations',exact:true}).click();
-  await page.getByRole('heading',{name:'The useful things, together.'}).waitFor();
+  await page.getByRole('heading',{name:'Integrations'}).waitFor();
   assert.equal(await routeValue('surface'),savedId,'tabs after saving must retain the assigned ID');
   await page.goBack();await page.getByLabel('Surface name',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('Surface name',{exact:true}).inputValue(),'Hallway later edit');
@@ -163,7 +163,7 @@ try{
   assert.equal(await page.getByLabel('Surface name',{exact:true}).inputValue(),'Office');
   await page.goto(`${origin}/editor?surface=missingrecord12&tab=integrations&password=do-not-retain`);
   console.log('Navigation: checking unavailable-surface fallback.');
-  await page.getByRole('heading',{name:'The useful things, together.'}).waitFor();
+  await page.getByRole('heading',{name:'Integrations'}).waitFor();
   assert.equal(await routeValue('surface'),kitchen.id);assert.equal(await routeValue('password'),null);
   const rotatingLayout=initialLayout();rotatingLayout.theme.presentation='horizon';rotatingLayout.theme.horizonView='rotate';
   rotatingLayout.presets={everyday:newPresetSettings(),forecast:newPresetSettings()};
@@ -181,7 +181,7 @@ try{
   await page.getByLabel('Surface name',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('Choose surface').inputValue(),office.id);
   await page.getByRole('button',{name:'Integrations',exact:true}).click();
-  await page.getByRole('heading',{name:'The useful things, together.'}).waitFor();
+  await page.getByRole('heading',{name:'Integrations'}).waitFor();
   await page.screenshot({path:output+'/desktop.png',fullPage:true});
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:output+'/mobile.png',fullPage:true});

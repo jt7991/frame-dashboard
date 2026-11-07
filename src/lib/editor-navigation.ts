@@ -1,4 +1,4 @@
-export type EditorTab = 'layout'|'photos'|'displays'|'integrations';
+export type EditorTab = 'layout'|'schedule'|'photos'|'displays'|'integrations';
 export interface EditorLocation {
   surface:string;
   tab:EditorTab;
@@ -16,7 +16,7 @@ export function readEditorLocation(url:LocationURL):EditorLocation {
   const tab=url.pathname.split('/')[2]||params.get('tab'),widget=params.get('widget');
   return {
     surface:params.get('surface')==='new'?'new':recordId(params.get('surface')),
-    tab:tab==='photos'||tab==='displays'||tab==='integrations'?tab:'layout',
+    tab:tab==='schedule'||tab==='photos'||tab==='displays'||tab==='integrations'?tab:'layout',
     widget:widget&&/^[a-zA-Z0-9_-]{1,100}$/.test(widget)?widget:'',
     inspector:params.get('inspector')==='theme'?'theme':'widget',
     view:params.get('view')==='calendar'?'calendar':params.get('view')==='forecast'?'forecast':'everyday',

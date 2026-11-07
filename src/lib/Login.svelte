@@ -9,8 +9,8 @@
   }
 </script>
 <main class="login-shell">
-  <section class="login-intro"><div class="brand">Frame Dashboard<span>Make it yours.</span></div><div><h1>A place for<br />your everyday.</h1><p>Arrange the useful things.<br />Make room for your favorite moments.<br />Send it all to your screen.</p></div><p class="intro-footer">Your content. Your surfaces. Your home.</p></section>
-  <section class="login-form"><form onsubmit={signIn}><h2>Welcome home.</h2><p>Sign in to your dashboard editor.</p><label>Email<input type="email" autocomplete="username" required bind:value={email} /></label><label>Password<input type="password" autocomplete="current-password" required bind:value={password} /></label>{#if error}<p class="error" role="alert">{error}</p>{/if}<button class="primary" disabled={busy} type="submit">{busy ? 'Signing in…' : 'Open your workspace'}</button><p class="setup-help">First time? Create your editor account using the setup instructions in the project README.</p></form></section>
+  <section class="login-intro"><div class="brand">Frame Dashboard<span>Dashboard editor</span></div><div><h1>Manage your<br />displays.</h1><p>Edit layouts, photos and screen schedules.</p></div><p class="intro-footer">Publish changes to update connected displays.</p></section>
+  <section class="login-form"><form onsubmit={signIn}><h2>Sign in</h2><p>Sign in to your dashboard editor.</p><label>Email<input type="email" autocomplete="username" required bind:value={email} /></label><label>Password<input type="password" autocomplete="current-password" required bind:value={password} /></label>{#if error}<p class="error" role="alert">{error}</p>{/if}<button class="primary" disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign in'}</button><p class="setup-help">First time? Create your editor account using the setup instructions in the project README.</p></form></section>
 </main>
 <style>
   .login-shell { min-height:100vh; display:grid; grid-template-columns:1fr 1fr; }
