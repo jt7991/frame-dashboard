@@ -14,10 +14,10 @@ routerAdd('POST','/api/frame/calendar/connect',(e)=>{
   e.response.header().set('Cache-Control','private, no-store');
   // HttpOnly state cookie binds the callback to the editor browser that started it.
   e.response.header().add('Set-Cookie','__Host-frame-calendar-state='+state+'; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax');
-  return e.json(200,{url:'https://accounts.google.com/o/oauth2/v2/auth?'+lib.query({client_id:cfg.id,redirect_uri:cfg.origin+'/api/frame/calendar/callback',response_type:'code',scope:lib.SCOPES.join(' '),access_type:'offline',prompt:'consent',state})});
+  return e.json(200,{url:'https://accounts.google.com/o/oauth2/v2/auth?'+lib.query({client_id:cfg.id,redirect_uri:cfg.origin+'/api/frame/google/callback',response_type:'code',scope:lib.SCOPES.join(' '),access_type:'offline',prompt:'consent',state})});
 },$apis.requireAuth('users'));
 
-routerAdd('GET','/api/frame/calendar/callback',(e)=>{
+routerAdd('GET','/api/frame/google/callback',(e)=>{
   const lib=require(__hooks+'/lib/calendar.js'),cfg=lib.config(),q=e.request.url.query(),state=q.get('state');
   e.response.header().set('Cache-Control','private, no-store');e.response.header().set('Referrer-Policy','no-referrer');
   const cookie=(e.request.header.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('__Host-frame-calendar-state='));
@@ -27,7 +27,7 @@ routerAdd('GET','/api/frame/calendar/callback',(e)=>{
   e.app.runInTransaction(app=>{const pending=lib.find(app,'calendar_oauth','state = {:state}',{state:$security.sha256(state)});if(!pending||pending.getFloat('expiresAt')<Date.now())throw new BadRequestError('Calendar authorization expired.');owner=pending.getString('owner');pendingId=pending.id;pending.set('expiresAt',0);app.save(pending);});
   if(q.get('error')){e.app.delete(e.app.findRecordById('calendar_oauth',pendingId));return e.redirect(303,cfg.origin+'/editor/integrations');}
   try{
-    const r=lib.tokenRequest({client_id:cfg.id,client_secret:cfg.secret,redirect_uri:cfg.origin+'/api/frame/calendar/callback',grant_type:'authorization_code',code:q.get('code')});
+    const r=lib.tokenRequest({client_id:cfg.id,client_secret:cfg.secret,redirect_uri:cfg.origin+'/api/frame/google/callback',grant_type:'authorization_code',code:q.get('code')});
     if(r.statusCode!==200||!r.json.refresh_token||!lib.SCOPES.every(scope=>String(r.json.scope||'').split(' ').includes(scope)))throw Error('Authorization incomplete');
     e.app.runInTransaction(app=>{
       app.findRecordById('calendar_oauth',pendingId); // Disconnect cancels an exchange already in flight.

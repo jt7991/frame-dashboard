@@ -24,11 +24,13 @@ const settings={calendarView:'agenda',timezone:'America/New_York',calendars:[{id
 test('OAuth state is browser-bound, single-use, expires; code and tokens never go in the return URL',()=>{
   const h=harness();const start=h.routes.get('POST /api/frame/calendar/connect')(h.event());const url=new URL(start.data.url),state=url.searchParams.get('state');
   assert.equal(url.searchParams.get('access_type'),'offline');assert.equal(url.searchParams.get('prompt'),'consent');assert.equal(url.searchParams.get('scope'),h.lib.SCOPES.join(' '));assert.match(start.headers['Set-Cookie'],/HttpOnly; Secure; SameSite=Lax/);
+  assert.equal(url.searchParams.get('redirect_uri'),'https://frame.example/api/frame/google/callback');
   assert.equal([...h.records.values()][0].getString('state'),createHash('sha256').update(state).digest('hex'));
-  const callback=h.routes.get('GET /api/frame/calendar/callback');
+  const callback=h.routes.get('GET /api/frame/google/callback');
   assert.throws(()=>callback(h.event({}, {state,code:'code'})),/expired/);assert.equal(h.calls.length,0);
   h.setResponse(()=>({statusCode:200,json:{refresh_token:'private-refresh',access_token:'private-access',expires_in:3600,scope:h.lib.SCOPES.join(' ')}}));
   const result=callback(h.event({}, {state,code:'code',Cookie:'__Host-frame-calendar-state='+state}));
+  assert.equal(new URLSearchParams(h.calls[0].body).get('redirect_uri'),url.searchParams.get('redirect_uri'),'the token exchange must use the exact authorized redirect URI');
   assert.equal(result.url,'https://frame.example/editor/integrations');const c=h.lib.connection(h.app,'owner');assert.match(c.getString('credentials'),/^encrypted:/);assert.equal(h.lib.credentials(c).refresh,'private-refresh');
   assert.throws(()=>callback(h.event({}, {state,code:'code',Cookie:'__Host-frame-calendar-state='+state})),/expired/);
   const expired=h.seed('calendar_oauth',{owner:'owner',state:createHash('sha256').update('x'.repeat(64)).digest('hex'),expiresAt:Date.now()-1});

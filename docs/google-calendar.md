@@ -11,7 +11,9 @@ Google Calendar uses server-side, read-only OAuth. One Google connection belongs
 3. For an unattended installation, use an eligible Workspace **Internal** app or move an **External** app to **In production**, completing Google's verification requirements when applicable. External apps in **Testing** normally receive seven-day refresh tokens for these scopes; those credentials are unsuitable for a permanent display. Do not set the production acknowledgement below while the consent screen is still in Testing. The app cannot inspect Google's publishing status; this is an operator acknowledgement, not a verification bypass.
 4. Create an OAuth client of type **Web application**. Add this exact authorized redirect URI, replacing the domain with the production HTTPS domain:
 
-   `https://frame.example.com/api/frame/calendar/callback`
+   `https://frame.example.com/api/frame/google/callback`
+
+   The callback uses a Google-wide path so its URL is not tied to a particular service. If you previously entered `/api/frame/calendar/callback` while setting up this integration, replace it with `/api/frame/google/callback` in the OAuth client's authorized redirect URIs before connecting.
 
    Browser JavaScript origins are unnecessary for this server authorization-code flow. Use the editor on that same HTTPS origin; the callback relies on a Secure, HttpOnly, SameSite=Lax cookie. There is deliberately no insecure localhost credential mode.
 5. Set these **PocketBase runtime** environment variables in Coolify/container configuration, never in frontend `VITE_*` variables or committed files:
