@@ -4,13 +4,14 @@
   import { displayPB, type RecordModel } from './pb';
   import DoorVideo from './DoorVideo.svelte';
   import DoorControls from './DoorControls.svelte';
-  let { pb = displayPB, surfaceId = '' }: {pb?:PocketBase;surfaceId?:string} = $props();
+  let { pb = displayPB, surfaceId = '', onshowing }: {pb?:PocketBase;surfaceId?:string;onshowing?:(showing:boolean)=>void} = $props();
   let requestedId = '';
   let requestCamera = $state<(requestId:string)=>void>(()=>{});
   const editor = $derived(pb!==displayPB);
   const backLabel = $derived(editor?'Back to editor':'Back to dashboard');
   let event = $state<RecordModel | null>(null);
   let readyEventId = $state('');
+  $effect(()=>{onshowing?.(Boolean(event && readyEventId===event.id));});
   let controls: {dismissPending:()=>void};
   const dismissedRequests = new Set<string>();
   function suppressRequest(requestId:string) {

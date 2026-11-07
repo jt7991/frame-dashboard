@@ -1,6 +1,7 @@
 <script lang="ts">
   import WeatherSettings from './WeatherSettings.svelte';
   import ClockSettings from './ClockSettings.svelte';
+  import CommuteSettings from './CommuteSettings.svelte';
   import type { SharedPreferences } from './layout';
   let { preferences=$bindable(), photos, urls, background=true }: { preferences:SharedPreferences;photos:{id:string;caption?:string}[];urls:Record<string,string>;background?:boolean }=$props();
 </script>
@@ -8,6 +9,12 @@
   <summary>Shared preferences · all screens</summary>
   {#if preferences.clock}<ClockSettings bind:settings={preferences.clock}/>{/if}
   <WeatherSettings bind:settings={preferences.weather}/>
+  {#if preferences.commute}
+    <details class="route-settings"><summary>Drive time route</summary>
+      <label>Route name<input maxlength="100" bind:value={preferences.commute.title}/></label>
+      <CommuteSettings bind:settings={preferences.commute}/>
+    </details>
+  {/if}
   {#if background}
     <fieldset><legend>Continuous photo slideshow</legend>
       <p class="hint">One background for Photo clock, Forecast and Calendar. Photos keep playing as the overlays change.</p>
@@ -24,6 +31,8 @@
   summary { font-size:14px;font-weight:650;cursor:pointer;line-height:1.6; }
   label { display:grid;gap:8px;font-size:12px;margin:16px 0; }
   select { width:100%;min-width:0; }
+  input:not([type=checkbox]) { width:100%;min-width:0; }
+  .route-settings { margin-top:28px; }
   fieldset { min-width:0;border:0;padding:0;margin:28px 0 0; }
   legend { font-size:14px;font-weight:650; }
   .hint { font-size:12px;color:var(--muted);line-height:1.6; }

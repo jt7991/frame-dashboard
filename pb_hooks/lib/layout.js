@@ -36,7 +36,12 @@ function validateLayout(layout) {
   for (const w of layout.widgets) {
     if (!/^[a-zA-Z0-9_-]{1,50}$/.test(w.id) || ids[w.id]) fail('Widget identifiers must be unique.');
     ids[w.id] = true;
-    if (!['clock', 'photos', 'note', 'countdown', 'weather', 'events', 'calendar'].includes(w.type)) fail('Unsupported widget type.');
+    if (!['clock', 'photos', 'note', 'countdown', 'weather', 'events', 'calendar', 'commute'].includes(w.type)) fail('Unsupported widget type.');
+    if (w.type === 'commute') {
+      if (eink) fail('Drive time is available on color dashboard surfaces.');
+      if(w.settings?.avoidTolls!==undefined && typeof w.settings.avoidTolls!=='boolean')fail('Avoid toll roads must be on or off.');
+      for (const key of ['origin','destination']) if (typeof w.settings?.[key] !== 'string' || w.settings[key].length > 300 || /[\u0000-\u001f]/.test(w.settings[key])) fail('Route addresses must be under 300 characters.');
+    }
     if (w.type === 'photos' && eink) fail('Photos are not available on an e-ink surface.');
     if (w.type === 'events' && !eink) fail('Events belong on an e-ink surface.');
     for (const k of ['x', 'y', 'w', 'h']) if (!Number.isInteger(w[k])) fail('Widget positions must be whole grid cells.');
@@ -83,10 +88,11 @@ function validateLayout(layout) {
     if (!layout.presets || typeof layout.presets !== 'object' || Array.isArray(layout.presets) || Object.keys(layout.presets).some(key=>!['everyday','forecast','calendar'].includes(key))) fail('Invalid preset views.');
     for (const view of Object.keys(layout.presets)) {
       const preset=layout.presets[view];
-      if (!preset || typeof preset !== 'object' || Array.isArray(preset) || Object.keys(preset).some(key=>!['clock','photos','weather','positions','showNextEvent',...(view==='calendar'?['calendar']:[])].includes(key))) fail('Invalid preset settings.');
+      if (!preset || typeof preset !== 'object' || Array.isArray(preset) || Object.keys(preset).some(key=>!['clock','photos','weather','positions','showNextEvent','showDriveTime',...(view==='calendar'?['calendar']:[])].includes(key))) fail('Invalid preset settings.');
+      if(preset.showDriveTime!==undefined&&typeof preset.showDriveTime!=='boolean')fail('Drive time visibility must be on or off.');
       if(preset.showNextEvent!==undefined&&typeof preset.showNextEvent!=='boolean')fail('Next event must be on or off.');
       if(preset.positions!==undefined){
-        if(!preset.positions || typeof preset.positions!=='object' || Array.isArray(preset.positions) || Object.keys(preset.positions).some(key=>!['clock','weather','nextEvent'].includes(key)))fail('Invalid overlay positions.');
+        if(!preset.positions || typeof preset.positions!=='object' || Array.isArray(preset.positions) || Object.keys(preset.positions).some(key=>!['clock','weather','nextEvent','driveTime'].includes(key)))fail('Invalid overlay positions.');
         for(const position of Object.values(preset.positions)){
           if(!position || typeof position!=='object' || Array.isArray(position) || Object.keys(position).some(key=>!['x','y','scale','align'].includes(key)) || !['x','y'].every(key=>typeof position[key]==='number'&&Number.isFinite(position[key])&&Math.abs(position[key])<=100))fail('Invalid overlay position.');
           if(position.scale!==undefined && (typeof position.scale!=='number'||!Number.isFinite(position.scale)||position.scale<.35||position.scale>2))fail('Invalid overlay scale.');
@@ -101,12 +107,16 @@ function validateLayout(layout) {
   }
   if (layout.preferences !== undefined) {
     const shared=layout.preferences;
-    if (!shared || typeof shared!=='object' || Array.isArray(shared) || Object.keys(shared).some(key=>!['clock','weather','photos'].includes(key))) fail('Invalid shared preferences.');
+    if (!shared || typeof shared!=='object' || Array.isArray(shared) || Object.keys(shared).some(key=>!['clock','weather','photos','commute'].includes(key))) fail('Invalid shared preferences.');
     const selection=shared.photos?.photoIds;
     // Two legacy 200-photo selections can become one continuous background.
     if(!Array.isArray(selection)||selection.length>400||!selection.every(id=>/^[a-z0-9]{15}$/.test(id)))fail('Invalid shared photo selection.');
     const widgets=[{id:'shared-weather',type:'weather',x:0,y:0,w:4,h:4,settings:shared.weather},
       {id:'shared-photos',type:'photos',x:4,y:0,w:4,h:4,settings:{...shared.photos,photoIds:[]}}];
+    if(shared.commute!==undefined){
+      if(eink)fail('Drive time is available on color surfaces.');
+      widgets.push({id:'shared-commute',type:'commute',x:0,y:4,w:4,h:2,settings:shared.commute});
+    }
     if(shared.clock!==undefined)widgets.push({id:'shared-clock',type:'clock',x:8,y:0,w:4,h:4,settings:shared.clock});
     if(eink && shared.photos?.photoIds?.length) fail('Photos are not available on an e-ink surface.');
     validateLayout({version:1,theme:{...layout.theme,kind:undefined},widgets});
