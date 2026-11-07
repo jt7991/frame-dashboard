@@ -1,20 +1,24 @@
 routerAdd('GET','/api/frame/calendar/status',(e)=>{
-  const lib=require(__hooks+'/lib/calendar.js'),c=lib.connection(e.app,e.auth.id);
+  const lib=require(__hooks+'/lib/calendar.js'),accounts=lib.connections(e.app,e.auth.id).map(lib.accountView);
   e.response.header().set('Cache-Control','private, no-store');
-  return e.json(200,{configured:lib.config().ready,status:c?c.getString('status'):'disconnected'});
+  return e.json(200,{configured:lib.config().ready,status:accounts.some(c=>c.status==='connected')?'connected':accounts.length?'reconnect':'disconnected',accounts});
 },$apis.requireAuth('users'));
 
 routerAdd('POST','/api/frame/calendar/connect',(e)=>{
   const lib=require(__hooks+'/lib/calendar.js'),cfg=lib.config();
   if(!cfg.ready)throw new BadRequestError('Ask the server owner to complete Google Calendar production OAuth setup.');
+  const body=e.requestInfo().body||{},target=body.connection?lib.connection(e.app,e.auth.id,body.connection):null;
+  if(Object.keys(body).some(k=>!['connection','label'].includes(k))||body.label!==undefined&&(typeof body.label!=='string'||body.label.length>80)||body.connection!==undefined&&(typeof body.connection!=='string'||!/^[a-z0-9]{15}$/.test(body.connection)))throw new BadRequestError('Choose a valid account and label.');
+  if(body.connection&&!target)throw new NotFoundError('No connected account.');
+  if(!target){const accounts=lib.connections(e.app,e.auth.id);if(accounts.length>=8)throw new BadRequestError('Up to eight Google accounts can be connected.');try{for(const c of accounts)lib.identify(e.app,c);}catch{throw new BadRequestError('Reconnect your existing Google account before adding another.');}}
   const rate='calendar-connect:'+e.auth.id;if(e.app.store().get(rate)>Date.now())throw new ApiError(429,'Wait a moment before connecting again.');e.app.store().set(rate,Date.now()+10000);
   for(const pending of e.app.findRecordsByFilter('calendar_oauth','owner = {:owner}','',100,0,{owner:e.auth.id}))e.app.delete(pending);
   const state=$security.randomString(64),r=new Record(e.app.findCollectionByNameOrId('calendar_oauth'));
-  r.set('owner',e.auth.id);r.set('state',$security.sha256(state));r.set('expiresAt',Date.now()+600000);e.app.save(r);
+  r.set('owner',e.auth.id);r.set('state',$security.sha256(state));r.set('expiresAt',Date.now()+600000);r.set('connection',target?.id||'');r.set('generation',target?.getString('generation')||'');r.set('label',String(body.label||'').trim());e.app.save(r);
   e.response.header().set('Cache-Control','private, no-store');
   // HttpOnly state cookie binds the callback to the editor browser that started it.
   e.response.header().add('Set-Cookie','__Host-frame-calendar-state='+state+'; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax');
-  return e.json(200,{url:'https://accounts.google.com/o/oauth2/v2/auth?'+lib.query({client_id:cfg.id,redirect_uri:cfg.origin+'/api/frame/google/callback',response_type:'code',scope:lib.SCOPES.join(' '),access_type:'offline',prompt:'consent',state})});
+  return e.json(200,{url:'https://accounts.google.com/o/oauth2/v2/auth?'+lib.query({client_id:cfg.id,redirect_uri:cfg.origin+'/api/frame/google/callback',response_type:'code',scope:lib.SCOPES.join(' '),access_type:'offline',prompt:'consent select_account',...(target?.getString('account')?{login_hint:target.getString('account')}:{}),state})});
 },$apis.requireAuth('users'));
 
 routerAdd('GET','/api/frame/google/callback',(e)=>{
@@ -28,28 +32,43 @@ routerAdd('GET','/api/frame/google/callback',(e)=>{
   if(q.get('error')){e.app.delete(e.app.findRecordById('calendar_oauth',pendingId));return e.redirect(303,cfg.origin+'/editor/integrations');}
   try{
     const r=lib.tokenRequest({client_id:cfg.id,client_secret:cfg.secret,redirect_uri:cfg.origin+'/api/frame/google/callback',grant_type:'authorization_code',code:q.get('code')});
-    if(r.statusCode!==200||!r.json.refresh_token||!lib.SCOPES.every(scope=>String(r.json.scope||'').split(' ').includes(scope)))throw Error('Authorization incomplete');
+    if(r.statusCode!==200||!r.json.refresh_token||!r.json.access_token||!lib.SCOPES.every(scope=>String(r.json.scope||'').split(' ').includes(scope)))throw Error('Authorization incomplete');
+    const account=lib.primary(r.json.access_token);
     e.app.runInTransaction(app=>{
-      app.findRecordById('calendar_oauth',pendingId); // Disconnect cancels an exchange already in flight.
-      const c=lib.connection(app,owner)||new Record(app.findCollectionByNameOrId('calendar_connections'));
-      c.set('owner',owner);c.set('generation',$security.randomString(32));c.set('status','connected');
-      c.set('credentials',$security.encrypt(JSON.stringify({refresh:r.json.refresh_token,access:r.json.access_token,expiresAt:Date.now()+(Number(r.json.expires_in)||3600)*1000}),cfg.key));app.save(c);lib.clear(app,owner);
+      const pending=app.findRecordById('calendar_oauth',pendingId); // Disconnect cancels an exchange already in flight.
+      const target=pending.getString('connection')?lib.connection(app,owner,pending.getString('connection')):null;
+      if(pending.getString('connection')&&(!target||target.getString('generation')!==pending.getString('generation')||target.getString('account')&&target.getString('account')!==account))throw Error('Reconnect the same Google account');
+      const existing=lib.find(app,'calendar_connections','owner = {:owner} && account = {:account}',{owner,account});
+      if(target&&existing&&target.id!==existing.id)throw Error('Account already connected');
+      if(!target&&!existing&&lib.connections(app,owner).length>=8)throw Error('Account limit');
+      const c=target||existing||new Record(app.findCollectionByNameOrId('calendar_connections'));
+      const previousLabel=c.getString('label')&&c.getString('label')!=='Existing Google account'?c.getString('label'):account;
+      const label=existing&&!target?previousLabel:pending.getString('label')||previousLabel;
+      if(!c.isNew())lib.clear(app,owner,c);else lib.clearPending(app,owner);
+      c.set('owner',owner);c.set('account',account);c.set('label',label);c.set('generation',$security.randomString(32));c.set('status','connected');
+      c.set('credentials',$security.encrypt(JSON.stringify({refresh:r.json.refresh_token,access:r.json.access_token,expiresAt:Date.now()+(Number(r.json.expires_in)||3600)*1000}),cfg.key));app.save(c);
     });
     return e.redirect(303,cfg.origin+'/editor/integrations');
-  }catch{return e.html(400,'<p>Google Calendar could not connect. Both read-only permissions and offline access are required.</p><p><a href="/editor/integrations">Return to Integrations and try again</a></p>');}
+  }catch{try{e.app.delete(e.app.findRecordById('calendar_oauth',pendingId));}catch{}return e.html(400,'<p>Google Calendar could not connect. Allow both read-only permissions and offline access. When reconnecting, choose the same Google account. Work accounts may require approval from your administrator.</p><p><a href="/editor/integrations">Return to Integrations and try again</a></p>');}
 });
 
 routerAdd('GET','/api/frame/calendar/calendars',(e)=>{
   e.response.header().set('Cache-Control','private, no-store');
-  try{return e.json(200,{calendars:require(__hooks+'/lib/calendar.js').calendars(e.app,e.auth.id)});}catch{throw new ApiError(503,'Calendars unavailable. Retry or reconnect in Integrations.');}
+  try{return e.json(200,require(__hooks+'/lib/calendar.js').calendars(e.app,e.auth.id));}catch{throw new ApiError(503,'Calendars unavailable. Retry or reconnect in Integrations.');}
 },$apis.requireAuth('users'));
 
 routerAdd('DELETE','/api/frame/calendar/connection',(e)=>{
-  const lib=require(__hooks+'/lib/calendar.js');let revoked=true,token='';
-  e.app.runInTransaction(app=>{const c=lib.connection(app,e.auth.id);if(c){try{token=lib.credentials(c).refresh;}catch{revoked=false;}app.delete(c);}lib.clear(app,e.auth.id);});
-  if(token){try{const r=$http.send({url:'https://oauth2.googleapis.com/revoke',method:'POST',timeout:8,headers:{'Content-Type':'application/x-www-form-urlencoded'},body:lib.query({token})});revoked=r.statusCode===200;}catch{revoked=false;}}
+  const lib=require(__hooks+'/lib/calendar.js'),c=lib.connection(e.app,e.auth.id);
+  if(!c)throw new NotFoundError('No connected account.');
   e.response.header().set('Cache-Control','private, no-store');
-  return e.json(200,{revoked});
+  return e.json(200,lib.disconnect(e.app,e.auth.id,c.id));
+},$apis.requireAuth('users'));
+
+routerAdd('DELETE','/api/frame/calendar/connection/{connection}',(e)=>{
+  const lib=require(__hooks+'/lib/calendar.js'),id=e.request.pathValue('connection');
+  if(!lib.connection(e.app,e.auth.id,id))throw new NotFoundError('No connected account.');
+  e.response.header().set('Cache-Control','private, no-store');
+  return e.json(200,lib.disconnect(e.app,e.auth.id,id));
 },$apis.requireAuth('users'));
 
 routerAdd('POST','/api/frame/calendar-preview',(e)=>{

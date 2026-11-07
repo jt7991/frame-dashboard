@@ -8,7 +8,7 @@ export interface Widget {
   id: string; type: WidgetType; x: number; y: number; w: number; h: number;
   settings: { holiday?: HolidayId | 'none' | 'auto'; holidayArtwork?: boolean; title: string; date?: string; timezone?: string; format?: '12' | '24'; text?: string;
     photoIds?: string[]; interval?: number; fit?: 'cover' | 'contain'; shuffle?: boolean; target?: string; latitude?: number; longitude?: number; location?: string; unit?: 'celsius' | 'fahrenheit'; photoStyle?: 'full-bleed' | 'polaroid'; photoTreatment?: 'frame' | 'filmstrip' | 'window' | 'mantel' | 'wrapped' | 'tree';
-    events?: DatedEvent[]; calendarView?: 'agenda'|'day'|'week'; calendars?: {id:string;color:string}[] };
+    events?: DatedEvent[]; calendarView?: 'agenda'|'day'|'week'; calendars?: {id:string;color:string;connection?:string}[] };
 }
 export type PresetView = 'everyday' | 'forecast' | 'calendar';
 export interface OverlayPosition { x:number; y:number; scale?:number; align?:'left'|'right' }

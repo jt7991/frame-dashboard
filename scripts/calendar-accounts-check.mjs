@@ -1,0 +1,62 @@
+// Extends the disposable Calendar browser workflow. Account metadata only; never invent events.
+import {chromium,expect} from '@playwright/test';
+import assert from 'node:assert/strict';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {createHash} from 'node:crypto';
+import PocketBase from 'pocketbase';
+import {startCalendarQA} from './calendar-qa-setup.mjs';
+const qa=await startCalendarQA(),output=resolve('docs/screenshots/calendar-accounts');await mkdir(output,{recursive:true});
+let browser,page;const errors=[],external=[],checks=[],connectRequests=[];
+try{
+  const fixture=qa.result.photoSurfaces.empty,api=new PocketBase(qa.result.origin);api.authStore.save(fixture.token,fixture.record);
+  const personal=await qa.admin.collection('calendar_connections').getFirstListItem('owner="'+fixture.owner+'"');
+  await qa.admin.collection('calendar_connections').update(personal.id,{label:'Personal · QA',account:'personal@example.test'});
+  const work=await qa.admin.collection('calendar_connections').create({owner:fixture.owner,label:'Work · QA',account:'work@example.test',generation:'qa-work',status:'connected',credentials:'qa-placeholder'});
+  await qa.admin.collection('calendar_connections').create({owner:fixture.owner,label:'Family · QA',account:'family@example.test',generation:'qa-family',status:'reconnect',credentials:''});
+  browser=await chromium.launch({headless:true,channel:'chromium'});
+  const context=await browser.newContext({viewport:{width:1440,height:1000},timezoneId:'America/New_York'});
+  context.on('page',p=>{p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(!r.url().startsWith(qa.result.origin)&&!r.url().startsWith('data:'))external.push(r.url());});});
+  await context.addInitScript(auth=>{if(location.protocol==='http:')localStorage.setItem('frame-editor',JSON.stringify(auth));},{token:fixture.token,record:fixture.record});
+  page=await context.newPage();
+  // Enable controls only in this fixture's browser; the test server never has OAuth credentials.
+  await page.route('**/api/frame/calendar/status',async r=>r.fulfill({json:{...(await api.send('/api/frame/calendar/status',{})),configured:true}}));
+  await page.route('**/api/frame/calendar/connect',async r=>{connectRequests.push(r.request().postDataJSON());await r.fulfill({status:400,json:{message:'QA simulated authorization failure. Existing accounts are unchanged.'}});});
+  await page.goto(qa.result.origin+'/editor/integrations?surface='+fixture.id);
+  await page.getByRole('heading',{name:'Personal · QA',exact:true}).waitFor();await page.getByRole('heading',{name:'Family · QA',exact:true}).waitFor();
+  await expect(page.getByRole('button',{name:'Add Google account',exact:true})).toBeEnabled();
+  await expect(page.getByRole('region',{name:'Family · QA',exact:true})).toContainText('Reconnect required');
+  await page.screenshot({path:resolve(output,'accounts-desktop.jpg'),type:'jpeg',quality:85,fullPage:true});
+  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:resolve(output,'accounts-mobile.jpg'),type:'jpeg',quality:85,fullPage:true});
+  await page.getByLabel('Name for new account',{exact:true}).fill('Another account');await page.getByRole('button',{name:'Add Google account',exact:true}).click();await page.getByRole('status').filter({hasText:'QA simulated authorization failure'}).waitFor();assert.deepEqual(connectRequests[0],{label:'Another account'});
+  await page.getByRole('button',{name:'Reconnect Work · QA',exact:true}).click();await page.getByRole('status').filter({hasText:'QA simulated authorization failure'}).waitFor();assert.deepEqual(connectRequests[1],{connection:work.id});
+  checks.push('separate account controls, add vs reconnect intent, denied authorization preserves connections, mobile overflow');
+  const status=await api.send('/api/frame/calendar/status',{}),accounts=status.accounts;
+  const choices=[{id:'qa-empty',label:'Existing personal calendar (QA metadata)',color:'#8465b0',connection:personal.id,legacy:true},{id:'same-calendar',label:'Shared name (QA metadata)',color:'#8465b0',connection:personal.id,legacy:true},{id:'same-calendar',label:'Shared name (QA metadata)',color:'#087f83',connection:work.id,legacy:false}];
+  await page.route('**/api/frame/calendar/calendars',r=>r.fulfill({json:{calendars:choices,accounts}}));
+  await page.goto(qa.result.origin+'/editor?surface='+fixture.id+'&view=calendar');await page.getByLabel('Screen to customize').waitFor();
+  const personalGroup=page.getByRole('region',{name:'Calendars from Personal · QA',exact:true}),workGroup=page.getByRole('region',{name:'Calendars from Work · QA',exact:true});
+  await expect(personalGroup.getByRole('checkbox',{name:'Existing personal calendar (QA metadata)',exact:true})).toBeChecked();
+  await personalGroup.getByRole('checkbox',{name:'Shared name (QA metadata)',exact:true}).check();await workGroup.getByRole('checkbox',{name:'Shared name (QA metadata)',exact:true}).check();
+  await workGroup.getByLabel('Color · Shared name (QA metadata)',{exact:true}).fill('#123456');
+  await expect(page.getByRole('region',{name:'Calendars from Family · QA',exact:true})).toContainText('Reconnect this account');
+  await page.getByRole('button',{name:'Save draft',exact:true}).click();await page.getByText('Draft saved. Your displays are unchanged.').waitFor();
+  const surface=await api.collection('dashboards').getOne(fixture.id),selection=surface.draft.presets.calendar.calendar.calendars;
+  assert.deepEqual(selection,[{id:'qa-empty',color:'#8465b0'},{id:'same-calendar',color:'#8465b0',connection:personal.id},{id:'same-calendar',color:'#123456',connection:work.id}]);
+  await page.setViewportSize({width:1440,height:1000});await page.screenshot({path:resolve(output,'selection-desktop.jpg'),type:'jpeg',quality:85,fullPage:true});
+  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:resolve(output,'selection-mobile.jpg'),type:'jpeg',quality:85,fullPage:true});
+  checks.push('legacy selection preserved; same calendar ID from two accounts has independent selection and color');
+  await api.send('/api/frame/publish/'+fixture.id,{method:'POST'});
+  const refs=selection.map(c=>[c.connection||'',c.id,c.connection||personal.id,c.connection===work.id?'qa-work':'qa']).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  const key=fixture.owner+':multi:'+createHash('sha256').update(JSON.stringify({timezone:surface.draft.presets.calendar.calendar.timezone,refs})).digest('hex');
+  const cache=await qa.admin.collection('calendar_cache').create({owner:fixture.owner,key,connections:[personal.id,work.id],payload:{events:[]},fetchedAt:Date.now(),touchedAt:Date.now()});
+  const display=await context.newPage();await display.setViewportSize({width:1920,height:1080});await display.goto(qa.result.displays['photo-empty']);await display.getByText('No events in the next 7 days.',{exact:true}).waitFor();await display.locator('.backdrop').waitFor();await display.screenshot({path:resolve(output,'combined-photo-empty.jpg'),type:'jpeg',quality:85});
+  // Remove only Work using the real server route; Personal and Family must remain.
+  await page.goto(qa.result.origin+'/editor/integrations?surface='+fixture.id);await page.getByRole('button',{name:'Disconnect and revoke Work · QA',exact:true}).click();await expect(page.getByRole('heading',{name:'Work · QA',exact:true})).toHaveCount(0);await expect(page.getByRole('heading',{name:'Personal · QA',exact:true})).toBeVisible();
+  assert.equal((await api.send('/api/frame/calendar/status',{})).accounts.length,2);await assert.rejects(()=>qa.admin.collection('calendar_cache').getOne(cache.id),e=>e.status===404);
+  await display.reload();await display.getByText('Connect Google Calendar in Integrations.',{exact:true}).waitFor();
+  checks.push('publication-backed combined empty cache; unrelated reconnect state does not block selected accounts; per-account removal clears affected cache');
+  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
+  await writeFile(resolve(output,'verification.json'),JSON.stringify({checks,errors,externalRequests:external,note:'Disposable accounts and calendar-list metadata, empty caches only. OAuth controls are enabled/mocked in the test browser; no Google credentials, sign-in, or invented events.'},null,2));
+  console.log('Calendar account browser checks passed: '+checks.join('; '));
+}catch(e){if(page){await page.screenshot({path:resolve('.local/calendar-accounts-failure.png'),fullPage:true});console.error((await page.locator('body').innerText()).slice(-7000));}throw e;}finally{if(browser)await browser.close();await qa.cleanup();}

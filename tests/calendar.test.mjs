@@ -20,6 +20,14 @@ test('normalization drops cancelled events and private provider fields; all-day 
   assert.equal(onDay(events[0],'2026-11-06','America/New_York'),true);assert.equal(onDay(events[0],'2026-11-07','America/New_York'),false);
   assert.throws(()=>lib.normalize({items:[{start:{dateTime:'invalid'},end:{dateTime:'invalid'}}]},'a'));
 });
+
+test('account-scoped selections permit identical calendar IDs from different connections and reject malformed references',()=>{
+  const l=layout(),s=l.widgets[0].settings;
+  s.calendars=[{id:'shared',color:'#123456',connection:'aaaaaaaaaaaaaaa'},{id:'shared',color:'#654321',connection:'bbbbbbbbbbbbbbb'}];
+  validator.validateLayout(l);assert.equal(lib.configured(s),true);
+  s.calendars[1].connection='aaaaaaaaaaaaaaa';assert.throws(()=>validator.validateLayout(l));assert.equal(lib.configured(s),false);
+  for(const bad of ['https://evil.test','',null,{},'123']){s.calendars[1].connection=bad;assert.throws(()=>validator.validateLayout(l));assert.equal(lib.configured(s),false);}
+});
 test('timezone midnight, DST, week boundaries and multi-day overlap',()=>{
   assert.equal(civilDay(new Date('2026-11-05T01:00:00Z'),'America/New_York'),'2026-11-04');
   assert.deepEqual(calendarDays(new Date('2026-11-05T12:00:00Z'),'America/New_York','week'),['2026-11-02','2026-11-03','2026-11-04','2026-11-05','2026-11-06','2026-11-07','2026-11-08']);

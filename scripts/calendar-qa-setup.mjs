@@ -4,14 +4,16 @@ import {mkdir,writeFile,readFile,rm} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomBytes,createHash} from 'node:crypto';
+import {createServer} from 'node:net';
 import PocketBase from 'pocketbase';
 import {newCalendarPreset} from '../src/lib/layout.ts';
 export async function startCalendarQA(){
-const password=randomBytes(24).toString('hex'),origin='http://127.0.0.1:18093',dir=resolve('.local/calendar-qa-'+Date.now());
+const probe=createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
+const password=randomBytes(24).toString('hex'),origin='http://127.0.0.1:'+port,dir=resolve('.local/calendar-qa-'+Date.now());
 await mkdir(dir,{recursive:true});
 const binary=resolve('.tools/pocketbase'),args=['--dir='+dir,'--hooksDir='+resolve('pb_hooks'),'--migrationsDir='+resolve('pb_migrations')];
 const init=spawnSync(binary,['superuser','create','admin@example.test',password,...args],{encoding:'utf8'});if(init.status!==0)throw Error(init.stdout+init.stderr);
-const server=spawn(binary,['serve','--http=127.0.0.1:18093','--publicDir='+resolve('dist'),'--hooksWatch=false',...args],{stdio:'ignore',env:{...process.env,GOOGLE_CALENDAR_CLIENT_ID:'',GOOGLE_CALENDAR_CLIENT_SECRET:'',GOOGLE_CALENDAR_PRODUCTION:'false',FRAME_PUBLIC_ORIGIN:'',CALENDAR_TOKEN_KEY:''}});
+const server=spawn(binary,['serve','--http=127.0.0.1:'+port,'--publicDir='+resolve('dist'),'--hooksWatch=false',...args],{stdio:'ignore',env:{...process.env,GOOGLE_CALENDAR_CLIENT_ID:'',GOOGLE_CALENDAR_CLIENT_SECRET:'',GOOGLE_CALENDAR_PRODUCTION:'false',FRAME_PUBLIC_ORIGIN:'',CALENDAR_TOKEN_KEY:''}});
 try{
   for(let i=0;i<100;i++){try{if((await fetch(origin+'/api/health')).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
   const admin=new PocketBase(origin);await admin.collection('_superusers').authWithPassword('admin@example.test',password);
@@ -20,7 +22,7 @@ try{
   for(const state of ['empty','error','reconnect','setup','disconnected']){
     const owner=await admin.collection('users').create({email:state+'@example.test',password,passwordConfirm:password});
     const api=new PocketBase(origin);await api.collection('users').authWithPassword(owner.email,password);
-    if(state!=='disconnected'&&state!=='setup')await admin.collection('calendar_connections').create({owner:owner.id,status:state==='reconnect'?'reconnect':'connected',generation:'qa',credentials:'test-only-placeholder'});
+    if(state!=='disconnected'&&state!=='setup')await admin.collection('calendar_connections').create({owner:owner.id,status:state==='reconnect'?'reconnect':'connected',legacy:true,generation:'qa',credentials:'test-only-placeholder'});
     const widgets=['agenda','day','week'].map((view,i)=>({id:view,type:'calendar',x:i===0?0:4,y:i===2?4:0,w:i===0?4:8,h:i===0?8:4,settings:{title:{agenda:'Agenda',day:'Today',week:'This week'}[view],calendarView:view,timezone:'America/New_York',calendars:state==='setup'?[]:[{id:'qa-empty',color:'#8465b0'}]}}));
     if(state==='empty'){
       const key=owner.id+':qa:'+createHash('sha256').update(JSON.stringify({timezone:'America/New_York',ids:['qa-empty']})).digest('hex');

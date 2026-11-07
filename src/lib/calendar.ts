@@ -1,4 +1,6 @@
-export interface CalendarEvent {id:string;calendarId:string;title:string;start:string;end:string;allDay:boolean}
+export interface CalendarAccount {id:string;label:string;account?:string;status:string;legacy:boolean}
+export interface CalendarChoice {id:string;label:string;color:string;connection?:string;legacy?:boolean}
+export interface CalendarEvent {id:string;calendarId:string;connectionId?:string;title:string;start:string;end:string;allDay:boolean}
 export interface CalendarData {status:'ready'|'setup'|'disconnected'|'reconnect'|'error';events:CalendarEvent[];fetchedAt?:number;stale?:boolean;truncated?:boolean}
 export function civilDay(date:Date,zone:string){
   const p=new Intl.DateTimeFormat('en-US',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);

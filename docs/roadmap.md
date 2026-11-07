@@ -19,6 +19,7 @@ Surfaces mean separate named dashboards. One surface can have several paired dis
 - Server-side read-only OAuth connection, refresh-token storage, calendar selection, timezone handling and cached events.
 - Agenda/day/week widgets, multiple calendars and configurable colors.
 - Calendar photo screen with agenda/day/week layouts, shared continuous background, and opt-in three-screen rotation.
+- Multiple Google account connections for personal/work/family calendars, independent reconnect/revocation, account-grouped selection, and migration that preserves existing personal selections.
 - Reconnect/error states and credential revocation. Avoid short-lived development OAuth testing credentials for permanent unattended displays.
 - Implemented with encrypted backend credentials, publication-scoped cache reads and honest empty states on color and e-ink. See `docs/google-calendar.md` for exact production environment and Cloud Console setup. Live consent/refresh and physical hardware verification require owner configuration.
 

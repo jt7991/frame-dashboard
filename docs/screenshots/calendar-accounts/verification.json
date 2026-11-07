@@ -1,0 +1,10 @@
+{
+  "checks": [
+    "separate account controls, add vs reconnect intent, denied authorization preserves connections, mobile overflow",
+    "legacy selection preserved; same calendar ID from two accounts has independent selection and color",
+    "publication-backed combined empty cache; unrelated reconnect state does not block selected accounts; per-account removal clears affected cache"
+  ],
+  "errors": [],
+  "externalRequests": [],
+  "note": "Disposable accounts and calendar-list metadata, empty caches only. OAuth controls are enabled/mocked in the test browser; no Google credentials, sign-in, or invented events."
+}

@@ -34,8 +34,8 @@
       {#each visibleGroups as group}
         {#if widget.settings.calendarView!=='agenda'||group.events.length}
           <section><h3>{dayLabel(group.day)}</h3>
-            {#each group.events.slice(0,perDay) as event (event.calendarId+event.id)}
-              <div class="calendar-event"><span class="calendar-dot" style:background={eink?'#000000':widget.settings.calendars?.find(c=>c.id===event.calendarId)?.color||'#8465b0'}></span><div><strong>{event.title}</strong><span>{eventTime(event,zone)}</span></div></div>
+            {#each group.events.slice(0,perDay) as event (JSON.stringify([event.connectionId,event.calendarId,event.id]))}
+              <div class="calendar-event"><span class="calendar-dot" style:background={eink?'#000000':widget.settings.calendars?.find(c=>c.id===event.calendarId&&(c.connection||'')===(event.connectionId||''))?.color||'#8465b0'}></span><div><strong>{event.title}</strong><span>{eventTime(event,zone)}</span></div></div>
             {:else}<p class="calendar-empty">No events</p>{/each}
             {#if group.events.length>perDay}<p class="calendar-more">+{group.events.length-perDay} more</p>{/if}
           </section>
