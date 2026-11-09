@@ -7,7 +7,7 @@
   import { layoutPhotoIds, type Layout } from './lib/layout';
   import { editorLocationURL, readEditorLocation } from './lib/editor-navigation';
   const editorURL = new URL(location.href);
-  const backLocation = editorLocationURL(editorURL,readEditorLocation(editorURL));
+  const backLocation = editorLocationURL(editorURL,{...readEditorLocation(editorURL),tab:'layout'});
   const backURL = backLocation.pathname + backLocation.search;
   const eink = einkFrame(location.search);
   let layout = $state<Layout | null>(null);
