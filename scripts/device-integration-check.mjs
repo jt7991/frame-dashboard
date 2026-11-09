@@ -10,12 +10,12 @@ import PocketBase from 'pocketbase';
 import { initialLayout } from '../src/lib/layout.ts';
 const dir=await mkdtemp(resolve(tmpdir(),'frame-device-integration-'));
 const output=resolve('.impeccable/review/device-integration');await mkdir(output,{recursive:true});
-const binary=resolve('.tools/pocketbase'),origin='http://127.0.0.1:18091';
+const binary=resolve('.tools/pocketbase'),origin=`http://127.0.0.1:${process.env.DEVICE_TEST_PORT||18091}`;
 const options=['--dir='+dir,'--migrationsDir='+resolve('pb_migrations'),'--hooksDir='+resolve('pb_hooks')];
 const password=randomBytes(24).toString('hex');
 const init=spawnSync(binary,['superuser','create','admin@example.test',password,...options],{encoding:'utf8'});
 assert.equal(init.status,0,'Could not initialize disposable database');
-const server=spawn(binary,['serve','--http=127.0.0.1:18091','--publicDir='+resolve('dist'),'--hooksWatch=false',...options],{stdio:'ignore'});
+const server=spawn(binary,['serve','--http='+new URL(origin).host,'--publicDir='+resolve('dist'),'--hooksWatch=false',...options],{stdio:'ignore'});
 let browser;
 const errors=[],failed=[],external=[],checks=[];
 try {
@@ -38,7 +38,7 @@ try {
  const surface=await api.collection('dashboards').create({owner:user.id,title:'Integration fixture',draft:layout});
  await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
  const pairing=await api.send('/api/frame/devices/'+surface.id,{method:'POST'});
- browser=await chromium.launch({executablePath:process.platform==='linux'?'/usr/bin/chromium':undefined,headless:true,args:['--no-sandbox']});
+ browser=await chromium.launch({...(process.env.PLAYWRIGHT_CHANNEL?{channel:process.env.PLAYWRIGHT_CHANNEL}:{executablePath:process.platform==='linux'?'/usr/bin/chromium':undefined}),headless:true,args:['--no-sandbox']});
  const context=await browser.newContext({viewport:{width:1920,height:1080},timezoneId:'UTC'});
  await context.route('**/*',route=>{if(!route.request().url().startsWith(origin)){external.push(new URL(route.request().url()).origin);return route.abort();}return route.continue();});
  context.on('page',page=>{page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.status()>=400)failed.push({path:new URL(r.url()).pathname,status:r.status()});});});
@@ -79,7 +79,7 @@ try {
  checks.push('pronounced corner webs remain static, non-interactive and visible with reduced motion');
  const editor=await context.newPage();await editor.clock.install({time:new Date('2026-10-15T14:42:00Z')});
  await editor.addInitScript(data=>localStorage.setItem('frame-editor',JSON.stringify(data)),{token:api.authStore.token,record:api.authStore.record});
- await editor.goto(origin+'/editor');await editor.getByLabel('Surface name',{exact:true}).waitFor();
+ await editor.goto(origin+'/editor/layout');await editor.getByLabel('Surface name',{exact:true}).waitFor();
  assert.equal(await editor.locator('.canvas .device-widget').count(),5);assert.equal(await editor.getByLabel('Display style',{exact:true}).count(),0);
  await editor.screenshot({path:output+'/editor.png',fullPage:true});
  const preview=await context.newPage();await preview.clock.install({time:new Date('2026-10-15T14:42:00Z')});

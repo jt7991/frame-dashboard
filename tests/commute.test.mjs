@@ -11,7 +11,7 @@ import PocketBase from 'pocketbase';
 import commute from '../pb_hooks/lib/commute.js';
 import validator from '../pb_hooks/lib/layout.js';
 import { initialLayout, newWidget, newPresetSettings, newCalendarPreset, sharedPreferences, surfaceCommute, withSurfacePreferences, asEink } from '../src/lib/layout.ts';
-import { driveArrival, driveDuration, mapsRoute } from '../src/lib/commute.ts';
+import { driveArrival, driveCheckedTime, driveDuration, mapsRoute } from '../src/lib/commute.ts';
 
 const settings={origin:'123 Example Street, Example City, NY',destination:'456 Sample Road, Example City, NY'};
 const layout=()=>({...initialLayout(), widgets:[{...newWidget('commute'),settings:{title:'Home to work',...settings}}]});
@@ -78,6 +78,27 @@ test('arrival time uses the supplied departure clock, timezone and format across
   assert.equal(driveArrival(1500,Date.parse('2026-11-06T13:00:00Z'),{...clock,format:'24'}),'08:25');
   assert.equal(driveArrival(1800,Date.parse('2026-03-08T06:50:00Z'),clock),'3:20 AM');
   assert.doesNotThrow(()=>driveArrival(1500,Date.now(),{timezone:'invalid'}));
+});
+
+test('traffic check time shares the ETA timezone and clock format even on a UTC frame',()=>{
+  const previous=process.env.TZ;
+  process.env.TZ='UTC';
+  try {
+    const checkedAt=Date.parse('2026-11-09T12:03:00Z'), clock={timezone:'America/New_York'};
+    assert.equal(driveCheckedTime(checkedAt),'12:03 PM');
+    assert.equal(driveCheckedTime(checkedAt,clock),'7:03 AM');
+    assert.equal(driveArrival(36*60,checkedAt,clock),'7:39 AM');
+    assert.equal(driveCheckedTime(checkedAt,{...clock,format:'24'}),'07:03');
+    assert.equal(driveCheckedTime(checkedAt,{timezone:'invalid'}),'12:03 PM');
+    assert.equal(driveCheckedTime(checkedAt,{timezone:''}),'12:03 PM');
+    assert.equal(driveCheckedTime(Date.parse('2026-03-08T06:59:00Z'),clock),'1:59 AM');
+    assert.equal(driveCheckedTime(Date.parse('2026-03-08T07:00:00Z'),clock),'3:00 AM');
+    assert.equal(driveCheckedTime(Date.parse('2026-11-01T05:30:00Z'),clock),'1:30 AM');
+    assert.equal(driveCheckedTime(Date.parse('2026-11-01T06:30:00Z'),clock),'1:30 AM');
+    assert.equal(driveCheckedTime(Date.parse('2026-11-10T05:00:00Z'),{...clock,format:'24'}),'00:00');
+  } finally {
+    if(previous===undefined)delete process.env.TZ;else process.env.TZ=previous;
+  }
 });
 
 test('photo screens share the published route without needing a Dashboard widget', () => {

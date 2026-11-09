@@ -17,7 +17,7 @@
     "test:browser": "npm run build && node scripts/device-integration-check.mjs",
     "test:door": "npm run build && node scripts/door-integration-check.mjs",
     "test:door-api": "node scripts/door-command-api-check.mjs",
-    "test:navigation": "npm run build && node scripts/navigation-integration-check.mjs",
+    "test:navigation": "npm run build && node scripts/navigation-integration-check.mjs && node scripts/schedule-central-check.mjs",
     "test:household": "npm run build && node scripts/household-integration-check.mjs",
     "test:horizon": "npm run build && node scripts/horizon-check.mjs",
     "test:resize": "node scripts/resize-check.mjs",

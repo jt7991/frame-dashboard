@@ -47,6 +47,7 @@ try{
   await join.getByLabel('Email',{exact:true}).fill('member@example.test');
   await join.getByLabel('Password',{exact:true}).fill(password);await join.getByLabel('Confirm password',{exact:true}).fill(password);
   await join.getByRole('button',{name:'Create account & join',exact:true}).click();
+  await join.getByRole('button',{name:'Layout',exact:true}).click();
   await join.getByLabel('Surface name',{exact:true}).waitFor();
   assert.equal(await join.getByLabel('Surface name',{exact:true}).inputValue(),'Kitchen');
   await join.getByLabel('Surface name',{exact:true}).fill('Our kitchen');

@@ -10,12 +10,12 @@ import {initialLayout,newPresetSettings} from '../src/lib/layout.ts';
 
 const dir=await mkdtemp(resolve(tmpdir(),'frame-navigation-'));
 const output=resolve('.impeccable/review/navigation');await mkdir(output,{recursive:true});
-const origin='http://127.0.0.1:18093',password=randomBytes(24).toString('hex');
+const origin=`http://127.0.0.1:${process.env.NAVIGATION_PORT||18093}`,password=randomBytes(24).toString('hex');
 const binary=resolve('.tools/pocketbase');
 const options=['--dir='+dir,'--migrationsDir='+resolve('pb_migrations'),'--hooksDir='+resolve('pb_hooks')];
 const init=spawnSync(binary,['superuser','create','admin@example.test',password,...options],{encoding:'utf8',windowsHide:true});
 assert.equal(init.status,0,init.stderr);
-const server=spawn(binary,['serve','--http=127.0.0.1:18093','--publicDir='+resolve('dist'),'--hooksWatch=false',...options],{stdio:'ignore',windowsHide:true});
+const server=spawn(binary,['serve','--http='+new URL(origin).host,'--publicDir='+resolve('dist'),'--hooksWatch=false',...options],{stdio:'ignore',windowsHide:true});
 let browser;
 try{
   for(let attempt=0;attempt<100;attempt++){
@@ -36,7 +36,7 @@ try{
   const page=await context.newPage(),errors=[];
   page.on('pageerror',error=>{errors.push(error.message);console.error('Browser error:',error.message);});
   page.on('console',message=>{if(message.type()==='error')console.error('Browser console:',message.text());});
-  const routeValue=async key=>key==='tab'?(new URL(page.url()).pathname.split('/')[2]||'layout'):new URL(page.url()).searchParams.get(key);
+  const routeValue=async key=>key==='tab'?(new URL(page.url()).pathname.split('/')[2]||'schedule'):new URL(page.url()).searchParams.get(key);
   await page.goto(`${origin}/editor?surface=${office.id}&tab=integrations`);
   await page.getByLabel('Email',{exact:true}).fill(owner.email);
   await page.getByLabel('Password',{exact:true}).fill(password);
@@ -169,7 +169,7 @@ try{
   const rotatingLayout=initialLayout();rotatingLayout.theme.presentation='horizon';rotatingLayout.theme.horizonView='rotate';
   rotatingLayout.presets={everyday:newPresetSettings(),forecast:newPresetSettings()};
   const rotating=await api.collection('dashboards').create({owner:owner.id,title:'Rotating',draft:rotatingLayout});
-  await page.goto(`${origin}/editor?surface=${rotating.id}&view=forecast`);
+  await page.goto(`${origin}/editor/layout?surface=${rotating.id}&view=forecast`);
   await page.getByLabel('Screen to customize',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('Screen to customize',{exact:true}).inputValue(),'forecast');
   await page.getByLabel('Screen to customize',{exact:true}).selectOption('everyday');
@@ -177,7 +177,7 @@ try{
   await page.goBack();await page.waitForFunction(()=>document.querySelector('select[aria-label="Screen to customize"]')?.value==='forecast');
   await page.goto(`${origin}/preview?surface=${office.id}`);
   await page.getByRole('link',{name:'Back to editor',exact:true}).waitFor();
-  assert.equal(await page.getByRole('link',{name:'Back to editor',exact:true}).getAttribute('href'),`/editor?surface=${office.id}`);
+  assert.equal(await page.getByRole('link',{name:'Back to editor',exact:true}).getAttribute('href'),`/editor/layout?surface=${office.id}`);
   await page.getByRole('link',{name:'Back to editor',exact:true}).click();
   await page.getByLabel('Surface name',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('Choose surface').inputValue(),office.id);
