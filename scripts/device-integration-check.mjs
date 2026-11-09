@@ -38,7 +38,7 @@ try {
  const surface=await api.collection('dashboards').create({owner:user.id,title:'Integration fixture',draft:layout});
  await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
  const pairing=await api.send('/api/frame/devices/'+surface.id,{method:'POST'});
- browser=await chromium.launch({...(process.env.PLAYWRIGHT_CHANNEL?{channel:process.env.PLAYWRIGHT_CHANNEL}:{executablePath:'/usr/bin/chromium'}),headless:true,args:['--no-sandbox']});
+ browser=await chromium.launch({...(process.env.PLAYWRIGHT_CHANNEL?{channel:process.env.PLAYWRIGHT_CHANNEL}:{executablePath:process.platform==='linux'?'/usr/bin/chromium':undefined}),headless:true,args:['--no-sandbox']});
  const context=await browser.newContext({viewport:{width:1920,height:1080},timezoneId:'UTC'});
  await context.route('**/*',route=>{if(!route.request().url().startsWith(origin)){external.push(new URL(route.request().url()).origin);return route.abort();}return route.continue();});
  context.on('page',page=>{page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.status()>=400)failed.push({path:new URL(r.url()).pathname,status:r.status()});});});
@@ -169,7 +169,7 @@ try {
  layout.theme.presentation=presentation;layout.theme.horizonView='everyday';await publish();
  await display.locator(presentation==='grid'?'main.display':'main.horizon-display').waitFor();
  const beforeBuild=(await (await fetch(origin+'/version.json')).json()).id;
- const build=spawnSync('npm',['run','build'],{encoding:'utf8',shell:process.platform==='win32',windowsHide:true});assert.equal(build.status,0,'Second production build failed');
+ const build=spawnSync('npm',['run','build'],{encoding:'utf8',shell:process.platform==='win32',windowsHide:true});assert.equal(build.status,0,'Second production build failed: '+(build.error||build.stderr));
  const nextBuild=(await (await fetch(origin+'/version.json')).json()).id;assert.notEqual(beforeBuild,nextBuild);
  // A cached layout renders before startup authentication/subscription finishes.
  const reconnected=display.waitForResponse(response=>response.url().endsWith('/api/realtime') && response.request().method()==='POST' && response.ok());

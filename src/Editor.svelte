@@ -4,6 +4,7 @@
   import { page, navigating } from '$app/state';
   import type { PageData } from './routes/editor/[[tab]]/$types';
   import Login from './lib/Login.svelte';
+  import Household from './lib/Household.svelte';
   import Canvas from './lib/Canvas.svelte';
   import Horizon from './lib/Horizon.svelte';
   import PresetSettingsPanel from './lib/PresetSettings.svelte';
@@ -167,7 +168,8 @@
   async function save(){
     if(!title.trim())throw new Error('Give this surface a name first.');
     if(layout.schedule){const problems=scheduleProblems(layout.schedule);if(problems.length)throw new Error(problems.join(' '));}
-    const data={title:title.trim(),draft:JSON.parse(JSON.stringify(layout)),owner:user!.id};
+    const household=await pb.send('/api/frame/household',{});
+    const data={title:title.trim(),draft:JSON.parse(JSON.stringify(layout)),owner:household.owner};
     const record=surfaceId?await pb.collection('dashboards').update(surfaceId,data):await pb.collection('dashboards').create(data);
     surfaceId=record.id;
     if(title.trim()===data.title)title=record.title;
@@ -249,6 +251,7 @@
     {#if displayLink}<div class="link-panel"><label>{displaySnapshot?'Paste this link into the e-ink panel':'Open this link on the display'}<input readonly value={displayLink} onclick={e=>e.currentTarget.select()} /></label><div><button onclick={()=>copyLink(displayLink,'Display link copied. Keep it private.')}>Copy link</button><a class="button" href={displayLink} target="_blank" rel="noreferrer">Open display</a></div><p>{displaySnapshot?'Shown only now. Paste it into the panel as-is. Anyone with this link can pair a screen. Revoke it below if shared accidentally.':'Shown only now. Anyone with this link can pair a screen. Revoke it below if shared accidentally.'}</p></div>{/if}
     <h2>Paired displays</h2>{#each devices as device}<div class="device-row"><div><strong>{device.label}</strong><span>{device.id}</span></div><button onclick={()=>revoke(device)}>Revoke access</button></div>{:else}<p>No displays paired yet. Create a link to get started.</p>{/each}
     <p class="hint">The frame still runs the original demo. We won’t change its saved URL without your approval.</p>
+    <Household/>
   </section>
   {:else if tab==='integrations'}
     <section class="settings-page"><h1>Integrations</h1><p>Connect read-only Google calendars, configure weather, or set up the experimental Eufy bridge.</p><CalendarConnection/><dl class="integration-list"><div><dt>Drive time</dt><dd>Set a route in Shared preferences. Traffic estimates require Google Routes API access, billing and a server API key.</dd></div><div><dt>Weather</dt><dd>Available · add a Weather widget, choose a place and temperature units. Powered by Open-Meteo; no API key required for personal use.</dd></div></dl>

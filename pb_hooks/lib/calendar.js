@@ -119,7 +119,7 @@ function calendars(app,owner){
 function clearPending(app,owner){while(true){const rows=app.findRecordsByFilter('calendar_oauth','owner = {:owner}','',500,0,{owner});for(const r of rows)app.delete(r);if(rows.length<500)break;}}
 function disconnect(app,owner,id){
   let revoked=true,token='';
-  app.runInTransaction(tx=>{const c=connection(tx,owner,id);if(!c)throw Error('Connection changed');try{token=credentials(c).refresh;}catch{revoked=false;}clear(tx,owner,c);tx.delete(c);});
+  app.runInTransaction(tx=>{const c=connection(tx,owner,id);if(!c)throw Error('Connection changed');try{if(c.getString('credentials'))token=credentials(c).refresh;else revoked=false;}catch{revoked=false;}clear(tx,owner,c);tx.delete(c);});
   if(token){try{const r=$http.send({url:'https://oauth2.googleapis.com/revoke',method:'POST',timeout:8,headers:{'Content-Type':'application/x-www-form-urlencoded'},body:query({token})});revoked=r.statusCode===200;}catch{revoked=false;}}
   return {revoked};
 }

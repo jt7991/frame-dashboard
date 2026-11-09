@@ -21,7 +21,8 @@
       if (!['image/jpeg','image/png','image/webp'].includes(file.type)) {failures.push(`${file.name}: export as JPEG, PNG or WebP first.`);continue;}
       if(file.size>20*1024*1024){failures.push(`${file.name}: maximum size is 20 MB.`);continue;}
       try {
-        const body=new FormData();body.set('owner',pb.authStore.record!.id);body.set('image',await preparePhoto(file));body.set('caption',file.name.slice(0,300));if(album)body.set('album',album);
+        const household=await pb.send('/api/frame/household',{});
+        const body=new FormData();body.set('owner',household.owner);body.set('image',await preparePhoto(file));body.set('caption',file.name.slice(0,300));if(album)body.set('album',album);
         await pb.collection('photos').create(body);count++;
         notice=`Uploaded ${count} of ${files.length}…`;
       } catch(e){failures.push(`${file.name}: ${errorMessage(e)}`);}
@@ -31,7 +32,7 @@
   }
   async function createAlbum(event:SubmitEvent){
     event.preventDefault();if(!albumTitle.trim())return;busy=true;
-    try{const record=await pb.collection('albums').create({owner:pb.authStore.record!.id,title:albumTitle.trim()});albumTitle='';await load();album=record.id;}
+    try{const household=await pb.send('/api/frame/household',{});const record=await pb.collection('albums').create({owner:household.owner,title:albumTitle.trim()});albumTitle='';await load();album=record.id;}
     catch(e){notice=errorMessage(e);}finally{busy=false;}
   }
   async function remove(photo:RecordModel){
