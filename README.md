@@ -15,6 +15,7 @@ See the archive's `README.md` for locations and firmware checksum verification. 
 ## Working foundation
 
 - Multiple named surfaces with independent layouts and themes.
+- Invite one household editor from **Displays → Household**, with single-use expiring links, shared surfaces/photos/displays/integrations and owner revocation. Public registration stays closed. See [household access](docs/household.md).
 - SvelteKit client routing: `/editor`, `/editor/photos`, `/editor/displays` and `/editor/integrations`. Selected surface, widget/style inspector, preset-editing view and photo album use validated query parameters, survive refresh and support browser Back/Forward. Unsaved content stays local until Save draft; changing surfaces still asks before discarding edits.
 - 12 × 8 layout grid, mouse/touch dragging, edge and corner resize handles, keyboard resizing, and precise position/size fields. Movement and sizing stay inside the frame and reject overlaps. Escape cancels a drag.
 - Select a widget to reveal its resize handles; drag its right edge, bottom edge, or bottom-right corner. Focus a handle and use arrow keys to resize one grid cell at a time.

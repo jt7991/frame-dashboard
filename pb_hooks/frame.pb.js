@@ -23,7 +23,7 @@ routerAdd('GET','/api/frame/display',(e)=>{
 routerAdd('POST', '/api/frame/publish/{id}', (e) => {
   const validate = require(__hooks + '/lib/layout.js').validateLayout;
   const dashboard = e.app.findRecordById('dashboards', e.request.pathValue('id'));
-  if (dashboard.getString('owner') !== e.auth.id) throw new ForbiddenError('This dashboard belongs to another account.');
+  if (dashboard.getString('owner') !== require(__hooks+'/lib/household.js').owner(e.app,e.auth)) throw new ForbiddenError('This dashboard belongs to another account.');
   let revision = 0;
   e.app.runInTransaction((app) => {
     const current = app.findRecordById('dashboards', dashboard.id);
@@ -32,12 +32,12 @@ routerAdd('POST', '/api/frame/publish/{id}', (e) => {
     try { ids = validate(layout); } catch (err) { throw new BadRequestError(String(err.message)); }
     for (const id of ids) {
       const photo = app.findRecordById('photos', id);
-      if (photo.getString('owner') !== e.auth.id) throw new ForbiddenError('A selected photo is not yours.');
+      if (photo.getString('owner') !== current.getString('owner')) throw new ForbiddenError('A selected photo is not yours.');
     }
     const previous = app.findRecordsByFilter('publications', 'dashboard = {:id}', '', 1, 0, { id: dashboard.id });
     const publication = previous.length ? previous[0] : new Record(app.findCollectionByNameOrId('publications'));
     revision = publication.getInt('revision') + 1;
-    publication.set('owner', e.auth.id);
+    publication.set('owner', current.getString('owner'));
     publication.set('dashboard', dashboard.id);
     publication.set('layout', layout);
     publication.set('revision', revision);
@@ -51,7 +51,7 @@ routerAdd('POST', '/api/frame/publish/{id}', (e) => {
 routerAdd('POST', '/api/frame/devices/{dashboard}', (e) => {
   const surfaceIsEink = require(__hooks + '/lib/display-link.js').surfaceIsEink;
   const dashboard = e.app.findRecordById('dashboards', e.request.pathValue('dashboard'));
-  if (dashboard.getString('owner') !== e.auth.id) throw new ForbiddenError();
+  if (dashboard.getString('owner') !== require(__hooks+'/lib/household.js').owner(e.app,e.auth)) throw new ForbiddenError();
   let published = '';
   try {
     const rows = e.app.findRecordsByFilter('publications', 'dashboard = {:id}', '', 1, 0, { id: dashboard.id });
@@ -63,7 +63,7 @@ routerAdd('POST', '/api/frame/devices/{dashboard}', (e) => {
   device.set('email', $security.randomString(24).toLowerCase() + '@devices.invalid');
   device.set('password', password);
   device.set('passwordConfirm', password);
-  device.set('owner', e.auth.id);
+  device.set('owner', dashboard.getString('owner'));
   device.set('dashboard', dashboard.id);
   device.set('label', dashboard.getString('title') + ' display');
   e.app.save(device);
@@ -73,7 +73,7 @@ routerAdd('POST', '/api/frame/devices/{dashboard}', (e) => {
 onRecordCreateRequest((e) => {
   if (e.record.getString('album')) {
     const album = e.app.findRecordById('albums', e.record.getString('album'));
-    if (album.getString('owner') !== e.auth.id) throw new ForbiddenError('Choose one of your own albums.');
+    if (album.getString('owner') !== e.record.getString('owner')) throw new ForbiddenError('Choose one of your own albums.');
   }
   return e.next();
 }, 'photos');
@@ -81,7 +81,7 @@ onRecordCreateRequest((e) => {
 onRecordUpdateRequest((e) => {
   if (e.record.getString('album')) {
     const album = e.app.findRecordById('albums', e.record.getString('album'));
-    if (album.getString('owner') !== e.auth.id) throw new ForbiddenError('Choose one of your own albums.');
+    if (album.getString('owner') !== e.record.getString('owner')) throw new ForbiddenError('Choose one of your own albums.');
   }
   return e.next();
 }, 'photos');

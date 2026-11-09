@@ -53,10 +53,10 @@ try{
   assert.equal(await page.getByLabel('Album',{exact:true}).inputValue(),album.id);
   assert.equal(await page.locator('.photo-grid article').count(),1);
   await page.getByRole('button',{name:'Displays',exact:true}).click();
-  await page.getByRole('heading',{name:'Displays'}).waitFor();
+  await page.getByRole('heading',{name:'Displays',exact:true}).waitFor();
   await page.goBack();await page.getByRole('heading',{name:'Your photo library'}).waitFor();
   assert.equal(await routeValue('album'),album.id);
-  await page.goForward();await page.getByRole('heading',{name:'Displays'}).waitFor();
+  await page.goForward();await page.getByRole('heading',{name:'Displays',exact:true}).waitFor();
   await page.getByRole('button',{name:'Layout',exact:true}).click();
   const clock=office.draft.widgets.find(widget=>widget.type==='clock');
   await page.getByRole('button',{name:'Select Time & date',exact:true}).click();
@@ -164,7 +164,8 @@ try{
   await page.goto(`${origin}/editor?surface=missingrecord12&tab=integrations&password=do-not-retain`);
   console.log('Navigation: checking unavailable-surface fallback.');
   await page.getByRole('heading',{name:'Integrations'}).waitFor();
-  assert.equal(await routeValue('surface'),kitchen.id);assert.equal(await routeValue('password'),null);
+  const firstSurface=(await api.collection('dashboards').getFullList())[0];
+  assert.equal(await routeValue('surface'),firstSurface.id);assert.equal(await routeValue('password'),null);
   const rotatingLayout=initialLayout();rotatingLayout.theme.presentation='horizon';rotatingLayout.theme.horizonView='rotate';
   rotatingLayout.presets={everyday:newPresetSettings(),forecast:newPresetSettings()};
   const rotating=await api.collection('dashboards').create({owner:owner.id,title:'Rotating',draft:rotatingLayout});

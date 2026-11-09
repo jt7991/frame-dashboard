@@ -30,8 +30,8 @@ function commandScope(app, auth, dashboardId) {
   if (auth.collection().name === 'devices') return {owner:auth.getString('owner'),dashboard:auth.getString('dashboard'),device:auth.id};
   if (typeof dashboardId !== 'string' || !/^[a-zA-Z0-9]{15}$/.test(dashboardId)) throw new BadRequestError('Choose a dashboard for this live view.');
   const dashboard=app.findRecordById('dashboards',dashboardId);
-  if (dashboard.getString('owner') !== auth.id) throw new ForbiddenError('This dashboard belongs to another account.');
-  return {owner:auth.id,dashboard:dashboard.id,device:''};
+  if (dashboard.getString('owner') !== require(__hooks+'/lib/household.js').owner(app,auth)) throw new ForbiddenError('This dashboard belongs to another account.');
+  return {owner:dashboard.getString('owner'),dashboard:dashboard.id,device:''};
 }
 
 function finishCommand(app, command, state) {
