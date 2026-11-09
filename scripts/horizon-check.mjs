@@ -10,11 +10,11 @@ import PocketBase from 'pocketbase';
 import { initialLayout, newPresetSettings, sharedPreferences } from '../src/lib/layout.ts';
 const dir=await mkdtemp(resolve(tmpdir(),'frame-horizon-'));
 const output=resolve('.impeccable/review/horizon');await mkdir(output,{recursive:true});
-const binary=resolve('.tools/pocketbase'),origin='http://127.0.0.1:18092';
+const binary=resolve('.tools/pocketbase'),origin=`http://127.0.0.1:${process.env.HORIZON_TEST_PORT||18092}`;
 const options=['--dir='+dir,'--migrationsDir='+resolve('pb_migrations'),'--hooksDir='+resolve('pb_hooks')];
 const password=randomBytes(24).toString('hex');
 assert.equal(spawnSync(binary,['superuser','create','admin@example.test',password,...options],{encoding:'utf8',windowsHide:true}).status,0);
-const server=spawn(binary,['serve','--http=127.0.0.1:18092','--publicDir='+resolve('dist'),'--hooksWatch=false',...options],{stdio:'ignore',windowsHide:true});
+const server=spawn(binary,['serve','--http='+new URL(origin).host,'--publicDir='+resolve('dist'),'--hooksWatch=false',...options],{stdio:'ignore',windowsHide:true});
 let browser;
 try {
  for(let i=0;i<100;i++){try{if((await fetch(origin+'/api/health')).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
@@ -52,7 +52,19 @@ try {
  const context=await browser.newContext({viewport:{width:1920,height:1080},timezoneId:'America/New_York'});
  const errors=[];context.on('page',page=>page.on('pageerror',e=>errors.push(e.message)));
  await context.addInitScript(data=>{if(location.protocol==='http:')localStorage.setItem('frame-editor',JSON.stringify(data));},{token:api.authStore.token,record:api.authStore.record});
- const editor=await context.newPage();await editor.goto(origin+'/editor');await editor.getByLabel('Display layout').waitFor();
+ const editor=await context.newPage();await editor.goto(origin+'/editor/layout');await editor.getByLabel('Display layout').waitFor();
+ async function setDefault(screens,interval=60){
+   await editor.getByRole('button',{name:'Schedule',exact:true}).click();
+   await editor.getByRole('heading',{name:'Default rule',exact:true}).waitFor();
+   const rule=editor.locator('.usual');
+   for(const [id,label] of [['dashboard','Dashboard'],['everyday','Photo clock'],['forecast','Forecast'],['calendar','Calendar']]){
+     const button=rule.getByRole('button',{name:label,exact:true});
+     if((await button.getAttribute('aria-pressed')==='true')!==screens.includes(id))await button.click();
+   }
+   if(screens.length>1)await editor.getByLabel('Default loop interval (seconds)',{exact:true}).fill(String(interval));
+   await editor.getByRole('button',{name:'Layout',exact:true}).click();
+   await editor.getByLabel('Display layout').waitFor();
+ }
  await editor.locator('.widget-list button').filter({hasText:'Weather'}).click();
  await editor.getByText('Opened your existing weather settings. No duplicate added.').waitFor();
  assert.equal(await editor.locator('.inspector-heading span').textContent(),'weather');
@@ -99,6 +111,7 @@ try {
  assert.equal(await device.locator('.base-view').getAttribute('aria-hidden'),'false');
  await editor.getByLabel('Display layout').selectOption('horizon');
  await editor.getByLabel('Screen to customize').selectOption('forecast');
+ await setDefault(['forecast']);
  await editor.locator('.days section').first().waitFor();
  assert.equal(await editor.locator('.widget-list').count(),0);
  const moveClock=editor.getByRole('button',{name:/^Move clock\./});
@@ -111,8 +124,8 @@ try {
  const weatherBox=await moveWeather.boundingBox();
  await editor.mouse.move(weatherBox.x+weatherBox.width/2,weatherBox.y+weatherBox.height/2);await editor.mouse.down();await editor.mouse.move(weatherBox.x+weatherBox.width/2,weatherBox.y+weatherBox.height/2-20);await editor.mouse.up();
  const resizeWeather=editor.getByRole('button',{name:/^Resize weather\./});
- const resizeBox=await resizeWeather.boundingBox();
- await editor.mouse.move(resizeBox.x+resizeBox.width/2,resizeBox.y+resizeBox.height/2);await editor.mouse.down();await editor.mouse.move(resizeBox.x+resizeBox.width/2-30,resizeBox.y+resizeBox.height/2-10);await editor.mouse.up();
+ // Use the keyboard resize path; the handle can sit below the viewport.
+ await resizeWeather.focus();await resizeWeather.press('ArrowLeft');
  await editor.getByLabel('Shared time format').selectOption('24');
  await editor.getByLabel('Shared timezone').fill('Asia/Tokyo');
  assert.equal(await editor.getByLabel('Shared timezone').inputValue(),'Asia/Tokyo');
@@ -143,6 +156,7 @@ try {
  await editor.setViewportSize({width:390,height:844});await editor.screenshot({path:output+'/editor-mobile.png',fullPage:true});
  assert.equal(await editor.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'mobile editor must not overflow');
  await editor.getByLabel('Screen to customize').selectOption('everyday');
+ await setDefault(['everyday']);
  await editor.waitForFunction(()=>document.querySelector('select[aria-label="Screen to customize"]')?.value==='everyday');
  assert.equal(await editor.getByLabel('Shared time format').inputValue(),'24','clock format is shared with Photo clock');
  await editor.getByRole('button',{name:'Save draft',exact:true}).click();await editor.getByText('Draft saved. Your displays are unchanged.').waitFor();
@@ -164,7 +178,7 @@ try {
  await preview.screenshot({path:output+'/photo-clock.png'});
  assert.match(await preview.locator('.today').innerText(),/High 28°.*Low 18°/);
  assert.match(await preview.locator('.rain').innerText(),/Rain 35%/);
- await editor.getByLabel('Rotate screens').check();await editor.getByLabel('Change screen every').selectOption('15');await editor.getByRole('button',{name:'Save draft',exact:true}).click();await editor.getByText('Draft saved. Your displays are unchanged.').waitFor();
+ await setDefault(['everyday','forecast'],15);await editor.getByRole('button',{name:'Save draft',exact:true}).click();await editor.getByText('Draft saved. Your displays are unchanged.').waitFor();
  await preview.reload();await preview.locator('.current strong').waitFor();
  const backdrop=await preview.locator('.backdrop').elementHandle();
  const firstPhoto=await preview.locator('.backdrop').getAttribute('src');
@@ -183,8 +197,8 @@ try {
  assert.equal(await preview.locator('.backdrop').getAttribute('src'),continuingPhoto);
  await preview.getByRole('button',{name:'Back to previous view'}).click();
  assert.equal(await preview.locator('.backdrop').getAttribute('src'),continuingPhoto);
- await editor.getByLabel('Rotate screens').uncheck();
  await editor.getByLabel('Screen to customize').selectOption('forecast');
+ await setDefault(['forecast']);
  await editor.getByRole('button',{name:'Save draft',exact:true}).click();await editor.getByText('Draft saved. Your displays are unchanged.').waitFor();
  await preview.reload();await preview.locator('.days section').first().waitFor();
  await preview.clock.fastForward(61000);assert.equal(await preview.locator('.days section').count(),3,'rotation off holds the selected screen');
@@ -208,6 +222,7 @@ try {
  await device.emulateMedia({reducedMotion:'reduce'});
  for(const view of ['grid','everyday','forecast']){
    savedDraft.theme.presentation=view==='grid'?'grid':'horizon';
+   savedDraft.schedule.rotation=[view==='grid'?'dashboard':view];
    if(view!=='grid')savedDraft.theme.horizonView=view;
    await api.collection('dashboards').update(surface.id,{draft:savedDraft});await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
    await device.reload();

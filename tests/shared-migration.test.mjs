@@ -14,7 +14,7 @@ test('PocketBase migrates existing drafts and publications without losing overla
   assert.ok(resolve(dir).startsWith(prefix));
   const old=resolve(dir,'old-migrations');await mkdir(old);
   const filename='1793630000_shared_preferences.js';
-  for(const file of await readdir('pb_migrations'))if(file!==filename && file!=='1793630100_shared_clock.js')await copyFile(resolve('pb_migrations',file),resolve(old,file));
+  for(const file of await readdir('pb_migrations'))if(file!==filename && file!=='1793630100_shared_clock.js' && file!=='1794250000_unified_schedule.js')await copyFile(resolve('pb_migrations',file),resolve(old,file));
   const probe=createServer();await new Promise(r=>probe.listen(0,'127.0.0.1',r));const port=probe.address().port;await new Promise(r=>probe.close(r));
   const binary=resolve('.tools/pocketbase'),origin='http://127.0.0.1:'+port,password=randomBytes(24).toString('hex');
   const options=migrations=>['--dir='+resolve(dir,'data'),'--migrationsDir='+migrations,'--hooksDir='+resolve('pb_hooks')];
@@ -66,8 +66,8 @@ test('PocketBase migrates existing drafts and publications without losing overla
     assert.equal(publication.layout.preferences.clock.timezone,'America/New_York');
     assert.equal(publication.layout.preferences.clock.format,'12');
     assert.equal(draft.preferences.clock.format,'24');
-    assert.equal(publication.revision,before.revision+2);
-    assert.equal(publication.layout.theme.horizonView,'everyday');assert.equal(publication.layout.theme.rotateScreens,true);
+    assert.equal(publication.revision,before.revision+3);
+    assert.equal(publication.layout.theme.horizonView,'everyday');assert.equal(publication.layout.theme.rotateScreens,undefined);assert.deepEqual(publication.layout.schedule.rotation,['everyday','forecast']);
     assert.deepEqual([...publication.photos].sort(),[...before.photos].sort());
     for(const id of photoIds)await device.collection('photos').getOne(id);
     await editor.send('/api/frame/publish/'+surface.id,{method:'POST'});
