@@ -62,6 +62,10 @@ components:
 
 # Design System: Frame Dashboard
 
+## Household editor access
+
+Displays includes a Household section using the existing settings typography, ruled rows and teal actions. The owner creates a private link, sees its expiry, replaces/cancels it, or revokes the single member from an email-labelled row. Members see their shared-access status without owner controls. The `/invite` page uses a narrow form with email, password and confirmation, explicit expired/used-link errors and no public registration link. Form fields and rows stack at phone widths. Copy explains the full shared scope and last-write-wins saves.
+
 ## Current display contract
 
 Photo horizon is an opt-in distance-reading alternative to the widget dashboard. The editor's **Preset view** selector offers Dashboard, Photo clock, Forecast, and a one-minute rotation between the latter two. Existing publications stay unchanged until the owner selects and publishes a preset. See [docs/photo-horizon.md](docs/photo-horizon.md).

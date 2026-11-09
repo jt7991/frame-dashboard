@@ -1,10 +1,10 @@
 routerAdd('POST','/api/frame/door-bridges/{dashboard}',(e)=>{
   const dashboard=e.app.findRecordById('dashboards',e.request.pathValue('dashboard'));
-  if(dashboard.getString('owner')!==e.auth.id)throw new ForbiddenError();
+  if(dashboard.getString('owner')!==require(__hooks+'/lib/household.js').owner(e.app,e.auth))throw new ForbiddenError();
   if(e.app.findRecordsByFilter('door_bridges','dashboard = {:id}','',1,0,{id:dashboard.id}).length)throw new BadRequestError('Revoke the existing bridge before creating a replacement.');
   const password=$security.randomString(48);
   const bridge=new Record(e.app.findCollectionByNameOrId('door_bridges'));
-  bridge.set('owner',e.auth.id);bridge.set('dashboard',dashboard.id);
+  bridge.set('owner',dashboard.getString('owner'));bridge.set('dashboard',dashboard.id);
   bridge.set('label',dashboard.getString('title')+' doorbell');
   bridge.set('email',$security.randomString(24).toLowerCase()+'@bridges.invalid');
   bridge.set('password',password);bridge.set('passwordConfirm',password);
@@ -104,7 +104,7 @@ routerAdd('POST','/api/frame/door-stream/{event}/stop',(e)=>{
 
 routerAdd('GET','/api/frame/door-stream/{event}/playlist',(e)=>{
   const event=e.app.findRecordById('door_events',e.request.pathValue('event'));
-  const editor=e.auth.collection().name==='users'&&event.getString('owner')===e.auth.id;
+  const editor=e.auth.collection().name==='users'&&event.getString('owner')===require(__hooks+'/lib/household.js').owner(e.app,e.auth);
   const device=e.auth.collection().name==='devices'&&event.getString('dashboard')===e.auth.getString('dashboard');
   if(!editor&&!device)throw new ForbiddenError();
   if(Date.parse(event.getString('expiresAt'))<=Date.now())throw new ApiError(410,'This door stream has expired.');

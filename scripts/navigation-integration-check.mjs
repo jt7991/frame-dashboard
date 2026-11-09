@@ -164,7 +164,8 @@ try{
   await page.goto(`${origin}/editor?surface=missingrecord12&tab=integrations&password=do-not-retain`);
   console.log('Navigation: checking unavailable-surface fallback.');
   await page.getByRole('heading',{name:'Integrations'}).waitFor();
-  assert.equal(await routeValue('surface'),kitchen.id);assert.equal(await routeValue('password'),null);
+  const firstSurface=(await api.collection('dashboards').getFullList())[0];
+  assert.equal(await routeValue('surface'),firstSurface.id);assert.equal(await routeValue('password'),null);
   const rotatingLayout=initialLayout();rotatingLayout.theme.presentation='horizon';rotatingLayout.theme.horizonView='rotate';
   rotatingLayout.presets={everyday:newPresetSettings(),forecast:newPresetSettings()};
   const rotating=await api.collection('dashboards').create({owner:owner.id,title:'Rotating',draft:rotatingLayout});
