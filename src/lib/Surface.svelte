@@ -78,7 +78,7 @@
     <main class="display" style={themeStyle(layout)} aria-label={label}>
       {#each layout.widgets as widget (widget.id)}
         <section style:grid-column={`${widget.x+1} / span ${widget.w}`} style:grid-row={`${widget.y+1} / span ${widget.h}`} aria-label={widget.settings.title}>
-          <WidgetView widget={withSurfacePreferences(layout,widget)} {urls} season={layout.theme.holiday || 'none'} weatherMode={mode} active={active && !forecastOpen} onforecast={()=>openForecast({widget:withSurfacePreferences(layout,widget)})}/>
+          <WidgetView widget={withSurfacePreferences(layout,widget)} {urls} season={layout.theme.holiday || 'none'} weatherMode={mode} clock={surfaceClock(layout)} active={active && !forecastOpen} onforecast={()=>openForecast({widget:withSurfacePreferences(layout,widget)})}/>
         </section>
       {/each}
       <SeasonalEffects theme={layout.theme} motion={!forecastOpen}/>

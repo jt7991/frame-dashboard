@@ -12,7 +12,7 @@
   {#if preferences.commute}
     <details class="route-settings"><summary>Drive time route</summary>
       <label>Route name<input maxlength="100" bind:value={preferences.commute.title}/></label>
-      <CommuteSettings bind:settings={preferences.commute}/>
+      <CommuteSettings bind:settings={preferences.commute} clock={preferences.clock}/>
     </details>
   {/if}
   {#if background}

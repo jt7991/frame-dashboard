@@ -2,8 +2,8 @@
   import { onMount } from 'svelte';
   import { editorPB, errorMessage } from './pb';
   import type { Widget } from './layout';
-  import { driveArrival, driveDuration, estimateRequest, mapsRoute, routeConfigured, TRAFFIC_REFRESH_MS, type DriveEstimate } from './commute';
-  let { settings=$bindable() }: { settings:Widget['settings'] } = $props();
+  import { driveArrival, driveCheckedTime, driveDuration, estimateRequest, mapsRoute, routeConfigured, TRAFFIC_REFRESH_MS, type DriveEstimate, type DriveClock } from './commute';
+  let { settings=$bindable(), clock={} }: { settings:Widget['settings']; clock?:DriveClock } = $props();
   let ready=$state<boolean | null>(null), statusError=$state(''), busy=$state(false), error=$state(''), data=$state<DriveEstimate | null>(null);
   const route=$derived(JSON.stringify({origin:settings.origin, destination:settings.destination, avoidTolls:settings.avoidTolls}));
   let controller:AbortController | undefined;
@@ -41,7 +41,7 @@
   <button type="button" onclick={check} disabled={busy || ready===false || !routeConfigured(settings.origin,settings.destination)}>{busy?'Checking traffic…':'Check drive time'}</button>
   <div role="status">
     {#if error}<p class="feedback">{error}</p>{/if}
-    {#if data}<p class="result">{driveDuration(data.seconds)} with current traffic</p><p class="hint">ETA {driveArrival(data.seconds,data.fetchedAt)} · leaving at the checked time</p><p class="hint">Checked {new Date(data.fetchedAt).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}</p><p class="source" translate="no">Google Maps</p>{/if}
+    {#if data}<p class="result">{driveDuration(data.seconds)} with current traffic</p><p class="hint">ETA {driveArrival(data.seconds,data.fetchedAt,clock)} · leaving at the checked time</p><p class="hint">Checked {driveCheckedTime(data.fetchedAt,clock)}</p><p class="source" translate="no">Google Maps</p>{/if}
   </div>
   {#if routeConfigured(settings.origin,settings.destination)}<a class="map-link" href={mapsRoute(settings.origin!,settings.destination!)} target="_blank" rel="noreferrer">Open route in Google Maps</a>{/if}
   <p class="hint">This route is shared by photo-screen overlays and Drive time widgets. Save and publish to update the frame. Checks run every 10 minutes while the overlay is visible. Automatic and manual checks share a hard limit of 150/day and 4,500/month for this app.</p>

@@ -279,7 +279,7 @@
           {#if selected.type==='clock'}<ClockSettings bind:settings={layout.preferences!.clock!}/>
           {:else if selected.type==='note'}<label>Event date (optional)<input type="date" bind:value={selected.settings.date}/></label><label>Message<textarea rows="7" maxlength="4000" bind:value={selected.settings.text}></textarea></label>
           {:else if selected.type==='weather'}{#key selected.id}<WeatherSettings bind:settings={layout.preferences!.weather}/>{/key}
-          {:else if selected.type==='commute'}{#key selected.id}<CommuteSettings bind:settings={layout.preferences!.commute!}/>{/key}
+          {:else if selected.type==='commute'}{#key selected.id}<CommuteSettings bind:settings={layout.preferences!.commute!} clock={surfaceClock(layout)}/>{/key}
           {:else if selected.type==='calendar'}{#key selected.id}<CalendarSettings bind:settings={selected.settings}/>{/key}
           {:else if selected.type==='countdown'}<label>Count down to<input type="date" bind:value={selected.settings.target} /></label>
           {:else if selected.type==='events'}<fieldset><legend>Dates · {selected.settings.events?.length || 0} of 8</legend>{#each selected.settings.events || [] as event, index (index)}<label>Date<input type="date" bind:value={event.date} /></label><label>Title<input maxlength="80" bind:value={event.title} /></label><button type="button" onclick={()=>{selected.settings.events=(selected.settings.events||[]).filter((_,item)=>item!==index);}}>Remove event</button>{/each}<button type="button" onclick={()=>{const events=selected.settings.events||[]; if(events.length>=8)return; selected.settings.events=[...events,{date:new Date(Date.now()+86400000).toISOString().slice(0,10),title:''}];}}>Add event</button></fieldset>

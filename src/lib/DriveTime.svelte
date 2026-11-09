@@ -3,8 +3,8 @@
   import { onMount } from 'svelte';
   import { trafficPoller } from './traffic-poller';
   import type { Widget } from './layout';
-  import { driveArrival, driveDuration, estimateRequest, routeConfigured, type DriveEstimate } from './commute';
-  let { widget, mode='display', photo=false, active=true, now=new Date(), clock={} }: { widget:Widget; mode?:'editor'|'display'; photo?:boolean; active?:boolean; now?:Date; clock?:{timezone?:string;format?:'12'|'24'} } = $props();
+  import { driveArrival, driveCheckedTime, driveDuration, estimateRequest, routeConfigured, type DriveEstimate, type DriveClock } from './commute';
+  let { widget, mode='display', photo=false, active=true, now=new Date(), clock={} }: { widget:Widget; mode?:'editor'|'display'; photo?:boolean; active?:boolean; now?:Date; clock?:DriveClock } = $props();
   let pageVisible=$state(!document.hidden);
   let poller=$state<ReturnType<typeof trafficPoller<DriveEstimate>> | null>(null);
   let data = $state<DriveEstimate | null>(null), error = $state(''), loading = $state(false);
@@ -35,7 +35,7 @@
   {#if data}
     <p class="duration">{driveDuration(data.seconds)}</p>
     <p class="detail">ETA {driveArrival(data.seconds,now.getTime(),clock)}</p>
-    <p class="checked">Leaving now · with traffic · Checked {new Date(data.fetchedAt).toLocaleTimeString('en-US', {hour:'numeric',minute:'2-digit'})}</p>
+    <p class="checked">Leaving now · with traffic · Checked {driveCheckedTime(data.fetchedAt,clock)}</p>
     <span class="source" translate="no">Google Maps</span>
   {:else if photo && mode==='editor'}
     <p class="duration">— min</p>
