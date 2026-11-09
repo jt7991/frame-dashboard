@@ -55,11 +55,11 @@ export function startThanksgivingEffect(canvas: HTMLCanvasElement, kind: 'leaves
     // The stage stretches to fill portrait previews. Counter that stretch for artwork.
     const rect = canvas.getBoundingClientRect();
     const aspectCorrection = rect.height > 0 ? (rect.width / WIDTH) / (rect.height / HEIGHT) : 1;
-    const duration = kind === 'leaves' ? 16 : 9;
-    const count = kind === 'leaves' ? (subtle ? 12 : 26) : 1;
+    const duration = kind === 'leaves' ? 40 : 9;
+    const count = kind === 'leaves' ? (subtle ? 16 : 34) : 1;
     const leaves = kind === 'leaves' ? Array.from({ length: count }, (_, i) => ({
       x: random(20, WIDTH - 20), delay: random(0, 4), duration: random(8, 11),
-      size: random(17, 31), phase: random(0, Math.PI * 2), drift: random(-90, 90), sprite: i % 4,
+      size: random(26, 44), phase: random(0, Math.PI * 2), drift: random(-90, 90), sprite: i % 4,
     })) : [];
     const reverse = Math.random() < .5, size = subtle ? 164 : 216;
     canvas.dataset.effect = kind; canvas.dataset.count = String(count);
@@ -83,14 +83,15 @@ export function startThanksgivingEffect(canvas: HTMLCanvasElement, kind: 'leaves
         ctx!.drawImage(atlas, frame % columns * cell, Math.floor(frame / columns) * cell, cell, cell, -size / 2, -size, size, size);
       } else {
         for (const leaf of leaves) {
-          const progress = (elapsed - leaf.delay) / leaf.duration;
-          if (progress < 0 || progress > 1) continue;
+          // Reuse the same leaves for the whole pass, then fade into the quiet interval.
+          if (elapsed < leaf.delay) continue;
+          const progress = ((elapsed - leaf.delay) % leaf.duration) / leaf.duration;
           const sway = elapsed * 1.8 + leaf.phase;
           ctx!.save(); ctx!.translate(leaf.x + Math.sin(sway) * 28 + leaf.drift * progress, -40 + progress * (HEIGHT + 80));
           ctx!.scale(1, aspectCorrection);
           ctx!.rotate(Math.sin(sway * .7) * .8 + progress * 3 + leaf.phase);
           ctx!.scale(.45 + Math.abs(Math.cos(sway * .65)) * .55, 1);
-          ctx!.globalAlpha = Math.min(1, progress * 8, (1 - progress) * 8) * (subtle ? .7 : .9);
+          ctx!.globalAlpha = Math.min(1, progress * 8, (1 - progress) * 8, (duration - elapsed) / 3) * (subtle ? .8 : 1);
           ctx!.drawImage(atlas, leaf.sprite * 64, 0, 64, 64, -leaf.size / 2, -leaf.size / 2, leaf.size, leaf.size);
           ctx!.restore();
         }
