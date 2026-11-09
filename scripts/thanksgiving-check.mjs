@@ -14,6 +14,8 @@ import {mount,unmount} from 'svelte';
 import Surface from '/src/lib/Surface.svelte';
 import SeasonalSettings from '/src/lib/SeasonalSettings.svelte';
 import {initialLayout} from '/src/lib/layout.ts';
+// Preload the lazy effect module before advancing the mocked animation clock.
+await import('/src/lib/seasonal-effects.ts');
 window.stopFixture=async()=>{await unmount(window.surface);window.surface=null;};
 window.ready=async (options={})=>{
  if(window.surface)await unmount(window.surface);if(window.settings)await unmount(window.settings);
@@ -36,6 +38,8 @@ try {
  browser = await chromium.launch({headless:true,channel:process.env.PLAYWRIGHT_CHANNEL || undefined});
  const context = await browser.newContext({viewport:{width:1920,height:1080}});
  const page = await context.newPage(); page.on('pageerror', error=>errors.push(error.message));
+ // Keep leaf placement and visit intervals reproducible in screenshots.
+ await page.addInitScript(()=>{let seed=42;Math.random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);});
  await page.clock.install({time:new Date('2026-11-02T17:00:00Z')});
  await page.clock.pauseAt(new Date('2026-11-02T17:00:01Z'));
  await page.goto(`${origin}/${fixture}`); await page.waitForFunction(()=>window.surface);
@@ -65,9 +69,14 @@ try {
  const effect = () => document.querySelector('canvas').dataset.effect || null;
  await page.clock.runFor(5500);
  assert.equal(await page.evaluate(effect),'leaves'); assert.equal(await page.evaluate(hasInk),true);
- assert.deepEqual(await page.locator('canvas').evaluate(c=>[c.width,c.height,c.dataset.count]),[1280,720,'26']);
+ assert.deepEqual(await page.locator('canvas').evaluate(c=>[c.width,c.height,c.dataset.count]),[1280,720,'34']);
  await page.screenshot({path:`${output}/leaves-desktop.png`});
- await page.clock.runFor(13000);assert.equal(await page.evaluate(effect),null);assert.equal(await page.evaluate(hasInk),false);
+ await page.clock.runFor(13000);
+ assert.equal(await page.evaluate(effect),'leaves');assert.equal(await page.evaluate(hasInk),true,'leaves recycle beyond the old 16-second pass');
+ await page.clock.runFor(15000);
+ assert.equal(await page.evaluate(effect),'leaves');assert.equal(await page.evaluate(hasInk),true,'leaves remain visible after 30 seconds');
+ await page.screenshot({path:`${output}/leaves-desktop-extended.png`});
+ await page.clock.runFor(9000);assert.equal(await page.evaluate(effect),null);assert.equal(await page.evaluate(hasInk),false);
  await page.clock.runFor(18000);assert.equal(await page.evaluate(effect),null,'quiet interval after leaves');
  for(let i=0;i<20&&await page.evaluate(effect)!=='turkey';i++)await page.clock.runFor(1000);
  assert.equal(await page.evaluate(effect),'turkey');
@@ -88,7 +97,7 @@ try {
  await page.setViewportSize({width:390,height:844});
  await page.evaluate(()=>window.ready({effects:{level:'subtle',turkey:false}}));
  await page.clock.runFor(5000);assert.equal(await page.evaluate(effect),'leaves');
- assert.equal(await page.locator('canvas').getAttribute('data-count'),'12');
+ assert.equal(await page.locator('canvas').getAttribute('data-count'),'16');
  await page.screenshot({path:`${output}/leaves-mobile.png`});
  await page.setViewportSize({width:1920,height:1080});
  for(const view of [undefined,'everyday','forecast']){
