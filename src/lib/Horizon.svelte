@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { newPresetSettings, newCalendarPreset, photoScreenOrder, sharedPreferences, surfaceClock, surfaceCommute, type Layout, type Widget, type PresetView, type OverlayRegion, type OverlayPosition } from './layout';
+  import { newPresetSettings, newCalendarPreset, sharedPreferences, surfaceClock, surfaceCommute, type Layout, type Widget, type PresetView, type OverlayRegion, type OverlayPosition } from './layout';
   import Calendar from './Calendar.svelte';
   import NextEvent from './NextEvent.svelte';
   import Weather from './Weather.svelte';
@@ -13,16 +13,14 @@
   import type { WeatherSource } from './weather';
   let { layout, urls, mode = 'display', preview = false, forcedView, paused=false, active=true, weatherSource, onforecast, onback, onposition }: { layout: Layout; urls: Record<string,string>; mode?: 'editor'|'display'; preview?: boolean; forcedView?:PresetView; paused?:boolean; active?:boolean; weatherSource?:WeatherSource; onforecast?:(widget:Widget,preset:PresetView)=>void; onback?:()=>void; onposition?:(view:PresetView,region:OverlayRegion,position:OverlayPosition)=>void } = $props();
   let height = $state(1080);
-  let width = $state(1920), now = $state(new Date()), index = $state(0), screenIndex = $state(0);
+  let width = $state(1920), now = $state(new Date()), index = $state(0);
   const holidayDay = $derived(`${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`);
   const holiday = $derived.by(()=>{
     const [year,month,day]=holidayDay.split('-').map(Number);
     return resolveHoliday(layout.theme.holiday,new Date(year,month,day));
   });
   const startView = $derived(layout.theme.horizonView === 'calendar' ? 'calendar' : layout.theme.horizonView === 'forecast' ? 'forecast' : 'everyday');
-  const rotation = $derived(JSON.stringify({enabled:layout.theme.rotateScreens ?? layout.theme.horizonView==='rotate',interval:layout.theme.rotationInterval || 60,startView,screens:photoScreenOrder(layout)}));
-  const screens = $derived(photoScreenOrder(layout));
-  const view: PresetView = $derived(forcedView || screens[(screens.indexOf(startView)+screenIndex)%screens.length]);
+  const view: PresetView = $derived(forcedView || startView);
   const settings = $derived(layout.presets?.[view] || newPresetSettings());
   const shared = $derived(sharedPreferences(layout));
   const photos = $derived({settings:shared.photos});
@@ -51,13 +49,6 @@
     index = 0;
     if (count < 2) return;
     const timer = setInterval(() => index = shuffle ? (index + 1 + Math.floor(Math.random()*(count-1))) % count : (index + 1) % count, interval*1000);
-    return () => clearInterval(timer);
-  });
-  $effect(() => {
-    const {enabled,interval} = JSON.parse(rotation) as {enabled:boolean;interval:number};
-    screenIndex=0;
-    if (!enabled || paused || forcedView) return;
-    const timer = setInterval(() => screenIndex = (screenIndex+1)%screens.length, interval*1000);
     return () => clearInterval(timer);
   });
 </script>

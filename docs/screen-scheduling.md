@@ -1,33 +1,37 @@
 # Screen scheduling
 
-Each color surface has an optional **Schedule** tab. It combines a default rotation with weekly time blocks. This extends the existing surface, rather than switching between separate dashboards.
+**Layout** edits the Dashboard and the Photo clock, Forecast and Calendar screens. Selecting a screen in Layout changes the editing preview, not display playback. Screen timing lives only in **Schedule**.
+
+Each color surface has a default rule and an ordered list of time-window rules. Every rule selects one or more screens in order. One screen stays on; multiple screens loop at that rule's interval, entered in seconds (15-3600). Screen order can be changed with Earlier/Later. Photo slideshow timing remains independent of screen changes.
 
 For example:
 
-| Hours | Screens |
-| --- | --- |
-| 5–6 AM | Hold Photo clock |
-| 6–9 AM | Hold Forecast |
-| All other hours | Cycle Photo clock, Forecast and Calendar |
+| Hours | Screens | Loop interval |
+| --- | --- | --- |
+| Weekdays, 9 AM-5 PM | Dashboard, Photo clock, Forecast, Calendar | 25 seconds |
+| Weekdays, 6-7 PM | Calendar | Hold |
+| All other times | Photo clock, Forecast | 90 seconds |
 
-Choose Dashboard, Photo clock, Forecast or Calendar in any order. A single selected screen stays on; multiple screens cycle at the chosen interval (15 seconds to one hour). Each block can also have its own set and order of screens, using the same interval. Calendar and weather retain their normal empty/setup states until configured in Layout and Integrations.
+Windows repeat on selected days, with every-day, weekday and weekend shortcuts. Starts are inclusive and ends exclusive, so adjacent windows can touch. An end before its start crosses midnight; selected days identify the starting day. Equal start/end times are rejected; use the default rule for all-day playback. Overlapping windows are rejected, including across midnight and the weekly boundary. There is no implicit priority to resolve when publishing. At most 32 windows are allowed. **Use time windows** can pause the windows while keeping them; the default rule then plays all day.
 
-Blocks repeat on selected days, with shortcuts for every day, weekdays and weekends. Start times are inclusive and end times exclusive, so a 5–6 block can touch a 6–9 block. An end earlier than the start crosses midnight; selected weekdays identify the day the block starts. Equal start/end times are rejected: use the default rotation for an all-day screen. Overlaps, including across Sunday/Monday and midnight, are rejected instead of relying on hidden priority rules. At most 32 blocks are allowed.
+The preview uses the shared clock's timezone, or the browser's local timezone when no zone is set. Each display uses its local zone in that case. DST follows civil time: repeated hours repeat the same rule, and skipped hours do not run.
 
-The schedule preview timeline and day/time controls preview the selected rotation. Scheduling uses the shared clock's timezone. With an empty timezone, each paired display uses its local timezone, and the editor explicitly identifies the browser's timezone used for preview. DST follows local civil time: a repeated hour repeats the same rule and a skipped hour never runs. Legacy or unsupported clock timezones use the clock's existing local fallback.
+The display evaluates the schedule locally every second, even offline. A window starts at its first screen and returns to the default at its end. A rule change or reload restarts its loop. Manual forecast navigation temporarily pauses the loop; photo backgrounds continue across photo-screen switches.
 
-Save draft preserves the schedule without changing devices. Publish applies it through the existing authenticated publication. Pausing retains the rules and returns to the layout/rotation selected in Layout after publishing. A surface without a schedule retains its previous behavior. E-ink panels keep their existing grid; converting to e-ink removes scheduling with the other photo-screen settings after the existing conversion confirmation.
+Save draft keeps edits private; Publish applies the existing authenticated publication. Calendar and weather retain their setup/empty states. E-ink keeps its existing grid and has no screen schedule.
 
-The frame evaluates the published rules locally once per second, including when its network connection is down. A block starts at its first screen and immediately hands back to the default rotation when it ends. Rotation starts again at its first screen after a reload or a change of block. Manual weather navigation temporarily pauses rotation, then returns to the prior screen; shared background slideshows continue across photo-screen changes.
+## Migration and compatibility
 
-## Reference and implementation
+`1794250000_unified_schedule.js` converts drafts and publications independently in one transaction, in batches of 200:
 
-Inspired by [TRMNL's playlist scheduling](https://help.trmnl.com/en/articles/17434699-playlists), reviewed November 6, 2026: day/hour eligibility, priority during scheduled windows, and a schedule preview preview. Frame makes that priority explicit through non-overlapping blocks and always provides a fallback rotation.
+- Standalone rotation becomes the default rule with the same screens, order, starting screen and interval. A static layout becomes a single-screen default.
+- An active existing schedule keeps its default screens, timing and windows; each window inherits the previous shared interval.
+- A paused existing schedule keeps its windows paused, with their original intervals. Its default becomes the layout/rotation actually playing before migration, so playback remains unchanged.
+- Old rotation fields are removed. Version 2 marks converted schedules; rerunning does not overwrite later edits.
+- Publications increment their revision so connected displays refresh. Draft content is never copied into a publication. Photo references, pairing, screen appearance and publication timestamps are preserved. E-ink records are untouched.
 
-- `src/lib/schedule.ts`: weekly rule resolution, timezone conversion, conflict checks and timeline.
-- `src/lib/ScheduleSettings.svelte`: schedule editing and preview; `ScreenPicker.svelte`: ordered screen selection.
-- `src/lib/Surface.svelte`: published and saved-draft playback; editor canvas continues to show the screen being customized.
-- `pb_hooks/lib/schedule.js`: bounded schema and overlap validation at publication. Layout JSON stores scheduling, so no database migration is needed.
-- `tests/schedule*.test.mjs`: boundaries, overnight/week rollover, DST, legacy behavior, invalid input, real PocketBase publication validation and draft isolation.
+Old cached publications pass through the same compatibility conversion in memory and use the single Schedule player. Only migration code and the legacy reader understand the retired rotation fields; there is no second rotation timer. A later save writes the converted draft. Migration rollback retains converted data rather than dropping rules or subsequent edits; deploy matching backend and frontend code together.
 
-Hardware playback on the physical Android frame still needs verification before rollout.
+Implementation: `src/lib/schedule.ts`, `ScheduleSettings.svelte`, `Surface.svelte`, and `pb_hooks/lib/schedule.js`. Tests cover civil time, window boundaries, overnight/week rollover, overlap rejection, independent intervals, legacy conversion parity/idempotence, actual PocketBase migration and browser playback at the boundaries.
+
+Physical Android frame playback still needs hardware verification.

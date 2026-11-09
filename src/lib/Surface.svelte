@@ -4,7 +4,7 @@
   import WidgetView from './Widget.svelte';
   import SeasonalEffects from './SeasonalEffects.svelte';
   import { themeStyle, withSurfacePreferences, surfaceClock, type Layout, type PresetView } from './layout';
-  import {scheduleAt,scheduleTime} from './schedule';
+  import {scheduleFor,scheduleAt,scheduleTime} from './schedule';
   import EinkStage from './EinkStage.svelte';
   import { einkFrame, einkStageSize } from './eink';
   import './eink.css';
@@ -15,13 +15,14 @@
   let forecastSource=$state<WeatherSource|null>(null),deadline=$state(0);
   const forecastOpen=$derived(forecastSource!==null);
   let now=$state(new Date()),screenIndex=$state(0);
-  const scheduled=$derived(Boolean(layout.schedule?.enabled)&&!eink&&layout.theme.kind!=='eink');
+  const schedule=$derived(scheduleFor(layout));
+  const scheduled=$derived(!eink&&layout.theme.kind!=='eink');
   const playback=$derived.by(()=>{
-    if(!scheduled||!layout.schedule)return null;
+    if(!scheduled)return null;
     const local=scheduleTime(now,surfaceClock(layout).timezone || '');
-    return scheduleAt(layout.schedule,local.day,local.minute);
+    return scheduleAt(schedule,local.day,local.minute);
   });
-  const playbackKey=$derived(playback?JSON.stringify({key:playback.key,screens:playback.screens,interval:layout.schedule?.interval}):'');
+  const playbackKey=$derived(playback?JSON.stringify({key:playback.key,screens:playback.screens,interval:playback.interval}):'');
   const scheduledScreen=$derived(playback?.screens[screenIndex % playback.screens.length]);
   const horizon=$derived(scheduled ? scheduledScreen!=='dashboard' : layout.theme.presentation==='horizon');
   $effect(()=>{

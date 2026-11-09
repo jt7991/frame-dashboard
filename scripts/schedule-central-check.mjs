@@ -64,8 +64,8 @@ try{
     await page.waitForURL(url=>url.searchParams.get('surface')===office.id);
     await page.getByRole('heading',{name:'Screen schedule',exact:true}).waitFor();
   }
-  await page.getByRole('button',{name:'Create schedule',exact:true}).click();
-  await page.getByRole('heading',{name:'Default rotation',exact:true}).waitFor();
+  if(baseline)await page.getByRole('button',{name:'Create schedule',exact:true}).click();
+  await page.getByRole('heading',{name:baseline?'Default rotation':'Default rule',exact:true}).waitFor();
   for(const [width,height,label] of [[1440,1000,'desktop'],[390,844,'mobile'],[320,700,'small-mobile']]){
     await page.setViewportSize({width,height});
     await page.screenshot({path:output+'/'+label+'-schedule.png',fullPage:true});

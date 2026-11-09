@@ -1,8 +1,8 @@
 import { photoScreenOrder, type Layout } from './layout.ts';
 
 export type ScreenId = 'dashboard' | 'everyday' | 'forecast' | 'calendar';
-export interface ScheduleWindow { id:string; days:number[]; start:string; end:string; screens:ScreenId[] }
-export interface ScreenSchedule { enabled:boolean; interval:number; rotation:ScreenId[]; windows:ScheduleWindow[] }
+export interface ScheduleWindow { id:string; days:number[]; start:string; end:string; screens:ScreenId[]; interval?:number }
+export interface ScreenSchedule { version?:2; enabled:boolean; interval:number; rotation:ScreenId[]; windows:ScheduleWindow[] }
 export const screenChoices: {id:ScreenId;label:string}[] = [
   {id:'dashboard',label:'Dashboard'}, {id:'everyday',label:'Photo clock'},
   {id:'forecast',label:'Forecast'}, {id:'calendar',label:'Calendar'},
@@ -13,8 +13,21 @@ export function newSchedule(layout:Layout):ScreenSchedule {
   const start = layout.theme.horizonView === 'forecast' ? 'forecast' : layout.theme.horizonView === 'calendar' ? 'calendar' : 'everyday';
   const screens = photoScreenOrder(layout);
   const ordered = [...screens.slice(screens.indexOf(start)),...screens.slice(0,screens.indexOf(start))];
-  return {enabled:true,interval:layout.theme.rotationInterval || 60,
+  return {version:2,enabled:true,interval:layout.theme.rotationInterval || 60,
     rotation:layout.theme.presentation !== 'horizon' ? ['dashboard'] : (layout.theme.rotateScreens ?? layout.theme.horizonView === 'rotate') ? ordered : [start],windows:[]};
+}
+// Read old cached publications through the same schedule player, never a second timer.
+export function scheduleFor(layout:Layout):ScreenSchedule {
+  if(layout.schedule?.version===2)return layout.schedule;
+  const legacy=newSchedule(layout),saved=layout.schedule;
+  return saved ? {...saved,version:2,...(!saved.enabled?{rotation:legacy.rotation,interval:legacy.interval}:{}),
+    windows:saved.windows.map(w=>({...w,interval:w.interval ?? saved.interval}))} : legacy;
+}
+export function upgradeSchedule(layout:Layout):void {
+  if(layout.theme.kind==='eink')return;
+  layout.schedule=scheduleFor(layout);
+  delete layout.theme.rotateScreens;delete layout.theme.rotationInterval;
+  if(layout.theme.horizonView==='rotate')layout.theme.horizonView='everyday';
 }
 export function minutes(time:string):number { const [h,m]=time.split(':').map(Number); return h*60+m; }
 export function windowActive(window:ScheduleWindow,day:number,minute:number):boolean {
@@ -25,7 +38,7 @@ export function windowActive(window:ScheduleWindow,day:number,minute:number):boo
 }
 export function scheduleAt(schedule:ScreenSchedule,day:number,minute:number) {
   const window=schedule.enabled ? schedule.windows.find(w=>windowActive(w,day,minute)) : undefined;
-  return {screens:window?.screens || schedule.rotation,key:window?`block:${window.id}`:'usual',window};
+  return {screens:window?.screens || schedule.rotation,key:window?`block:${window.id}`:'usual',interval:window?.interval ?? schedule.interval,window};
 }
 export function scheduleTime(date:Date,timezone:string):{day:number;minute:number} {
   if(!timezone)return {day:date.getDay(),minute:date.getHours()*60+date.getMinutes()};
@@ -37,8 +50,11 @@ export function scheduleTime(date:Date,timezone:string):{day:number;minute:numbe
 }
 export function scheduleProblems(schedule:ScreenSchedule):string[] {
   const errors:string[]=[];
-  if(!schedule.rotation.length)errors.push('Choose at least one screen for the usual rotation.');
+  const validInterval=(value:number)=>Number.isInteger(value)&&value>=15&&value<=3600;
+  if(!validInterval(schedule.interval))errors.push('Default rule: use a loop interval from 15 to 3600 seconds.');
+  if(!schedule.rotation.length)errors.push('Choose at least one screen for the default rule.');
   for(const [i,w] of schedule.windows.entries()){
+    if(!validInterval(schedule.version===2&&w.screens.length>1?w.interval as number:w.interval ?? schedule.interval))errors.push(`Block ${i+1}: use a loop interval from 15 to 3600 seconds.`);
     if(!w.days.length)errors.push(`Block ${i+1}: choose at least one day.`);
     if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(w.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(w.end)||w.start===w.end)errors.push(`Block ${i+1}: choose different start and end times.`);
     if(!w.screens.length)errors.push(`Block ${i+1}: choose at least one screen.`);

@@ -11,12 +11,12 @@ import { initialLayout } from '../src/lib/layout.ts';
 
 const prefix=resolve(tmpdir(),'frame-display-recovery-'),dir=await mkdtemp(prefix);
 assert.ok(resolve(dir).startsWith(prefix),'Temporary data must stay inside the test prefix');
-const binary=resolve('.tools/pocketbase'),origin='http://127.0.0.1:18093';
+const binary=resolve('.tools/pocketbase'),origin=`http://127.0.0.1:${process.env.RECOVERY_TEST_PORT||18093}`;
 const output=resolve('.impeccable/review/display-recovery');await mkdir(output,{recursive:true});
 const options=['--dir='+dir,'--migrationsDir='+resolve('pb_migrations'),'--hooksDir='+resolve('pb_hooks')];
 const password=randomBytes(24).toString('hex');
 assert.equal(spawnSync(binary,['superuser','create','admin@example.test',password,...options],{encoding:'utf8',windowsHide:true}).status,0);
-const server=spawn(binary,['serve','--http=127.0.0.1:18093','--publicDir='+resolve('dist'),'--hooksWatch=false',...options],{stdio:'ignore',windowsHide:true});
+const server=spawn(binary,['serve','--http='+new URL(origin).host,'--publicDir='+resolve('dist'),'--hooksWatch=false',...options],{stdio:'ignore',windowsHide:true});
 let browser;
 try {
  for(let i=0;i<100;i++){try{if((await fetch(origin+'/api/health')).ok)break;}catch{}await new Promise(r=>setTimeout(r,100));}
