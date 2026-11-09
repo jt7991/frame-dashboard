@@ -16,7 +16,7 @@ export function readEditorLocation(url:LocationURL):EditorLocation {
   const tab=url.pathname.split('/')[2]||params.get('tab'),widget=params.get('widget');
   return {
     surface:params.get('surface')==='new'?'new':recordId(params.get('surface')),
-    tab:tab==='schedule'||tab==='photos'||tab==='displays'||tab==='integrations'?tab:'layout',
+    tab:tab==='layout'||tab==='photos'||tab==='displays'||tab==='integrations'?tab:'schedule',
     widget:widget&&/^[a-zA-Z0-9_-]{1,100}$/.test(widget)?widget:'',
     inspector:params.get('inspector')==='theme'?'theme':'widget',
     view:params.get('view')==='calendar'?'calendar':params.get('view')==='forecast'?'forecast':'everyday',
@@ -25,7 +25,7 @@ export function readEditorLocation(url:LocationURL):EditorLocation {
 }
 
 export function editorLocationURL(base:LocationURL,state:EditorLocation):URL {
-  const url=new URL(state.tab==='layout'?'/editor':`/editor/${state.tab}`,base.href);
+  const url=new URL(`/editor/${state.tab}`,base.href);
   const release=base.searchParams.get('release');
   if(release&&/^[a-zA-Z0-9-]{1,100}$/.test(release))url.searchParams.set('release',release);
   if(state.surface)url.searchParams.set('surface',state.surface);

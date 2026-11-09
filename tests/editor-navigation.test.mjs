@@ -16,15 +16,15 @@ test('editor routes validate bookmark values and omit secrets and draft content'
   assert.equal(url.searchParams.get('release'),'release-1');
   for(const key of ['password','token','text','tab'])assert.equal(url.searchParams.has(key),false);
   assert.deepEqual(readEditorLocation(url),parsed);
-  assert.equal(editorLocationURL(new URL(origin),empty()).href,origin+'/editor');
+  assert.equal(editorLocationURL(new URL(origin),empty()).href,origin+'/editor/schedule');
 });
 
-test('legacy query tabs canonicalize to Kit paths and defaults stay compact',()=>{
+test('legacy query tabs canonicalize to explicit Kit paths',()=>{
   for(const tab of ['layout','schedule','photos','displays','integrations']){
     const base=new URL(`${origin}/editor?surface=${surface}&tab=${tab}`);
     const parsed=readEditorLocation(base);
     const url=editorLocationURL(base,parsed);
-    assert.equal(url.pathname,tab==='layout'?'/editor':`/editor/${tab}`);
+    assert.equal(url.pathname,`/editor/${tab}`);
     assert.equal(url.searchParams.has('tab'),false);
     assert.deepEqual(readEditorLocation(url),parsed);
   }
@@ -37,4 +37,10 @@ test('photo calendar settings have a bookmarkable editor view',()=>{
   const url=new URL(origin+'/editor?surface='+surface+'&view=calendar');
   const state=readEditorLocation(url);assert.equal(state.view,'calendar');
   assert.equal(editorLocationURL(url,state).searchParams.get('view'),'calendar');
+});
+
+test('editor home opens Schedule while explicit layout bookmarks remain available',()=>{
+  for(const path of ['/', '/editor', '/editor/schedule'])assert.equal(readEditorLocation(new URL(origin+path)).tab,'schedule');
+  assert.equal(readEditorLocation(new URL(origin+'/editor/layout')).tab,'layout');
+  assert.equal(readEditorLocation(new URL(origin+'/editor?tab=layout')).tab,'layout');
 });
