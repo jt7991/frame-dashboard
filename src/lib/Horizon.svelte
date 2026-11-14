@@ -21,7 +21,7 @@
   });
   const startView = $derived(layout.theme.horizonView === 'calendar' ? 'calendar' : layout.theme.horizonView === 'forecast' ? 'forecast' : 'everyday');
   const view: PresetView = $derived(forcedView || startView);
-  const openPhotoLayout = $derived(view==='calendar' && ['stack','frost','card'].includes(layout.presets?.calendar?.calendar?.photoLayout || ''));
+  const openPhotoLayout = $derived(view==='calendar' && layout.presets?.calendar?.calendar?.calendarView==='day' && ['stack','frost','card'].includes(layout.presets?.calendar?.calendar?.photoLayout || ''));
   const settings = $derived(layout.presets?.[view] || newPresetSettings());
   const shared = $derived(sharedPreferences(layout));
   const photos = $derived({settings:shared.photos});
