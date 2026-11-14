@@ -14,14 +14,6 @@
   const groups=$derived(days.map(day=>({day,events:eventsForDay(data?.events||[],day,zone)})));
   const detailDay=$derived(!eink?(selectedDay||(widget.settings.calendarView==='day'?days[0]:null)):null);
   const detailEvents=$derived(groups.find(g=>g.day===detailDay)?.events||[]);
-  const dayLayout=$derived(!photo||eink||!detailDay?'columns':widget.settings.photoLayout==='stack'||widget.settings.photoLayout==='frost'||widget.settings.photoLayout==='card'?widget.settings.photoLayout:'columns');
-  const cardRows=$derived.by(()=>{
-    const earlier=detailEvents.filter(event=>!event.allDay&&Date.parse(event.end)<=now.getTime());
-    const upcoming=detailEvents.filter(event=>!event.allDay&&Date.parse(event.end)>now.getTime());
-    const rows=[...detailEvents.filter(event=>event.allDay),...upcoming];
-    const shown=rows.slice(0,4);
-    return {shown,hidden:rows.length-shown.length,earlier:earlier.length,nextKey:upcoming[0]?JSON.stringify([upcoming[0].connectionId,upcoming[0].calendarId,upcoming[0].id]):''};
-  });
   const visibleGroups=$derived(widget.settings.calendarView==='agenda'&&!photo?groups.filter(g=>g.events.length).slice(0,Math.max(1,Math.floor(widget.h/2))):groups);
   const perDay=$derived(widget.settings.calendarView==='week'?widget.h<4?1:3:photo?3:widget.h<3?1:widget.settings.calendarView==='day'?6:2);
   const hiddenDays=$derived(widget.settings.calendarView==='agenda'&&!photo?groups.filter(g=>g.events.length).length-visibleGroups.length:0);
@@ -63,17 +55,11 @@
 {#snippet entry(event:CalendarEvent,full=false)}
   <div class="calendar-event"><span class="calendar-dot" style:background={eink?'#000000':widget.settings.calendars?.find(c=>c.id===event.calendarId&&(c.connection||'')===(event.connectionId||''))?.color||'#8465b0'}></span><div><strong>{event.title}</strong><span>{full?eventRange(event,zone):eventTime(event,zone)}</span></div></div>
 {/snippet}
-<div class="calendar" bind:this={element} class:eink class:photo class:week={widget.settings.calendarView==='week'&&!detailDay} class:seven-days={photo&&!detailDay} class:layout-stack={dayLayout==='stack'} class:layout-frost={dayLayout==='frost'} class:layout-card={dayLayout==='card'} class:day={Boolean(detailDay)||widget.settings.calendarView==='day'} class:day-detail={Boolean(detailDay)} class:compact={widget.h<3&&!detailDay} aria-label={widget.settings.title}>
+<div class="calendar" bind:this={element} class:eink class:photo class:week={widget.settings.calendarView==='week'&&!detailDay} class:seven-days={photo&&!detailDay} class:day={Boolean(detailDay)||widget.settings.calendarView==='day'} class:day-detail={Boolean(detailDay)} class:compact={widget.h<3&&!detailDay} aria-label={widget.settings.title}>
   <header>{#if selectedDay}<button type="button" class="calendar-back" data-calendar-back onclick={back}>Back</button>{/if}<h2>{detailDay?dayLabel(detailDay):widget.settings.title}</h2><span>{detailDay?'Full day':widget.settings.calendarView==='day'?'Today':widget.settings.calendarView==='week'?'This week':'Next 7 days'} · {zone}</span></header>
   {#if viewState==='ready'}
     {#if photo&&!detailDay&&widget.settings.calendarView==='agenda'&&!groups.some(g=>g.events.length)}<p class="calendar-summary">No events in the next 7 days.</p>{/if}
-    {#if detailDay && dayLayout==='card'}
-      <div class="calendar-days calendar-card-list" role="region" aria-label={`${dayLabel(detailDay)} full agenda`}>
-        {#if cardRows.earlier}<p class="calendar-earlier">{cardRows.earlier} earlier</p>{/if}
-        {#each cardRows.shown as event (JSON.stringify([event.connectionId,event.calendarId,event.id]))}<div class="calendar-day-entry" class:is-next={JSON.stringify([event.connectionId,event.calendarId,event.id])===cardRows.nextKey}>{#if JSON.stringify([event.connectionId,event.calendarId,event.id])===cardRows.nextKey}<p class="next-label">Next</p>{/if}{@render entry(event,true)}</div>{:else}<p class="calendar-empty">No events</p>{/each}
-        {#if cardRows.hidden}<p class="calendar-more">+{cardRows.hidden} later</p>{/if}
-      </div>
-    {:else if detailDay}
+    {#if detailDay}
       <div class="calendar-days calendar-day-list" class:many={detailEvents.length>5} bind:this={dayList} role="region" aria-label={`${dayLabel(detailDay)} full agenda`}>
         {#each detailEvents as event,i (JSON.stringify([event.connectionId,event.calendarId,event.id]))}<div class="calendar-day-entry" class:omitted={i>=visibleCount} aria-hidden={i>=visibleCount}>{@render entry(event,true)}</div>{:else}<p class="calendar-empty">No events</p>{/each}
         <p class="calendar-overflow" data-day-overflow class:omitted={visibleCount>=detailEvents.length} aria-hidden={visibleCount>=detailEvents.length}>+{detailEvents.length-visibleCount} more</p>
@@ -129,33 +115,16 @@
   .day-detail .calendar-day-list{display:block;position:relative;overflow:hidden}
   .calendar-day-entry.omitted,.calendar-overflow.omitted{visibility:hidden}
   .calendar-overflow{position:absolute;bottom:0;left:0;right:0;margin:0;padding:.3em 0;font-size:.9em}
-  .photo.day-detail .calendar-day-list.many{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max-content;align-content:start;gap:0 calc(var(--hu)*3)}
   .day-detail .calendar-event{margin:0;padding:.65em 0;border-bottom:1px solid currentColor;align-items:baseline}
   .day-detail .calendar-event strong{display:block;-webkit-line-clamp:unset;line-clamp:unset;overflow:visible}
-  .photo.day-detail .calendar-event>div{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1em;align-items:baseline}
-  .photo.day-detail.layout-stack{gap:calc(var(--hu)*.3)}
-  .photo.day-detail.layout-stack header,.photo.day-detail.layout-stack footer,.photo.day-detail.layout-stack .calendar-day-entry,.photo.day-detail.layout-stack .calendar-overflow:not(.omitted){width:min(100%,calc(var(--hu)*62));box-sizing:border-box;background:rgba(9,22,31,.86);border-radius:calc(var(--hu)*.65)}
-  .photo.day-detail.layout-stack header,.photo.day-detail.layout-stack footer{padding:calc(var(--hu)*.4) calc(var(--hu)*1.1)}
-  .photo.day-detail.layout-stack .calendar-day-list,.photo.day-detail.layout-stack .calendar-day-list.many{display:flex;flex-direction:column;align-items:flex-start;gap:calc(var(--hu)*.28)}
-  .photo.day-detail.layout-stack .calendar-day-entry{padding:calc(var(--hu)*.15) calc(var(--hu)*1)}
-  .photo.day-detail.layout-stack .calendar-event{border:0;padding:calc(var(--hu)*.28) 0}
-  .photo.day-detail.layout-stack .calendar-event>div{display:flex;gap:.7em;align-items:baseline;min-width:0}
-  .photo.day-detail.layout-stack .calendar-event span:not(.calendar-dot){order:-1;flex:none;color:#e7eef1}
-  .photo.day-detail.layout-stack .calendar-event strong{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .photo.day-detail.layout-stack .calendar-overflow{right:auto;padding:calc(var(--hu)*.35) calc(var(--hu)*1)}
-  .photo.day-detail.layout-frost{height:auto;max-height:100%;color:#173746;background:rgba(247,250,249,.86);backdrop-filter:blur(18px) saturate(1.15);-webkit-backdrop-filter:blur(18px) saturate(1.15);border-radius:calc(var(--hu)*1.3);padding:calc(var(--hu)*1.1) calc(var(--hu)*2);box-sizing:border-box;font-size:calc(var(--hu)*1.45);line-height:1.25;gap:calc(var(--hu)*.7)}
-  .photo.day-detail.layout-frost h2{font-size:calc(var(--hu)*2.2)}
-  .photo.day-detail.layout-frost header>span,.photo.day-detail.layout-frost footer,.photo.day-detail.layout-frost .calendar-event span:not(.calendar-dot){color:#3d555c}
-  .photo.day-detail.layout-frost .calendar-dot{box-shadow:0 0 0 1px rgba(23,55,70,.35)}
-  .photo.day-detail.layout-frost .calendar-day-list,.photo.day-detail.layout-frost .calendar-day-list.many{display:block;max-height:calc(var(--hv)*50)}
-  .photo.day-detail.layout-frost .calendar-event{padding:calc(var(--hu)*.22) 0;border-bottom-color:rgba(23,55,70,.22)}
-  .photo.day-detail.layout-card{position:absolute;left:0;bottom:0;width:min(100%,calc(var(--hu)*46));height:auto;max-height:100%;background:rgba(9,22,31,.88);border-radius:calc(var(--hu)*1.2);padding:calc(var(--hu)*1.4) calc(var(--hu)*1.6);box-sizing:border-box}
-  .photo.day-detail.layout-card .calendar-card-list{display:flex;flex-direction:column;gap:calc(var(--hu)*.15)}
-  .photo.day-detail.layout-card .calendar-event{border:0;padding:calc(var(--hu)*.3) 0}
-  .photo.day-detail.layout-card .calendar-event>div{display:flex;gap:.65em;align-items:baseline;min-width:0}
-  .photo.day-detail.layout-card .calendar-event span:not(.calendar-dot){order:-1;flex:none}
-  .photo.day-detail.layout-card .calendar-event strong{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .photo.day-detail.layout-card .is-next .calendar-event strong{font-size:1.2em;white-space:normal}
-  .next-label{margin:calc(var(--hu)*.35) 0 0;font-size:.72em;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
-  .calendar-earlier,.photo.day-detail.layout-card .calendar-more{margin:0;font-size:.85em;color:#e0e8eb}
+  .photo.day-detail{gap:calc(var(--hu)*.3)}
+  .photo.day-detail header,.photo.day-detail footer,.photo.day-detail .calendar-day-entry,.photo.day-detail .calendar-overflow:not(.omitted){width:min(100%,calc(var(--hu)*62));box-sizing:border-box;background:rgba(9,22,31,.86);border-radius:calc(var(--hu)*.65)}
+  .photo.day-detail header,.photo.day-detail footer{padding:calc(var(--hu)*.4) calc(var(--hu)*1.1)}
+  .photo.day-detail .calendar-day-list,.photo.day-detail .calendar-day-list.many{display:flex;flex-direction:column;align-items:flex-start;gap:calc(var(--hu)*.28)}
+  .photo.day-detail .calendar-day-entry{padding:calc(var(--hu)*.15) calc(var(--hu)*1)}
+  .photo.day-detail .calendar-event{border:0;padding:calc(var(--hu)*.28) 0}
+  .photo.day-detail .calendar-event>div{display:flex;gap:.7em;align-items:baseline;min-width:0}
+  .photo.day-detail .calendar-event span:not(.calendar-dot){order:-1;flex:none;color:#e7eef1}
+  .photo.day-detail .calendar-event strong{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .photo.day-detail .calendar-overflow{right:auto;padding:calc(var(--hu)*.35) calc(var(--hu)*1)}
 </style>

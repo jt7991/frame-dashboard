@@ -63,6 +63,7 @@ function validateLayout(layout) {
     if(w.type==='calendar') {
       if(!require('./calendar-vendor/timezone.js').tz.zone(s.timezone))fail('Choose a valid calendar timezone.');
       if(!['agenda','day','week'].includes(s.calendarView)||typeof s.timezone!=='string'||!/^[A-Za-z0-9_+\-/]{1,80}$/.test(s.timezone)||!Array.isArray(s.calendars)||s.calendars.length>8||s.calendars.some(c=>!c||typeof c.id!=='string'||!c.id.length||c.id.length>256||!/^#[0-9a-f]{6}$/i.test(c.color)||(c.connection!==undefined&&(typeof c.connection!=='string'||!/^[a-z0-9]{15}$/.test(c.connection))))||new Set(s.calendars.map(c=>JSON.stringify([c.connection||'',c.id]))).size!==s.calendars.length)fail('Choose calendar view, timezone and up to eight calendars.');
+      // Saved photoLayout values are ignored. The photo day is always stacked rows.
       if(s.photoLayout!==undefined&&!['columns','stack','frost','card'].includes(s.photoLayout))fail('Choose a photo layout.');
       if(Object.keys(s).some(k=>!['title','timezone','calendarView','photoLayout','calendars','holiday','holidayArtwork'].includes(k))||s.calendars.some(c=>Object.keys(c).some(k=>!['id','color','connection'].includes(k))))fail('Calendar settings may contain only display preferences.');
     }

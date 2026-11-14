@@ -21,7 +21,7 @@
   });
   const startView = $derived(layout.theme.horizonView === 'calendar' ? 'calendar' : layout.theme.horizonView === 'forecast' ? 'forecast' : 'everyday');
   const view: PresetView = $derived(forcedView || startView);
-  const openPhotoLayout = $derived(view==='calendar' && layout.presets?.calendar?.calendar?.calendarView==='day' && ['stack','frost','card'].includes(layout.presets?.calendar?.calendar?.photoLayout || ''));
+  const dayShade = $derived(view==='calendar' && layout.presets?.calendar?.calendar?.calendarView==='day');
   const settings = $derived(layout.presets?.[view] || newPresetSettings());
   const shared = $derived(sharedPreferences(layout));
   const photos = $derived({settings:shared.photos});
@@ -53,7 +53,7 @@
     return () => clearInterval(timer);
   });
 </script>
-<div class="horizon" class:preview class:forecast={view === 'forecast'} class:calendar-screen={view === 'calendar'} class:open-photo={openPhotoLayout} bind:clientWidth={width} bind:clientHeight={height} data-holiday={holiday?.id} style={horizonSeasonStyle(holiday)} style:--hu={`${width/100}px`} style:--hv={`${height/100}px`} aria-label={view === 'calendar' ? 'Photo calendar' : view === 'forecast' ? 'Three-day forecast' : 'Photo clock'}>
+<div class="horizon" class:preview class:forecast={view === 'forecast'} class:calendar-screen={view === 'calendar'} class:open-photo={dayShade} bind:clientWidth={width} bind:clientHeight={height} data-holiday={holiday?.id} style={horizonSeasonStyle(holiday)} style:--hu={`${width/100}px`} style:--hv={`${height/100}px`} aria-label={view === 'calendar' ? 'Photo calendar' : view === 'forecast' ? 'Three-day forecast' : 'Photo clock'}>
   <PhotoImage src={image} fit={photos.settings.fit || 'cover'} backdrop/>
   <div class="shade"></div>
   <div class="content">

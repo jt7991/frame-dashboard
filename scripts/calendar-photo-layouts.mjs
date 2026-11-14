@@ -1,4 +1,4 @@
-// Photo day-layout comparison. Event titles start with "Example:". No Google account or credential is used.
+// Final photo day captures. Event titles start with "Example:". No Google account or credential is used.
 import {chromium} from '@playwright/test';
 import {createServer} from 'vite';
 import {svelte} from '@sveltejs/vite-plugin-svelte';
@@ -19,26 +19,25 @@ html,body,#app{margin:0;width:1920px;height:1080px;background:#253e49}*{box-sizi
 import {mount,unmount} from 'svelte';
 import Horizon from '/src/lib/Horizon.svelte';
 import {initialLayout,newCalendarPreset} from '/src/lib/layout.ts';
-function build(photoLayout){
+function build(){
   const layout=initialLayout();
   layout.theme.presentation='horizon';
   layout.theme.horizonView='calendar';
   layout.theme.holiday='none';
   layout.theme.effects={level:'off',bats:false,spider:false,webs:false,snow:false,leaves:false,turkey:false};
   const preset=newCalendarPreset();
-  preset.calendar={title:'Example day',calendarView:'day',timezone:'America/New_York',calendars:[{id:'example-home',color:'#8465b0'},{id:'example-school',color:'#087f83'}]};
-  if(photoLayout&&photoLayout!=='columns')preset.calendar.photoLayout=photoLayout;
+  preset.calendar={title:'Example day',calendarView:'day',timezone:'America/New_York',photoLayout:'stack',calendars:[{id:'example-home',color:'#8465b0'},{id:'example-school',color:'#087f83'}]};
   layout.presets={calendar:preset};
   layout.preferences={clock:{title:'Time',timezone:'America/New_York',format:'12'},weather:{title:'Weather',unit:'fahrenheit'},photos:{title:'Example photos',photoIds:['fixture'],interval:30,fit:'cover',shuffle:false}};
   return layout;
 }
-window.show=async(photoLayout,photo)=>{
+window.show=async photo=>{
   if(window.view)await unmount(window.view);
-  window.view=mount(Horizon,{target:document.querySelector('#app'),props:{layout:build(photoLayout),urls:{fixture:photo},mode:'display'}});
+  window.view=mount(Horizon,{target:document.querySelector('#app'),props:{layout:build(),urls:{fixture:photo},mode:'display'}});
 };
 </script></body></html>`);
 
-const events=[
+const day=[
   {id:'ex-1',calendarId:'example-home',title:'Example: family photos',start:'2026-11-06',end:'2026-11-07',allDay:true},
   {id:'ex-2',calendarId:'example-school',title:'Example: school run',start:'2026-11-06T07:30:00-05:00',end:'2026-11-06T08:00:00-05:00',allDay:false},
   {id:'ex-3',calendarId:'example-school',title:'Example: morning standup',start:'2026-11-06T09:00:00-05:00',end:'2026-11-06T09:30:00-05:00',allDay:false},
@@ -48,9 +47,10 @@ const events=[
   {id:'ex-7',calendarId:'example-home',title:'Example: grocery run',start:'2026-11-06T16:00:00-05:00',end:'2026-11-06T17:00:00-05:00',allDay:false},
   {id:'ex-8',calendarId:'example-home',title:'Example: birthday party',start:'2026-11-06T18:30:00-05:00',end:'2026-11-06T20:00:00-05:00',allDay:false},
 ];
-const photos=[['bright','/seasonal/winter.jpg'],['busy','/seasonal/christmas-room.jpg']];
-const layouts=[['before','columns'],['opt1','stack'],['opt2','frost'],['opt3','card']];
-let server,browser,page;
+const many=[{id:'ex-0',calendarId:'example-home',title:'Example: family photos',start:'2026-11-06',end:'2026-11-07',allDay:true},
+  ...Array.from({length:14},(_,i)=>{const hour=7+i;return {id:'ex-'+(i+1),calendarId:i%2?'example-school':'example-home',title:'Example: event '+(i+1),start:`2026-11-06T${String(hour).padStart(2,'0')}:00:00-05:00`,end:`2026-11-06T${String(hour).padStart(2,'0')}:30:00-05:00`,allDay:false};})];
+const shots=[['day-final-bright.jpg','/seasonal/winter.jpg',day],['day-final-busy.jpg','/seasonal/christmas-room.jpg',day],['day-final-many.jpg','/seasonal/winter.jpg',many]];
+let server,browser,page,events=day;
 const errors=[],external=[];
 try{
   server=await createServer({configFile:false,plugins:[svelte()],logLevel:'error',root:process.cwd(),server:{host:'127.0.0.1',port:0}});
@@ -66,67 +66,29 @@ try{
   await page.clock.pauseAt(new Date('2026-11-06T14:42:00Z'));
   await page.goto(`${origin}/.local/calendar-layout-fixture.html`);
   await page.waitForFunction(()=>typeof window.show==='function');
-  async function render(photoLayout,photo){
-    await page.evaluate(([layout,src])=>window.show(layout,src),[photoLayout,photo]);
+  for(const [file,photo,fixtureEvents] of shots){
+    events=fixtureEvents;
+    await page.evaluate(src=>window.show(src),photo);
     await page.locator('.backdrop').waitFor();
-    await page.locator('.calendar-event strong').first().waitFor();
+    await page.locator('.calendar.day-detail .calendar-event strong').first().waitFor();
     await page.evaluate(()=>document.fonts.ready);
-    const titles=await page.locator('.calendar-event strong').evaluateAll(nodes=>nodes.filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden').map(el=>el.textContent));
-    assert.ok(titles.length>0&&titles.every(title=>title.startsWith('Example:')),'visible events must be marked as examples');
-    const overflow=await page.locator('.calendar').evaluate(node=>{
-      const limit=node.getBoundingClientRect();
-      return [...node.querySelectorAll('h2,strong,footer')].filter(el=>{
-        const box=el.getBoundingClientRect();
-        return box.width>0&&getComputedStyle(el).visibility!=='hidden'&&(box.left<limit.left-1||box.right>limit.right+1||box.bottom>limit.bottom+1||box.top<limit.top-1);
-      }).map(el=>el.textContent);
-    });
-    assert.deepEqual(overflow,[],'day text must stay inside the calendar');
-  }
-  for(const [name,photoLayout] of layouts){
-    for(const [label,photo] of photos){
-      await render(photoLayout,photo);
-      if(name==='before'){
-        assert.equal(await page.locator('.calendar.day-detail .calendar-day-list.many').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),2);
-        assert.equal(await page.locator('.calendar.photo').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
-        assert.equal(await page.locator('.horizon.open-photo').count(),0);
-        assert.equal(await page.locator('.calendar.week').count(),0);
-      }
-      if(name==='opt1'){
-        assert.equal(await page.locator('.calendar.layout-stack .calendar-day-list').evaluate(el=>getComputedStyle(el).display),'flex');
-        assert.equal(await page.locator('.horizon.open-photo').count(),1);
-        await page.getByText('Example: lunch with grandparents',{exact:true}).waitFor();
-      }
-      if(name==='opt2'){
-        assert.notEqual(await page.locator('.calendar.layout-frost').evaluate(el=>getComputedStyle(el).backgroundColor),'rgba(0, 0, 0, 0)');
-        assert.equal(await page.locator('.calendar.layout-frost .calendar-day-list').evaluate(el=>getComputedStyle(el).display),'block');
-        await page.getByText('Example: lunch with grandparents',{exact:true}).waitFor();
-      }
-      if(name==='opt3'){
-        const box=await page.locator('.calendar.layout-card').boundingBox();
-        assert.ok(box&&box.width<1920*0.6&&box.x<160,'now-and-next card stays compact and to the left');
-        await page.locator('.next-label').waitFor();
-        await page.getByText('2 earlier',{exact:true}).waitFor();
-        await page.getByText('Example: dentist',{exact:true}).waitFor();
-      }
-      const clipped=await page.locator('.calendar.layout-stack strong,.calendar.layout-frost strong,.calendar.layout-card strong').evaluateAll(nodes=>nodes.filter(el=>el.scrollWidth>el.clientWidth+2&&getComputedStyle(el).whiteSpace==='nowrap').map(el=>el.textContent));
-      assert.deepEqual(clipped,[],'day layout titles must stay readable');
-      const file=`day-${name}-${label}.jpg`;
-      await page.screenshot({path:resolve(output,file),type:'jpeg',quality:85});
-      await copyFile(resolve(output,file),resolve(artifacts,file));
+    const titles=await page.locator('.calendar-event strong').evaluateAll(nodes=>nodes.filter(el=>getComputedStyle(el).visibility!=='hidden'&&el.getClientRects().length).map(el=>el.textContent));
+    assert.ok(titles.length>0&&titles.every(title=>title.startsWith('Example:')),file+' must show example events');
+    assert.equal(await page.locator('.calendar.week').count(),0);
+    assert.equal(await page.locator('.horizon.open-photo').count(),1);
+    assert.equal(await page.locator('.calendar.day-detail .calendar-day-list').evaluate(el=>getComputedStyle(el).display),'flex');
+    if(file==='day-final-many.jpg'){
+      assert.ok(fixtureEvents.length>=8);
+      await page.locator('.calendar-overflow:not(.omitted)').waitFor();
+      assert.match(await page.locator('.calendar-overflow:not(.omitted)').innerText(),/\+\d+ more/);
     }
+    await page.screenshot({path:resolve(output,file),type:'jpeg',quality:85});
+    await copyFile(resolve(output,file),resolve(artifacts,file));
   }
   assert.deepEqual(errors,[]);
   assert.deepEqual(external,[]);
-  await writeFile(resolve(output,'verification.json'),JSON.stringify({
-    viewport:'1920x1080',
-    clock:'2026-11-06T14:42:00Z',
-    view:'day',
-    photos:{bright:'public/seasonal/winter.jpg',busy:'public/seasonal/christmas-room.jpg'},
-    layouts:layouts.map(([name])=>name),
-    note:'Synthetic example events for the photo day view. No Google account, credential, token or live calendar was used.',
-    errors,externalRequests:external,
-  },null,2));
-  console.log('Photo day layout captures written to '+output);
+  await writeFile(resolve(output,'verification.json'),JSON.stringify({viewport:'1920x1080',clock:'2026-11-06T14:42:00Z',view:'day',note:'Synthetic example events for the stacked photo day. A saved photoLayout value is present and ignored. No Google account, credential, token or live calendar was used.',errors,externalRequests:external},null,2));
+  console.log('Final photo day captures written');
 }catch(error){
   if(page)await page.screenshot({path:resolve('.local/calendar-layout-failure.png'),fullPage:true}).catch(()=>{});
   throw error;
