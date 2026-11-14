@@ -52,7 +52,10 @@ test('photo calendars validate display preferences and join rotation only when s
   layout.theme.horizonView='everyday';
   layout.presets.calendar.calendar.calendars=[{id:'household',color:'#123456'}];
   for(const view of ['agenda','day','week']){layout.presets.calendar.calendar.calendarView=view;validator.validateLayout(layout);}
+  for(const photoLayout of ['columns','stack','frost','card']){layout.presets.calendar.calendar.photoLayout=photoLayout;validator.validateLayout(layout);}
   assert.deepEqual(photoScreenOrder(layout),['everyday','forecast','calendar']);
+  layout.presets.calendar.calendar.photoLayout='spreadsheet';assert.throws(()=>validator.validateLayout(layout),/photo layout/);
+  layout.presets.calendar.calendar.photoLayout='stack';
   layout.presets.calendar.calendar.refresh_token='secret';assert.throws(()=>validator.validateLayout(layout),/only display preferences/);
   delete layout.presets.calendar.calendar.refresh_token;layout.presets.calendar.calendar.timezone='Invalid/Zone';assert.throws(()=>validator.validateLayout(layout),/calendar timezone/);
 });

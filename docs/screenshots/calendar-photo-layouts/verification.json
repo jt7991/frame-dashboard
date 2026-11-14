@@ -1,0 +1,17 @@
+{
+  "viewport": "1920x1080",
+  "clock": "2026-11-06T14:42:00Z",
+  "photos": {
+    "bright": "public/seasonal/winter.jpg",
+    "busy": "public/seasonal/christmas-room.jpg"
+  },
+  "layouts": [
+    "before",
+    "stack",
+    "frost",
+    "card"
+  ],
+  "note": "Synthetic example events rendered by the photo calendar. No Google account, credential, token or live calendar was used.",
+  "errors": [],
+  "externalRequests": []
+}

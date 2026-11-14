@@ -2,7 +2,7 @@
   import {tick} from 'svelte';
   import {editorPB,displayPB} from './pb';
   import type {Widget} from './layout';
-  import {calendarDays,eventsForDay,eventTime,eventRange,fittingEventCount,dayLabel,type CalendarData,type CalendarEvent} from './calendar';
+  import {calendarDays,civilDay,eventsForDay,eventTime,eventRange,fittingEventCount,dayLabel,type CalendarData,type CalendarEvent} from './calendar';
   let {widget,mode='display',eink=false,photo=false,preset=false}:{widget:Widget;mode?:'editor'|'display';eink?:boolean;photo?:boolean;preset?:boolean}=$props();
   const instance=$props.id();
   let data=$state<CalendarData|null>(null),now=$state(new Date()),failed=$state(false);
@@ -14,8 +14,12 @@
   const groups=$derived(days.map(day=>({day,events:eventsForDay(data?.events||[],day,zone)})));
   const detailDay=$derived(!eink?(selectedDay||(widget.settings.calendarView==='day'?days[0]:null)):null);
   const detailEvents=$derived(groups.find(g=>g.day===detailDay)?.events||[]);
+  const photoLayout=$derived(!photo||eink||detailDay?'columns':widget.settings.photoLayout==='stack'||widget.settings.photoLayout==='frost'||widget.settings.photoLayout==='card'?widget.settings.photoLayout:'columns');
+  const todayKey=$derived(civilDay(now,zone));
+  const cardToday=$derived(groups.find(g=>g.day===todayKey)||groups[0]);
+  const cardUpcoming=$derived.by(()=>{const rows:{day:string;event:CalendarEvent}[]=[];for(const group of groups){if(group.day<=cardToday.day)continue;for(const event of group.events){rows.push({day:group.day,event});if(rows.length>=4)return rows;}}return rows;});
   const visibleGroups=$derived(widget.settings.calendarView==='agenda'&&!photo?groups.filter(g=>g.events.length).slice(0,Math.max(1,Math.floor(widget.h/2))):groups);
-  const perDay=$derived(widget.settings.calendarView==='week'?widget.h<4?1:3:photo?3:widget.h<3?1:widget.settings.calendarView==='day'?6:2);
+  const perDay=$derived(photo&&photoLayout==='stack'?1:photo&&photoLayout==='frost'?2:widget.settings.calendarView==='week'?widget.h<4?1:3:photo?3:widget.h<3?1:widget.settings.calendarView==='day'?6:2);
   const hiddenDays=$derived(widget.settings.calendarView==='agenda'&&!photo?groups.filter(g=>g.events.length).length-visibleGroups.length:0);
   const configured=$derived(Boolean(widget.settings.calendars?.length));
   const viewState=$derived(!configured?'setup':data?.status||'loading');
@@ -55,7 +59,7 @@
 {#snippet entry(event:CalendarEvent,full=false)}
   <div class="calendar-event"><span class="calendar-dot" style:background={eink?'#000000':widget.settings.calendars?.find(c=>c.id===event.calendarId&&(c.connection||'')===(event.connectionId||''))?.color||'#8465b0'}></span><div><strong>{event.title}</strong><span>{full?eventRange(event,zone):eventTime(event,zone)}</span></div></div>
 {/snippet}
-<div class="calendar" bind:this={element} class:eink class:photo class:week={widget.settings.calendarView==='week'&&!detailDay} class:seven-days={photo&&!detailDay} class:day={Boolean(detailDay)||widget.settings.calendarView==='day'} class:day-detail={Boolean(detailDay)} class:compact={widget.h<3&&!detailDay} aria-label={widget.settings.title}>
+<div class="calendar" bind:this={element} class:eink class:photo class:week={widget.settings.calendarView==='week'&&!detailDay} class:seven-days={photo&&!detailDay&&photoLayout==='columns'} class:layout-stack={photoLayout==='stack'} class:layout-frost={photoLayout==='frost'} class:layout-card={photoLayout==='card'} class:day={Boolean(detailDay)||widget.settings.calendarView==='day'} class:day-detail={Boolean(detailDay)} class:compact={widget.h<3&&!detailDay} aria-label={widget.settings.title}>
   <header>{#if selectedDay}<button type="button" class="calendar-back" data-calendar-back onclick={back}>Back</button>{/if}<h2>{detailDay?dayLabel(detailDay):widget.settings.title}</h2><span>{detailDay?'Full day':widget.settings.calendarView==='day'?'Today':widget.settings.calendarView==='week'?'This week':'Next 7 days'} · {zone}</span></header>
   {#if viewState==='ready'}
     {#if photo&&!detailDay&&widget.settings.calendarView==='agenda'&&!groups.some(g=>g.events.length)}<p class="calendar-summary">No events in the next 7 days.</p>{/if}
@@ -64,15 +68,27 @@
         {#each detailEvents as event,i (JSON.stringify([event.connectionId,event.calendarId,event.id]))}<div class="calendar-day-entry" class:omitted={i>=visibleCount} aria-hidden={i>=visibleCount}>{@render entry(event,true)}</div>{:else}<p class="calendar-empty">No events</p>{/each}
         <p class="calendar-overflow" data-day-overflow class:omitted={visibleCount>=detailEvents.length} aria-hidden={visibleCount>=detailEvents.length}>+{detailEvents.length-visibleCount} more</p>
       </div>
+    {:else if photoLayout==='card'}
+    <div class="calendar-days">
+      <section class="card-today"><h3><button type="button" class="calendar-day-button" data-calendar-day={cardToday.day} aria-label={`Show agenda for ${dayLabel(cardToday.day)}`} onclick={()=>openDay(cardToday.day)}>{dayLabel(cardToday.day)}</button></h3>
+        {#each cardToday.events.slice(0,3) as event (JSON.stringify([event.connectionId,event.calendarId,event.id]))}{@render entry(event)}{:else}<p class="calendar-empty">No events</p>{/each}
+        {#if cardToday.events.length>3}<button type="button" class="calendar-more" aria-label={`Show all ${cardToday.events.length} events for ${dayLabel(cardToday.day)}`} onclick={()=>openDay(cardToday.day)}>+{cardToday.events.length-3} more</button>{/if}
+      </section>
+      {#if cardUpcoming.length}<section class="card-upcoming" aria-label="Coming up"><h3>Coming up</h3>
+        {#each cardUpcoming as item (JSON.stringify([item.day,item.event.connectionId,item.event.calendarId,item.event.id]))}<div class="card-upcoming-row"><button type="button" class="calendar-day-button" data-calendar-day={item.day} aria-label={`Show agenda for ${dayLabel(item.day)}`} onclick={()=>openDay(item.day)}>{dayLabel(item.day)}</button>{@render entry(item.event)}</div>{/each}
+      </section>{/if}
+    </div>
     {:else}
     <div class="calendar-days">
       {#each visibleGroups as group}
         {#if photo||widget.settings.calendarView!=='agenda'||group.events.length}
           <section><h3>{#if !eink}<button type="button" class="calendar-day-button" data-calendar-day={group.day} aria-label={`Show agenda for ${dayLabel(group.day)}`} onclick={()=>openDay(group.day)}>{dayLabel(group.day)}</button>{:else}{dayLabel(group.day)}{/if}</h3>
+            <div class="calendar-day-events">
             {#each group.events.slice(0,perDay) as event (JSON.stringify([event.connectionId,event.calendarId,event.id]))}
               {@render entry(event)}
             {:else}<p class="calendar-empty">No events</p>{/each}
             {#if group.events.length>perDay}{#if eink}<p class="calendar-more">+{group.events.length-perDay} more</p>{:else}<button type="button" class="calendar-more" aria-label={`Show all ${group.events.length} events for ${dayLabel(group.day)}`} onclick={()=>openDay(group.day)}>+{group.events.length-perDay} more</button>{/if}{/if}
+            </div>
           </section>
         {/if}
       {/each}
@@ -119,4 +135,41 @@
   .day-detail .calendar-event{margin:0;padding:.65em 0;border-bottom:1px solid currentColor;align-items:baseline}
   .day-detail .calendar-event strong{display:block;-webkit-line-clamp:unset;line-clamp:unset;overflow:visible}
   .photo.day-detail .calendar-event>div{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1em;align-items:baseline}
+  .calendar-day-events{display:contents}
+  .photo.layout-stack,.photo.layout-frost,.photo.layout-card{font-size:calc(var(--hu)*1.7)}
+  .photo.layout-stack .calendar-event>div,.photo.layout-frost .calendar-event>div,.photo.layout-card .calendar-event>div{display:flex;gap:.55em;align-items:baseline;min-width:0}
+  .photo.layout-stack .calendar-event span:not(.calendar-dot),.photo.layout-frost .calendar-event span:not(.calendar-dot),.photo.layout-card .calendar-event span:not(.calendar-dot){order:-1;flex:none;color:inherit}
+  .photo.layout-stack .calendar-event strong,.photo.layout-frost .calendar-event strong,.photo.layout-card .calendar-event strong{display:block;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;-webkit-line-clamp:unset;line-clamp:unset;-webkit-box-orient:unset}
+  .photo.layout-stack{gap:calc(var(--hu)*.5)}
+  .photo.layout-stack h2{font-size:calc(var(--hu)*2.2)}
+  .photo.layout-stack header,.photo.layout-stack footer,.photo.layout-stack .calendar-days section{width:min(100%,calc(var(--hu)*68));box-sizing:border-box;background:rgba(9,22,31,.84);border:0;border-radius:calc(var(--hu)*.7)}
+  .photo.layout-stack header,.photo.layout-stack footer{padding:calc(var(--hu)*.45) calc(var(--hu)*1.2)}
+  .photo.layout-stack .calendar-days{display:flex;flex-direction:column;align-items:flex-start;gap:calc(var(--hu)*.4)}
+  .photo.layout-stack .calendar-days section{display:grid;grid-template-columns:calc(var(--hu)*12) minmax(0,1fr);gap:0 calc(var(--hu)*1);align-items:center;padding:calc(var(--hu)*.4) calc(var(--hu)*1.2)}
+  .photo.layout-stack h3{margin:0}
+  .photo.layout-stack .calendar-day-events{display:flex;flex-direction:row;align-items:baseline;min-width:0;gap:calc(var(--hu)*.8)}
+  .photo.layout-stack .calendar-event{flex:1;min-width:0}
+  .photo.layout-stack .calendar-event,.photo.layout-stack .calendar-empty,.photo.layout-stack .calendar-more{margin:0}
+  .photo.layout-stack button.calendar-more{flex:none;white-space:nowrap}
+  .photo.layout-stack .calendar-empty{grid-column:auto;font-size:1em}
+  .photo.layout-frost{color:#173746;background:rgba(247,250,249,.84);backdrop-filter:blur(18px) saturate(1.15);-webkit-backdrop-filter:blur(18px) saturate(1.15);border-radius:calc(var(--hu)*1.3);padding:calc(var(--hu)*1) calc(var(--hu)*1.8) calc(var(--hu)*.8);box-sizing:border-box;font-size:calc(var(--hu)*1.4);line-height:1.25;gap:calc(var(--hu)*.35)}
+  .photo.layout-frost h2{font-size:calc(var(--hu)*2.1)}
+  .photo.layout-frost h3{margin:0 0 calc(var(--hu)*.2);font-size:calc(var(--hu)*1.35)}
+  .photo.layout-frost header>span,.photo.layout-frost footer,.photo.layout-frost .calendar-event span:not(.calendar-dot){color:#3d555c}
+  .photo.layout-frost .calendar-dot{box-shadow:0 0 0 1px rgba(23,55,70,.35)}
+  .photo.layout-frost .calendar-days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(var(--hu)*.35) calc(var(--hu)*2.2);align-content:start}
+  .photo.layout-frost .calendar-days section{border:0;border-top:1px solid rgba(23,55,70,.22);padding-top:calc(var(--hu)*.3);min-width:0}
+  .photo.layout-frost .calendar-empty{grid-column:auto;margin:0;font-size:1em}
+  .photo.layout-frost .calendar-event,.photo.layout-frost button.calendar-more{margin:0 0 calc(var(--hu)*.2)}
+  .photo.layout-card{position:absolute;left:0;bottom:0;width:min(100%,calc(var(--hu)*48));height:auto;max-height:100%;background:rgba(9,22,31,.88);border-radius:calc(var(--hu)*1.2);padding:calc(var(--hu)*1.5) calc(var(--hu)*1.7);box-sizing:border-box}
+  .photo.layout-card header>span{display:none}
+  .photo.layout-card .calendar-days{display:flex;flex-direction:column;gap:calc(var(--hu)*.8)}
+  .photo.layout-card section{border:0;padding:0}
+  .photo.layout-card h3{margin:0 0 calc(var(--hu)*.45)}
+  .photo.layout-card .card-upcoming h3{margin-top:calc(var(--hu)*.5);font-size:calc(var(--hu)*1.35);letter-spacing:.04em;text-transform:uppercase}
+  .photo.layout-card .calendar-event,.photo.layout-card .calendar-empty,.photo.layout-card .calendar-more{margin:0 0 calc(var(--hu)*.4)}
+  .photo.layout-card .calendar-empty{grid-column:auto;font-size:1em}
+  .card-upcoming-row{display:grid;grid-template-columns:calc(var(--hu)*9.5) minmax(0,1fr);gap:calc(var(--hu)*.6);align-items:baseline}
+  .card-upcoming-row .calendar-day-button{font-size:.85em;padding:0}
+  .card-upcoming-row .calendar-event{margin:0}
 </style>
