@@ -11,7 +11,8 @@ const settings={title:'Calendar',calendarView:'agenda',timezone:'America/New_Yor
 const layout=()=>({version:1,theme:{background:'#ffffff',foreground:'#000000',surface:'#ffffff',accent:'#8465b0',gap:16,radius:16,font:'system'},widgets:[{id:'calendar',type:'calendar',x:0,y:0,w:12,h:8,settings:structuredClone(settings)}]});
 test('calendar layout allows all three views on color and e-ink, rejects secrets and invalid preferences',()=>{
   for(const view of ['agenda','day','week'])for(const eink of [false,true]){const l=layout();l.widgets[0].settings.calendarView=view;if(eink)l.theme.kind='eink';assert.deepEqual(validator.validateLayout(l),[]);}
-  for(const mutation of [s=>s.refresh_token='secret',s=>s.calendars[0].token='secret',s=>s.timezone='Invalid/Zone',s=>s.calendars[0].color='url(evil)',s=>s.calendars.push(s.calendars[0]),s=>s.calendars=Array.from({length:9},(_,i)=>({id:String(i),color:'#000000'}))]){const l=layout();mutation(l.widgets[0].settings);assert.throws(()=>validator.validateLayout(l));}
+  for(const photoLayout of ['columns','stack','frost','card']){const l=layout();l.widgets[0].settings.photoLayout=photoLayout;if(photoLayout==='frost')l.theme.kind='eink';assert.deepEqual(validator.validateLayout(l),[],'a previously saved photo layout must still validate');}
+  for(const mutation of [s=>s.refresh_token='secret',s=>s.calendars[0].token='secret',s=>s.timezone='Invalid/Zone',s=>s.calendars[0].color='url(evil)',s=>s.calendars.push(s.calendars[0]),s=>s.calendars=Array.from({length:9},(_,i)=>({id:String(i),color:'#000000'})),s=>s.photoLayout='spreadsheet',s=>s.photoLayout='']){const l=layout();mutation(l.widgets[0].settings);assert.throws(()=>validator.validateLayout(l));}
 });
 test('normalization drops cancelled events and private provider fields; all-day exclusive end survives',()=>{
   const events=lib.normalize({items:[{id:'one',summary:'Real title',description:'private',attendees:[{email:'private'}],start:{date:'2026-11-05'},end:{date:'2026-11-07'}},{status:'cancelled',id:'deleted'}]},'a');
@@ -41,6 +42,8 @@ test('script-free painter escapes titles and uses the selected timezone even wit
   const widget={settings:{...settings,title:'<script>',calendarView:'day'}};
   const html=painter.render(widget,{status:'ready',events:[]},new Date('2026-11-05T01:00:00Z'),esc);
   assert.match(html,/Wed 4/);assert.match(html,/No events/);assert.doesNotMatch(html,/<script>/);
+  const week=painter.render({settings:{...settings,calendarView:'week',photoLayout:'frost'}},{status:'ready',events:[]},new Date('2026-11-06T14:42:00Z'),esc);
+  assert.match(week,/cached-week/);assert.doesNotMatch(week,/frost|backdrop/);
 });
 
 test('rolling agenda covers seven civil days across the DST change; full day includes every meeting in time order',()=>{

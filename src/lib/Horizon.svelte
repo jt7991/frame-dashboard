@@ -21,6 +21,7 @@
   });
   const startView = $derived(layout.theme.horizonView === 'calendar' ? 'calendar' : layout.theme.horizonView === 'forecast' ? 'forecast' : 'everyday');
   const view: PresetView = $derived(forcedView || startView);
+  const dayShade = $derived(view==='calendar' && layout.presets?.calendar?.calendar?.calendarView==='day');
   const settings = $derived(layout.presets?.[view] || newPresetSettings());
   const shared = $derived(sharedPreferences(layout));
   const photos = $derived({settings:shared.photos});
@@ -52,7 +53,7 @@
     return () => clearInterval(timer);
   });
 </script>
-<div class="horizon" class:preview class:forecast={view === 'forecast'} class:calendar-screen={view === 'calendar'} bind:clientWidth={width} bind:clientHeight={height} data-holiday={holiday?.id} style={horizonSeasonStyle(holiday)} style:--hu={`${width/100}px`} style:--hv={`${height/100}px`} aria-label={view === 'calendar' ? 'Photo calendar' : view === 'forecast' ? 'Three-day forecast' : 'Photo clock'}>
+<div class="horizon" class:preview class:forecast={view === 'forecast'} class:calendar-screen={view === 'calendar'} class:open-photo={dayShade} bind:clientWidth={width} bind:clientHeight={height} data-holiday={holiday?.id} style={horizonSeasonStyle(holiday)} style:--hu={`${width/100}px`} style:--hv={`${height/100}px`} aria-label={view === 'calendar' ? 'Photo calendar' : view === 'forecast' ? 'Three-day forecast' : 'Photo clock'}>
   <PhotoImage src={image} fit={photos.settings.fit || 'cover'} backdrop/>
   <div class="shade"></div>
   <div class="content">
@@ -96,6 +97,7 @@
   .calendar-date { margin:calc(var(--hu)*1) 0 0;font-size:calc(var(--hu)*1.8);line-height:1.4;text-align:right; }
   .calendar-area { position:absolute;left:calc(var(--hu)*5);right:calc(var(--hu)*5);top:calc(var(--hv)*30);bottom:calc(var(--hv)*7); }
   .calendar-screen .shade { background:linear-gradient(180deg,rgba(var(--horizon-shade,9,22,31),.64),rgba(var(--horizon-shade,9,22,31),.72) 30%,rgba(var(--horizon-shade,9,22,31),.9)); }
+  .calendar-screen.open-photo .shade { background:linear-gradient(180deg,rgba(var(--horizon-shade,9,22,31),.62) 0% 18%,rgba(var(--horizon-shade,9,22,31),.22) 46%,rgba(var(--horizon-shade,9,22,31),.34) 100%); }
   .clock-area { width:max-content;flex:none; }
   .next-event-area { position:absolute;left:calc(var(--hu)*5);bottom:calc(var(--hu)*3.6);width:max-content; }
   .weather-area { position:absolute;right:calc(var(--hu)*5);bottom:calc(var(--hu)*3.6);width:max-content; }

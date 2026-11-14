@@ -115,8 +115,16 @@
   .day-detail .calendar-day-list{display:block;position:relative;overflow:hidden}
   .calendar-day-entry.omitted,.calendar-overflow.omitted{visibility:hidden}
   .calendar-overflow{position:absolute;bottom:0;left:0;right:0;margin:0;padding:.3em 0;font-size:.9em}
-  .photo.day-detail .calendar-day-list.many{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max-content;align-content:start;gap:0 calc(var(--hu)*3)}
   .day-detail .calendar-event{margin:0;padding:.65em 0;border-bottom:1px solid currentColor;align-items:baseline}
   .day-detail .calendar-event strong{display:block;-webkit-line-clamp:unset;line-clamp:unset;overflow:visible}
-  .photo.day-detail .calendar-event>div{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1em;align-items:baseline}
+  .photo.day-detail{gap:calc(var(--hu)*.3)}
+  .photo.day-detail header,.photo.day-detail footer,.photo.day-detail .calendar-day-entry,.photo.day-detail .calendar-overflow:not(.omitted){width:min(100%,calc(var(--hu)*62));box-sizing:border-box;background:rgba(9,22,31,.86);border-radius:calc(var(--hu)*.65)}
+  .photo.day-detail header,.photo.day-detail footer{padding:calc(var(--hu)*.4) calc(var(--hu)*1.1)}
+  .photo.day-detail .calendar-day-list,.photo.day-detail .calendar-day-list.many{display:flex;flex-direction:column;align-items:flex-start;gap:calc(var(--hu)*.28)}
+  .photo.day-detail .calendar-day-entry{padding:calc(var(--hu)*.15) calc(var(--hu)*1)}
+  .photo.day-detail .calendar-event{border:0;padding:calc(var(--hu)*.28) 0}
+  .photo.day-detail .calendar-event>div{display:flex;gap:.7em;align-items:baseline;min-width:0}
+  .photo.day-detail .calendar-event span:not(.calendar-dot){order:-1;flex:none;color:#e7eef1}
+  .photo.day-detail .calendar-event strong{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .photo.day-detail .calendar-overflow{right:auto;padding:calc(var(--hu)*.35) calc(var(--hu)*1)}
 </style>
