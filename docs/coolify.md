@@ -51,7 +51,7 @@ The link contains a device login secret; don't paste it into public issues or sh
 
 ## Automatic app updates
 
-Deploy the complete Docker image atomically and keep one replica. Do not add proxy/CDN caching for HTML or `/version.json`. Fingerprinted assets may be cached normally. The display checks build identity every minute, confirms a new release, validates its HTML/assets/backend health, and reloads with a per-session anti-loop guard. Editor/draft-preview sessions show a reload action instead of discarding unsaved edits. Normal web changes do not require an APK reinstall.
+Deploy the complete Docker image atomically and keep one replica. Do not add proxy/CDN caching for HTML or `/version.json`. Fingerprinted assets may be cached normally. The display reads build identity about every five minutes, and when the page becomes visible or the network returns, then reloads when the id changes. Failures stay on the current page. A three-second press in the top-left corner forces a reload on a keyboard-less frame. Editor/draft-preview sessions show a reload action instead of discarding unsaved edits. Normal web changes do not require an APK reinstall.
 
 The first deployment that introduces this updater requires opening/reloading the kiosk once. Test two successive releases on the actual device and verify pairing survives before declaring rollout complete. Browser coverage, failure behavior and offline limits are documented in [device-renderer.md](device-renderer.md).
 
