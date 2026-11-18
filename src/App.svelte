@@ -1,17 +1,16 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
   import { watchDeployments, reloadForRelease } from './lib/deployment-updates';
-  import {pairedDisplayCanReload} from './lib/page-recovery';
+  import { hardReload, watchCornerRefresh } from './lib/display-refresh';
   let update = $state('');
   let { children }: { children: Snippet } = $props();
   onMount(() => {
-    if (import.meta.env.PROD) return watchDeployments(__FRAME_BUILD_ID__, release => {
-      if (location.pathname.startsWith('/display')) {
-        // Never interrupt first pairing while its fragment credentials are in flight.
-        if (!pairedDisplayCanReload(location.href,Boolean(document.querySelector('main.display, main.horizon-display')),Boolean(document.querySelector('.route-error')))) return false;
-        reloadForRelease(__FRAME_BUILD_ID__, release.id);
-      } else update = release.id;
-    });
+    const display = location.pathname.startsWith('/display');
+    // The corner is invisible. Display builds poll themselves; editors keep the explicit action.
+    const stopGesture = display ? watchCornerRefresh(() => { void hardReload(); }) : undefined;
+    if (!import.meta.env.PROD || display) return () => stopGesture?.();
+    const stopUpdates = watchDeployments(__FRAME_BUILD_ID__, release => { update = release.id; });
+    return () => stopUpdates();
   });
 </script>
 {@render children()}

@@ -10,6 +10,9 @@
   import type { Layout } from './lib/layout';
   import {abortable} from './lib/abortable';
   import {readDisplaySnapshot} from './lib/display-request';
+  import {reloadForRelease} from './lib/deployment-updates';
+  import {watchDisplayBuild} from './lib/display-refresh';
+  import {pairedDisplayCanReload} from './lib/page-recovery';
   const eink = einkFrame(location.search);
   if (eink) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#ffffff');
   let layout = $state<Layout | null>(null);
@@ -91,10 +94,15 @@
     function resume() { if (!document.hidden) void load(); }
     void start();
     const timer = setInterval(() => { if (stale || Date.now() - lastAttempt >= 60000) void load(); }, 10000);
+    // A new deploy reloads a paired frame. Pairing, offline, and a bad read do not.
+    const stopBuild = import.meta.env.PROD ? watchDisplayBuild(__FRAME_BUILD_ID__, next => {
+      if (!pairedDisplayCanReload(location.href, Boolean(document.querySelector('main.display, main.horizon-display')), Boolean(document.querySelector('.route-error')))) return false;
+      return reloadForRelease(__FRAME_BUILD_ID__, next);
+    }) : undefined;
     window.addEventListener('online', resume);
     document.addEventListener('visibilitychange', resume);
     return () => {
-      disposed = true; request?.abort(); clearInterval(timer); void unsubscribe?.().catch(() => {}); removeLinkGuard();
+      disposed = true; request?.abort(); clearInterval(timer); stopBuild?.(); void unsubscribe?.().catch(() => {}); removeLinkGuard();
       window.removeEventListener('online', resume); document.removeEventListener('visibilitychange', resume);
     };
   });

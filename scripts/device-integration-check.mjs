@@ -163,7 +163,7 @@ try {
  await editor.screenshot({path:output+'/editor-mobile.png',fullPage:true});
  const phoneGeometry=await editor.evaluate(photoGeometry);assert.ok(Math.abs(fullGeometry.h-phoneGeometry.h)<.04,'phone preview keeps the full-size photo proportions');
  checks.push('mobile editor has no horizontal overflow and keeps photo proportions');
- // A real second Vite build exercises the production manifest, asset checks and automatic navigation.
+ // A real second Vite build exercises the manifest, the display's build-id reload, and the editor's checked update notice.
  await editor.getByLabel('Surface name',{exact:true}).fill('Unsaved work must survive an update');
  for(const presentation of ['grid','horizon']) {
  layout.theme.presentation=presentation;layout.theme.horizonView='everyday';await publish();
@@ -174,8 +174,8 @@ try {
  // A cached layout renders before startup authentication/subscription finishes.
  const reconnected=display.waitForResponse(response=>response.url().endsWith('/api/realtime') && response.request().method()==='POST' && response.ok());
  await display.evaluate(()=>window.dispatchEvent(new Event('online')));await editor.evaluate(()=>window.dispatchEvent(new Event('online')));
- await new Promise(r=>setTimeout(r,500));await display.clock.runFor(6000);await editor.clock.runFor(6000);
  await display.waitForURL(url=>url.searchParams.get('release')===nextBuild,{timeout:20000});
+ await editor.clock.runFor(6000);
  await display.getByRole('main',{name:'Published dashboard'}).waitFor();await reconnected;
  await editor.locator('.release-notice').waitFor();
  assert.equal(await editor.getByLabel('Surface name',{exact:true}).inputValue(),'Unsaved work must survive an update');
