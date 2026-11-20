@@ -3,7 +3,7 @@
   import Horizon from './Horizon.svelte';
   import WidgetView from './Widget.svelte';
   import SeasonalEffects from './SeasonalEffects.svelte';
-  import { themeStyle, withSurfacePreferences, surfaceClock, type Layout, type PresetView } from './layout';
+  import { themeStyle, withSurfacePreferences, surfaceClock, widgetsFor, isPhotoScreen, migratePhotoBoards, boardsOf, layoutForFace, type Layout } from './layout';
   import {scheduleFor,scheduleAt,scheduleTime} from './schedule';
   import EinkStage from './EinkStage.svelte';
   import { einkFrame, einkStageSize } from './eink';
@@ -23,8 +23,15 @@
     return scheduleAt(schedule,local.day,local.minute);
   });
   const playbackKey=$derived(playback?JSON.stringify({key:playback.key,screens:playback.screens,interval:playback.interval}):'');
+  const legacyCompare=$derived(typeof location!=='undefined' && new URLSearchParams(location.search).get('legacy')==='1');
   const scheduledScreen=$derived(playback?.screens[screenIndex % playback.screens.length]);
-  const horizon=$derived(scheduled ? scheduledScreen!=='dashboard' : layout.theme.presentation==='horizon');
+  $effect(()=>{ if(!legacyCompare && layout.theme.kind!=='eink') migratePhotoBoards(layout); });
+  const playedBoard=$derived(scheduledScreen ? boardsOf(layout).find(board=>board.id===scheduledScreen) : undefined);
+  const face=$derived(playedBoard?.face);
+  const photoScreen=$derived(Boolean(scheduledScreen && isPhotoScreen(scheduledScreen) && !playedBoard));
+  const horizon=$derived(scheduled ? Boolean(face)||photoScreen : false);
+  const faced=$derived(face&&playedBoard ? layoutForFace(layout, playedBoard) : layout);
+  const gridWidgets=$derived(widgetsFor(layout, scheduled && scheduledScreen && !face ? scheduledScreen : 'dashboard'));
   $effect(()=>{
     if(!scheduled)return;
     now=new Date();
@@ -74,10 +81,10 @@
 {:else}
 <div class="base-view" class:covered={forecastOpen && !horizon} inert={forecastOpen && !horizon} aria-hidden={forecastOpen && !horizon}>
   {#if horizon}
-    <main class="horizon-display" class:forecast-overlay={forecastOpen} aria-label={forecastOpen?'Forecast':label}><Horizon {layout} {urls} {mode} {active} paused={forecastOpen} forcedView={forecastOpen?'forecast':scheduled?scheduledScreen as PresetView:undefined} weatherSource={forecastSource || undefined} onback={forecastOpen?back:undefined} onforecast={(widget,preset)=>openForecast({widget,preset})}/></main>
+    <main class="horizon-display" class:forecast-overlay={forecastOpen} aria-label={forecastOpen?'Forecast':label}><Horizon layout={faced} {urls} {mode} {active} paused={forecastOpen} forcedView={forecastOpen?'forecast':face||(scheduledScreen && isPhotoScreen(scheduledScreen)?scheduledScreen:undefined)} weatherSource={forecastSource || undefined} onback={forecastOpen?back:undefined} onforecast={(widget,preset)=>openForecast({widget,preset})}/></main>
   {:else}
     <main class="display" style={themeStyle(layout)} aria-label={label}>
-      {#each layout.widgets as widget (widget.id)}
+      {#each gridWidgets as widget (widget.id)}
         <section style:grid-column={`${widget.x+1} / span ${widget.w}`} style:grid-row={`${widget.y+1} / span ${widget.h}`} aria-label={widget.settings.title}>
           <WidgetView widget={withSurfacePreferences(layout,widget)} {urls} season={layout.theme.holiday || 'none'} weatherMode={mode} clock={surfaceClock(layout)} active={active && !forecastOpen} onforecast={()=>openForecast({widget:withSurfacePreferences(layout,widget)})}/>
         </section>

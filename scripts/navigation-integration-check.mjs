@@ -36,7 +36,7 @@ try{
   const page=await context.newPage(),errors=[];
   page.on('pageerror',error=>{errors.push(error.message);console.error('Browser error:',error.message);});
   page.on('console',message=>{if(message.type()==='error')console.error('Browser console:',message.text());});
-  const routeValue=async key=>key==='tab'?(new URL(page.url()).pathname.split('/')[2]||'schedule'):new URL(page.url()).searchParams.get(key);
+  const routeValue=async key=>key==='tab'?(new URL(page.url()).pathname.split('/')[2]||'layout'):new URL(page.url()).searchParams.get(key);
   await page.goto(`${origin}/editor?surface=${office.id}&tab=integrations`);
   await page.getByLabel('Email',{exact:true}).fill(owner.email);
   await page.getByLabel('Password',{exact:true}).fill(password);
@@ -170,11 +170,12 @@ try{
   rotatingLayout.presets={everyday:newPresetSettings(),forecast:newPresetSettings()};
   const rotating=await api.collection('dashboards').create({owner:owner.id,title:'Rotating',draft:rotatingLayout});
   await page.goto(`${origin}/editor/layout?surface=${rotating.id}&view=forecast`);
-  await page.getByLabel('Screen to customize',{exact:true}).waitFor();
-  assert.equal(await page.getByLabel('Screen to customize',{exact:true}).inputValue(),'forecast');
-  await page.getByLabel('Screen to customize',{exact:true}).selectOption('everyday');
+  await page.getByRole('group',{name:'Custom layouts'}).waitFor();
+  await page.getByLabel('Layout name',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Layout name',{exact:true}).inputValue(),'Forecast');
+  await page.getByRole('button',{name:'Photo clock',exact:true}).click();
   await page.waitForURL(url=>!url.searchParams.has('view'));
-  await page.goBack();await page.waitForFunction(()=>document.querySelector('select[aria-label="Screen to customize"]')?.value==='forecast');
+  await page.goBack();await page.waitForFunction(()=>document.querySelector('input[aria-label="Layout name"]')?.value==='Forecast');
   await page.goto(`${origin}/preview?surface=${office.id}`);
   await page.getByRole('link',{name:'Back to editor',exact:true}).waitFor();
   assert.equal(await page.getByRole('link',{name:'Back to editor',exact:true}).getAttribute('href'),`/editor/layout?surface=${office.id}`);

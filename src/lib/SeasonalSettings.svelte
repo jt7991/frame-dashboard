@@ -11,7 +11,7 @@
 </script>
 <details class="seasonal-settings">
   <summary>Seasonal theme · all views</summary>
-  <p>Shared by Dashboard, Photo clock and Forecast on displays using this surface. Save and publish to apply.</p>
+  <p>Shared by every widget layout and the photo screens on this surface. Save and publish to apply.</p>
   <label>Seasonal theme<select aria-label="Seasonal theme" value={selection} onchange={e=>theme.holiday=e.currentTarget.value as Layout['theme']['holiday']}><option value="none">None</option><option value="auto">Automatic · next holiday within 30 days</option>{#each holidays as holiday (holiday.id)}<option value={holiday.id}>{holiday.name}</option>{/each}</select></label>
   <p>Available themes: Halloween, Thanksgiving and Christmas. Automatic follows the frame’s local date. Photos and weather settings stay independent.</p>
   {#if theme.holiday === 'auto'}<p>Active now: <strong>{activeHoliday?.name || 'None · no holiday within 30 days'}</strong>. The frame uses its own local date.</p>{/if}

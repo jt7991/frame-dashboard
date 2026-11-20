@@ -1,6 +1,6 @@
 # Screen scheduling
 
-**Layout** edits the Dashboard and the Photo clock, Forecast and Calendar screens. Selecting a screen in Layout changes the editing preview, not display playback. Screen timing lives only in **Schedule**.
+**Layout** edits named widget layouts. Photo clock, Forecast, and Calendar are presets: adding one creates a normal layout made of widgets, and an older saved photo screen becomes that layout without dropping its settings. The display keeps the current photo rendering until those widgets are edited. Screen timing lives only in **Schedule**, and every layout can be chosen there. Deleting a layout removes it from the schedule.
 
 Each color surface has a default rule and an ordered list of time-window rules. Every rule selects one or more screens in order. One screen stays on; multiple screens loop at that rule's interval, entered in seconds (15-3600). Screen order can be changed with Earlier/Later. Photo slideshow timing remains independent of screen changes.
 

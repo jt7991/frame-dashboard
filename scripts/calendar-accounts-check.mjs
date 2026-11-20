@@ -34,7 +34,7 @@ try{
   const status=await api.send('/api/frame/calendar/status',{}),accounts=status.accounts;
   const choices=[{id:'qa-empty',label:'Existing personal calendar (QA metadata)',color:'#8465b0',connection:personal.id,legacy:true},{id:'same-calendar',label:'Shared name (QA metadata)',color:'#8465b0',connection:personal.id,legacy:true},{id:'same-calendar',label:'Shared name (QA metadata)',color:'#087f83',connection:work.id,legacy:false}];
   await page.route('**/api/frame/calendar/calendars',r=>r.fulfill({json:{calendars:choices,accounts}}));
-  await page.goto(qa.result.origin+'/editor?surface='+fixture.id+'&view=calendar');await page.getByLabel('Screen to customize').waitFor();
+  await page.goto(qa.result.origin+'/editor?surface='+fixture.id+'&view=calendar');await page.locator('.horizon[aria-label="Photo calendar"]').waitFor();
   const personalGroup=page.getByRole('region',{name:'Calendars from Personal · QA',exact:true}),workGroup=page.getByRole('region',{name:'Calendars from Work · QA',exact:true});
   await expect(personalGroup.getByRole('checkbox',{name:'Existing personal calendar (QA metadata)',exact:true})).toBeChecked();
   await personalGroup.getByRole('checkbox',{name:'Shared name (QA metadata)',exact:true}).check();await workGroup.getByRole('checkbox',{name:'Shared name (QA metadata)',exact:true}).check();

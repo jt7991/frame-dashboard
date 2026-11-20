@@ -1,13 +1,14 @@
 <script lang="ts">
   import {screenChoices,type ScreenId} from './schedule';
-  let {screens=$bindable(),label}:{screens:ScreenId[];label:string}=$props();
+  let {screens=$bindable(),label,choices=screenChoices}:{screens:ScreenId[];label:string;choices?:{id:string;label:string}[]}=$props();
   function toggle(id:ScreenId){screens=screens.includes(id)?screens.filter(s=>s!==id):[...screens,id];}
   function move(index:number,direction:number){const next=[...screens];[next[index],next[index+direction]]=[next[index+direction],next[index]];screens=next;}
+  const labelFor=(id:string)=>choices.find(screen=>screen.id===id)?.label||'Layout';
 </script>
 <fieldset>
   <legend>{label}</legend>
-  <div class="choices">{#each screenChoices as screen}<button type="button" class:chosen={screens.includes(screen.id)} aria-pressed={screens.includes(screen.id)} onclick={()=>toggle(screen.id)}>{screen.label}</button>{/each}</div>
-  {#if screens.length>1}<ol aria-label="Rotation order">{#each screens as id,index}<li><span>{index+1}. {screenChoices.find(s=>s.id===id)?.label}</span><button class="quiet" type="button" aria-label={`Move ${screenChoices.find(s=>s.id===id)?.label} earlier`} disabled={index===0} onclick={()=>move(index,-1)}>Earlier</button><button class="quiet" type="button" aria-label={`Move ${screenChoices.find(s=>s.id===id)?.label} later`} disabled={index===screens.length-1} onclick={()=>move(index,1)}>Later</button></li>{/each}</ol>{/if}
+  <div class="choices">{#each choices as screen}<button type="button" class:chosen={screens.includes(screen.id)} aria-pressed={screens.includes(screen.id)} onclick={()=>toggle(screen.id)}>{screen.label}</button>{/each}</div>
+  {#if screens.length>1}<ol aria-label="Rotation order">{#each screens as id,index}<li><span>{index+1}. {labelFor(id)}</span><button class="quiet" type="button" aria-label={`Move ${labelFor(id)} earlier`} disabled={index===0} onclick={()=>move(index,-1)}>Earlier</button><button class="quiet" type="button" aria-label={`Move ${labelFor(id)} later`} disabled={index===screens.length-1} onclick={()=>move(index,1)}>Later</button></li>{/each}</ol>{/if}
 </fieldset>
 <style>
   fieldset { border:0;padding:0;margin:0;min-width:0; } legend { padding:0;margin-bottom:8px;font-size:13px;font-weight:600; }

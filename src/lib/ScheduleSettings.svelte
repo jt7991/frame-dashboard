@@ -1,7 +1,7 @@
 <script lang="ts">
   import {onMount} from 'svelte';
   import {surfaceClock,type Layout} from './layout';
-  import {dayNames,weekDays,dayTimeline,scheduleAt,scheduleTime,scheduleProblems,screenNames,formatMinute,minutes} from './schedule';
+  import {dayNames,weekDays,dayTimeline,scheduleAt,scheduleTime,scheduleProblems,screenChoicesFor,screenNames,formatMinute,minutes} from './schedule';
   import ScreenPicker from './ScreenPicker.svelte';
   import Icon from './Icon.svelte';
   let {layout=$bindable(),oncustomize}:{layout:Layout;oncustomize:()=>void}=$props();
@@ -10,7 +10,8 @@
   const enabled=$derived(Boolean(schedule?.enabled));
   const timezone=$derived(surfaceClock(layout).timezone || 'Display local time');
   const zoneHint=$derived(surfaceClock(layout).timezone?'Uses your shared clock settings':`Preview uses ${Intl.DateTimeFormat().resolvedOptions().timeZone}; playback uses the frame’s timezone`);
-  const problems=$derived(schedule?scheduleProblems(schedule):[]);
+  const choices=$derived(screenChoicesFor(layout));
+  const problems=$derived(schedule?scheduleProblems(schedule,choices.map(choice=>choice.id)):[]);
   const segments=$derived(schedule?dayTimeline(schedule,day):[]);
   const preview=$derived(schedule&&Number.isFinite(minutes(time))?scheduleAt(schedule,day,minutes(time)):null);
   onMount(()=>{const current=scheduleTime(new Date(),surfaceClock(layout).timezone || '');day=current.day;time=`${String(Math.floor(current.minute/60)).padStart(2,'0')}:${String(current.minute%60).padStart(2,'0')}`;ready=true;});
@@ -19,7 +20,8 @@
     if(!schedule)return;
     // Start the next block at the previous one's end for quick adjacent windows.
     const start=schedule.windows.at(-1)?.end || '05:00',end=(minutes(start)+60)%1440;
-    schedule.windows.push({id:crypto.randomUUID(),days:[...weekDays],start,end:`${String(Math.floor(end/60)).padStart(2,'0')}:${String(end%60).padStart(2,'0')}`,screens:['everyday'],interval:schedule.interval});
+    const fallback=choices[0]?.id||'dashboard';
+    schedule.windows.push({id:crypto.randomUUID(),days:[...weekDays],start,end:`${String(Math.floor(end/60)).padStart(2,'0')}:${String(end%60).padStart(2,'0')}`,screens:[fallback],interval:schedule.interval});
   }
 </script>
 <section class="schedule-page">
@@ -29,13 +31,13 @@
     {#if !enabled}<p class="notice">Time windows are paused. The default rule plays all day.</p>{/if}
     <div class="schedule-grid">
       <div class="rules">
-        <section class="usual"><div class="section-heading"><div><h2>Default rule</h2><p>Used outside scheduled time blocks.</p></div></div><ScreenPicker bind:screens={schedule.rotation} label="Default screens"/>{#if schedule.rotation.length>1}<label class="pace">Loop interval (seconds)<input type="number" aria-label="Default loop interval (seconds)" min="15" max="3600" step="1" bind:value={schedule.interval}/></label>{/if}</section>
+        <section class="usual"><div class="section-heading"><div><h2>Default rule</h2><p>Used outside scheduled time blocks.</p></div></div><ScreenPicker bind:screens={schedule.rotation} label="Default screens" {choices}/>{#if schedule.rotation.length>1}<label class="pace">Loop interval (seconds)<input type="number" aria-label="Default loop interval (seconds)" min="15" max="3600" step="1" bind:value={schedule.interval}/></label>{/if}</section>
         <section class="blocks"><div class="section-heading"><div><h2>Time blocks</h2><p>Rules run in the order below. Overlaps are rejected; starts are inclusive and ends exclusive.</p></div><button onclick={add} disabled={schedule.windows.length>=32}><Icon name="plus" size={16}/> Add time block</button></div>
           {#each schedule.windows as block,index (block.id)}<section class="block" aria-label={`Time block ${index+1}`}>
             <div class="block-heading"><h3>{formatMinute(minutes(block.start))} – {formatMinute(minutes(block.end))}{#if block.end<block.start}<span>Next day</span>{/if}</h3><button class="quiet remove" onclick={()=>schedule.windows=schedule.windows.filter(w=>w.id!==block.id)} aria-label={`Remove time block ${index+1}`}><Icon name="trash" size={16}/> Remove</button></div>
             <div class="times"><label>From<input type="time" aria-label={`Block ${index+1} start`} bind:value={block.start} required/></label><label>Until<input type="time" aria-label={`Block ${index+1} end`} bind:value={block.end} required/></label></div>
             <fieldset class="days"><legend>Repeat on</legend><div>{#each weekDays as value}<button class:selected={block.days.includes(value)} aria-label={`${dayNames[value]} for block ${index+1}`} aria-pressed={block.days.includes(value)} onclick={()=>block.days=block.days.includes(value)?block.days.filter(d=>d!==value):[...block.days,value]}>{dayNames[value].slice(0,3)}</button>{/each}</div><div class="presets">{#each [{label:'Every day',days:weekDays},{label:'Weekdays',days:[1,2,3,4,5]},{label:'Weekends',days:[6,0]}] as preset}<button class="quiet" onclick={()=>block.days=[...preset.days]}>{preset.label}</button>{/each}</div></fieldset>
-            <ScreenPicker bind:screens={block.screens} label="Show these screens"/>
+            <ScreenPicker bind:screens={block.screens} label="Show these screens" {choices}/>
             {#if block.screens.length>1}<label class="pace">Loop interval (seconds)<input type="number" aria-label={`Block ${index+1} loop interval (seconds)`} min="15" max="3600" step="1" bind:value={block.interval}/></label>{/if}
             <p class="hint">{block.screens.length===1?'Shown for the entire block.':'Loops at the interval for this rule.'} {block.end<block.start?'The selected days are when this block starts.':''}</p>
           </section>{:else}<p class="empty-blocks">No time blocks. The default rule runs all day.</p>{/each}
@@ -43,8 +45,8 @@
       </div>
       <aside class="day-ahead" aria-label="Schedule preview"><h2>Schedule preview</h2><p class="zone"><Icon name="clock" size={15}/>{timezone}<span>{zoneHint}</span></p>
         <div class="preview-controls"><label>Day<select aria-label="Preview day" bind:value={day}>{#each weekDays as value}<option {value}>{dayNames[value]}</option>{/each}</select></label><label>Time<input type="time" aria-label="Preview time" bind:value={time}/></label></div>
-        {#if preview&&ready}<div class="preview-result" aria-live="polite"><span>{dayNames[day]} at {formatMinute(minutes(time))}</span><strong>{screenNames(preview.screens) || 'Choose a screen'}</strong><p>{preview.window?'Scheduled block':'Default rule'}{preview.screens.length>1?` · ${preview.interval} seconds per screen`:''}{!enabled?' · paused':''}</p></div>{/if}
-        <ol class="timeline">{#each segments as segment}<li class:override={segment.key!=='usual'}><div class="timeline-time">{formatMinute(segment.start)} <span>– {formatMinute(segment.end)}</span></div><strong>{screenNames(segment.screens) || 'Choose a screen'}</strong><span class="timeline-kind">{segment.key==='usual'?'Default rule':'Scheduled block'}</span></li>{/each}</ol>
+        {#if preview&&ready}<div class="preview-result" aria-live="polite"><span>{dayNames[day]} at {formatMinute(minutes(time))}</span><strong>{screenNames(preview.screens, choices) || 'Choose a screen'}</strong><p>{preview.window?'Scheduled block':'Default rule'}{preview.screens.length>1?` · ${preview.interval} seconds per screen`:''}{!enabled?' · paused':''}</p></div>{/if}
+        <ol class="timeline">{#each segments as segment}<li class:override={segment.key!=='usual'}><div class="timeline-time">{formatMinute(segment.start)} <span>– {formatMinute(segment.end)}</span></div><strong>{screenNames(segment.screens, choices) || 'Choose a screen'}</strong><span class="timeline-kind">{segment.key==='usual'?'Default rule':'Scheduled block'}</span></li>{/each}</ol>
         <p class="hint">Calendar and weather use the connections and shared preferences set up in Layout.</p>
       </aside>
     </div>

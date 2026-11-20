@@ -1,12 +1,15 @@
-import { photoScreenOrder, type Layout } from './layout.ts';
+import { boardsOf, photoScreenOrder, type Layout } from './layout.ts';
 
-export type ScreenId = 'dashboard' | 'everyday' | 'forecast' | 'calendar';
+export type ScreenId = string;
 export interface ScheduleWindow { id:string; days:number[]; start:string; end:string; screens:ScreenId[]; interval?:number }
 export interface ScreenSchedule { version?:2; enabled:boolean; interval:number; rotation:ScreenId[]; windows:ScheduleWindow[] }
 export const screenChoices: {id:ScreenId;label:string}[] = [
   {id:'dashboard',label:'Dashboard'}, {id:'everyday',label:'Photo clock'},
   {id:'forecast',label:'Forecast'}, {id:'calendar',label:'Calendar'},
 ];
+export function screenChoicesFor(layout:Layout): {id:string;label:string}[] {
+  return boardsOf(layout).map(board=>({id:board.id,label:board.name}));
+}
 export const dayNames = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 export const weekDays = [1,2,3,4,5,6,0];
 export function newSchedule(layout:Layout):ScreenSchedule {
@@ -48,16 +51,21 @@ export function scheduleTime(date:Date,timezone:string):{day:number;minute:numbe
   const part=(type:string)=>parts.find(p=>p.type===type)?.value || '';
   return {day:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(part('weekday')),minute:Number(part('hour'))*60+Number(part('minute'))};
 }
-export function scheduleProblems(schedule:ScreenSchedule):string[] {
+export function scheduleProblems(schedule:ScreenSchedule, allowed?:readonly string[]):string[] {
   const errors:string[]=[];
+  const known=(screens:string[])=>!allowed||screens.every(id=>allowed.includes(id));
   const validInterval=(value:number)=>Number.isInteger(value)&&value>=15&&value<=3600;
   if(!validInterval(schedule.interval))errors.push('Default rule: use a loop interval from 15 to 3600 seconds.');
   if(!schedule.rotation.length)errors.push('Choose at least one screen for the default rule.');
+  if(schedule.rotation.length>12)errors.push('Default rule: choose at most 12 screens.');
+  if(!known(schedule.rotation))errors.push('Default rule: choose a layout or photo screen.');
   for(const [i,w] of schedule.windows.entries()){
     if(!validInterval(schedule.version===2&&w.screens.length>1?w.interval as number:w.interval ?? schedule.interval))errors.push(`Block ${i+1}: use a loop interval from 15 to 3600 seconds.`);
     if(!w.days.length)errors.push(`Block ${i+1}: choose at least one day.`);
     if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(w.start)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(w.end)||w.start===w.end)errors.push(`Block ${i+1}: choose different start and end times.`);
     if(!w.screens.length)errors.push(`Block ${i+1}: choose at least one screen.`);
+    if(w.screens.length>12)errors.push(`Block ${i+1}: choose at most 12 screens.`);
+    if(!known(w.screens))errors.push(`Block ${i+1}: choose a layout or photo screen.`);
     for(let j=0;j<i;j++){
       const other=schedule.windows[j];
       const overlaps=weekDays.some(day=>[minutes(w.start),minutes(other.start),0].some(minute=>windowActive(w,day,minute)&&windowActive(other,day,minute)));
@@ -78,7 +86,7 @@ export function dayTimeline(schedule:ScreenSchedule,day:number) {
   }
   return segments;
 }
-export function screenNames(screens:ScreenId[]):string { return screens.map(id=>screenChoices.find(s=>s.id===id)?.label).join(' → '); }
+export function screenNames(screens:ScreenId[], choices:{id:string;label:string}[]=screenChoices):string { return screens.map(id=>choices.find(s=>s.id===id)?.label).join(' → '); }
 export function formatMinute(minute:number):string {
   if(!Number.isFinite(minute))return 'Choose a time';
   if(minute===1440)return 'Midnight';

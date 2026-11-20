@@ -52,18 +52,19 @@ try {
  const context=await browser.newContext({viewport:{width:1920,height:1080},timezoneId:'America/New_York'});
  const errors=[];context.on('page',page=>page.on('pageerror',e=>errors.push(e.message)));
  await context.addInitScript(data=>{if(location.protocol==='http:')localStorage.setItem('frame-editor',JSON.stringify(data));},{token:api.authStore.token,record:api.authStore.record});
- const editor=await context.newPage();await editor.goto(origin+'/editor/layout');await editor.getByLabel('Display layout').waitFor();
+ const editor=await context.newPage();await editor.goto(origin+'/editor/layout');await editor.getByRole('group',{name:'Custom layouts'}).waitFor();
  async function setDefault(screens,interval=60){
    await editor.getByRole('button',{name:'Schedule',exact:true}).click();
    await editor.getByRole('heading',{name:'Default rule',exact:true}).waitFor();
    const rule=editor.locator('.usual');
    for(const [id,label] of [['dashboard','Dashboard'],['everyday','Photo clock'],['forecast','Forecast'],['calendar','Calendar']]){
      const button=rule.getByRole('button',{name:label,exact:true});
+     if(await button.count()===0)continue;
      if((await button.getAttribute('aria-pressed')==='true')!==screens.includes(id))await button.click();
    }
    if(screens.length>1)await editor.getByLabel('Default loop interval (seconds)',{exact:true}).fill(String(interval));
    await editor.getByRole('button',{name:'Layout',exact:true}).click();
-   await editor.getByLabel('Display layout').waitFor();
+   await editor.getByRole('group',{name:'Custom layouts'}).waitFor();
  }
  await editor.locator('.widget-list button').filter({hasText:'Weather'}).click();
  await editor.getByText('Opened your existing weather settings. No duplicate added.').waitFor();
@@ -109,11 +110,11 @@ try {
  await device.clock.fastForward(299000);assert.equal(await device.locator('.forecast-overlay').count(),1,'interaction resets five-minute timeout');
  await device.clock.fastForward(2000);await device.waitForFunction(()=>!document.querySelector('.forecast-overlay'));
  assert.equal(await device.locator('.base-view').getAttribute('aria-hidden'),'false');
- await editor.getByLabel('Display layout').selectOption('horizon');
- await editor.getByLabel('Screen to customize').selectOption('forecast');
+ await editor.getByRole('button',{name:'Forecast',exact:true}).click();
  await setDefault(['forecast']);
+ await editor.getByRole('button',{name:'Forecast',exact:true}).click();
  await editor.locator('.days section').first().waitFor();
- assert.equal(await editor.locator('.widget-list').count(),0);
+ assert.equal(await editor.locator('.horizon').count(),1);
  const moveClock=editor.getByRole('button',{name:/^Move clock\./});
  await moveClock.focus();await moveClock.press('ArrowRight');
  const resizeClock=editor.getByRole('button',{name:/^Resize clock\./});
@@ -155,9 +156,10 @@ try {
  await device.waitForFunction(()=>document.querySelector('.backdrop')?.naturalWidth>0);
  await editor.setViewportSize({width:390,height:844});await editor.screenshot({path:output+'/editor-mobile.png',fullPage:true});
  assert.equal(await editor.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'mobile editor must not overflow');
- await editor.getByLabel('Screen to customize').selectOption('everyday');
+ await editor.getByRole('button',{name:'Photo clock',exact:true}).click();
  await setDefault(['everyday']);
- await editor.waitForFunction(()=>document.querySelector('select[aria-label="Screen to customize"]')?.value==='everyday');
+ await editor.getByRole('button',{name:'Photo clock',exact:true}).click();
+ await editor.locator('.horizon[aria-label="Photo clock"]').waitFor();
  assert.equal(await editor.getByLabel('Shared time format').inputValue(),'24','clock format is shared with Photo clock');
  await editor.getByRole('button',{name:'Save draft',exact:true}).click();await editor.getByText('Draft saved. Your displays are unchanged.').waitFor();
  await preview.reload();await preview.locator('.current strong').waitFor();await preview.waitForFunction(()=>document.querySelector('.backdrop')?.naturalWidth>0);
@@ -197,14 +199,14 @@ try {
  assert.equal(await preview.locator('.backdrop').getAttribute('src'),continuingPhoto);
  await preview.getByRole('button',{name:'Back to previous view'}).click();
  assert.equal(await preview.locator('.backdrop').getAttribute('src'),continuingPhoto);
- await editor.getByLabel('Screen to customize').selectOption('forecast');
+ await editor.getByRole('button',{name:'Forecast',exact:true}).click();
  await setDefault(['forecast']);
  await editor.getByRole('button',{name:'Save draft',exact:true}).click();await editor.getByText('Draft saved. Your displays are unchanged.').waitFor();
  await preview.reload();await preview.locator('.days section').first().waitFor();
  await preview.clock.fastForward(61000);assert.equal(await preview.locator('.days section').count(),3,'rotation off holds the selected screen');
  assert.equal(await preview.getByRole('button',{name:'Show Photo clock'}).count(),0,'rotation-off forecast stays free of the removed screen-switch button');
 
- await editor.getByLabel('Display layout').selectOption('grid');assert.equal(await editor.locator('.canvas .device-widget').count(),5);
+ await editor.getByRole('button',{name:'Dashboard',exact:true}).click();assert.equal(await editor.locator('.canvas .device-widget').count(),5);
  assert.deepEqual((await api.collection('dashboards').getOne(surface.id)).draft.widgets,layout.widgets);
  const paired=new PocketBase(origin);await paired.collection('devices').authWithPassword(pairing.email,pairing.password);
  assert.equal((await paired.send('/api/frame/preset-weather/forecast',{})).temperature,22);
