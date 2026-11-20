@@ -3,6 +3,9 @@ import { resolveHoliday } from './holiday-calendar.ts';
 // Historical values remain readable, but all surfaces use the one device renderer.
 export type Appearance = 'classic' | 'photo-first' | 'device';
 export type WidgetType = 'clock' | 'photos' | 'note' | 'countdown' | 'weather' | 'events' | 'calendar' | 'commute';
+export function isWidgetType(value:string): value is WidgetType {
+  return value==='clock'||value==='photos'||value==='note'||value==='countdown'||value==='weather'||value==='events'||value==='calendar'||value==='commute';
+}
 export interface DatedEvent { date: string; title: string }
 export interface Widget {
   id: string; type: WidgetType; x: number; y: number; w: number; h: number;
@@ -43,12 +46,22 @@ export interface SharedPreferences {
   weather: Widget['settings'];
   photos: Widget['settings'];
 }
+function everyWidget(layout: Layout): Widget[] {
+  const seen=new Set<string>();
+  const widgets:Widget[]=[];
+  for(const widget of [...layout.widgets, ...(layout.boards?.flatMap(board=>board.widgets)||[])]){
+    if(seen.has(widget.id))continue;
+    seen.add(widget.id);
+    widgets.push(widget);
+  }
+  return widgets;
+}
 export function surfaceCommute(layout: Layout): Widget['settings'] {
-  return layout.preferences?.commute || layout.widgets.find(widget=>widget.type==='commute')?.settings || {title:'Drive time',origin:'',destination:''};
+  return layout.preferences?.commute || everyWidget(layout).find(widget=>widget.type==='commute')?.settings || {title:'Drive time',origin:'',destination:''};
 }
 export function surfaceClock(layout: Layout): Widget['settings'] {
   return layout.preferences?.clock || layout.presets?.everyday?.clock
-    || layout.widgets.find(w=>w.type==='clock')?.settings
+    || everyWidget(layout).find(w=>w.type==='clock')?.settings
     || layout.presets?.forecast?.clock || newPresetSettings().clock;
 }
 // The first configured screen supplies the shared location. Existing background
@@ -56,10 +69,10 @@ export function surfaceClock(layout: Layout): Widget['settings'] {
 export function sharedPreferences(layout: Layout): SharedPreferences {
   if (layout.preferences) return layout.preferences;
   const presets = [layout.presets?.everyday, layout.presets?.forecast];
-  const weather = [...presets.map(p=>p?.weather), layout.widgets.find(w=>w.type==='weather')?.settings];
+  const weather = [...presets.map(p=>p?.weather), everyWidget(layout).find(w=>w.type==='weather')?.settings];
   const photos = presets.map(p=>p?.photos).filter((p):p is Widget['settings']=>Boolean(p));
   if (!photos.length) {
-    const widget = layout.widgets.find(w=>w.type==='photos');
+    const widget = everyWidget(layout).find(w=>w.type==='photos');
     if (widget) photos.push(widget.settings);
   }
   const defaults = newPresetSettings();
@@ -76,10 +89,11 @@ export function withSurfacePreferences(layout: Layout, widget: Widget): Widget {
   return widget;
 }
 export function layoutPhotoIds(layout: Layout): string[] {
-  return [...new Set([...layout.widgets.flatMap(w=>w.settings.photoIds || []),
+  return [...new Set([...everyWidget(layout).flatMap(w=>w.settings.photoIds || []),
     ...Object.values(layout.presets || {}).flatMap(p=>p.photos.photoIds || []),
     ...(layout.preferences?.photos.photoIds || [])])];
 }
+export interface Board { id:string; name:string; widgets:Widget[] }
 export interface Layout {
   version: 1;
   schedule?: import('./schedule').ScreenSchedule;
@@ -87,6 +101,57 @@ export interface Layout {
   preferences?: SharedPreferences;
   theme: { rotateScreens?: boolean; rotationInterval?: number; presentation?: 'grid' | 'horizon'; horizonView?: PresetView | 'rotate'; background: string; foreground: string; surface: string; accent: string; gap: number; radius: number; font: 'system' | 'serif' | 'rounded'; appearance?: Appearance; holiday?: HolidayId | 'none' | 'auto'; effects?: { level: 'off' | 'subtle' | 'standard'; bats?: boolean; spider?: boolean; webs?: boolean; snow?: boolean; leaves?: boolean; turkey?: boolean }; kind?: 'eink'; panel?: { width: number; height: number } };
   widgets: Widget[];
+  boards?: Board[];
+}
+export function isPhotoScreen(id:string): id is PresetView {
+  return id==='everyday'||id==='forecast'||id==='calendar';
+}
+// Old saves have only widgets[]. That grid is the Dashboard layout until the user adds another.
+export function boardsOf(layout: Layout): Board[] {
+  if(layout.theme.kind==='eink')return [];
+  if(layout.boards?.length)return layout.boards;
+  return [{id:'dashboard',name:'Dashboard',widgets:layout.widgets}];
+}
+export function materializeBoards(layout: Layout): Board[] {
+  if(layout.theme.kind==='eink')return [];
+  if(!layout.boards?.length)layout.boards=[{id:'dashboard',name:'Dashboard',widgets:layout.widgets}];
+  return layout.boards;
+}
+export function widgetsFor(layout: Layout, screen:string): Widget[] {
+  return layout.boards?.find(board=>board.id===screen)?.widgets || layout.widgets;
+}
+export function addBoard(layout: Layout, name?:string): Board | null {
+  if(layout.theme.kind==='eink')return null;
+  const boards=materializeBoards(layout);
+  if(boards.length>=8)return null;
+  const board:Board={id:crypto.randomUUID(),name:(name?.trim()||`Layout ${boards.length+1}`).slice(0,40),widgets:[]};
+  boards.push(board);
+  return board;
+}
+export function duplicateBoard(layout: Layout, id:string): Board | null {
+  const boards=materializeBoards(layout);
+  if(boards.length>=8)return null;
+  const source=boards.find(board=>board.id===id)||boards[0];
+  if(!source)return null;
+  const copy:Board={id:crypto.randomUUID(),name:`${source.name} copy`.slice(0,40),widgets:source.widgets.map(widget=>({...structuredClone(widget),id:crypto.randomUUID()}))};
+  boards.push(copy);
+  return copy;
+}
+export function removeBoard(layout: Layout, id:string): boolean {
+  if(layout.theme.kind==='eink'||boardsOf(layout).length<2)return false;
+  const boards=materializeBoards(layout);
+  const index=boards.findIndex(board=>board.id===id);
+  if(index<0)return false;
+  boards.splice(index,1);
+  layout.widgets=boards[0].widgets;
+  const fallback=boards[0].id;
+  const schedule=layout.schedule;
+  if(schedule){
+    const fix=(screens:string[])=>{const next=screens.filter(screen=>screen!==id);return next.length?next:[fallback];};
+    schedule.rotation=fix(schedule.rotation);
+    for(const window of schedule.windows)window.screens=fix(window.screens);
+  }
+  return true;
 }
 export function newWidget(type: WidgetType, x = 0, y = 0): Widget {
   return { id: crypto.randomUUID(), type, x, y, w: 4, h: type==='weather'||type==='calendar'?4:2, settings: {

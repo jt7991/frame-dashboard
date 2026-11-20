@@ -1,10 +1,12 @@
-function validateSchedule(schedule) {
+function validateSchedule(schedule, extraScreens) {
   const fail=message=>{throw new Error(message);};
   if(!schedule || typeof schedule!=='object' || Array.isArray(schedule) || Object.keys(schedule).some(k=>!['version','enabled','interval','rotation','windows'].includes(k)))fail('Invalid screen schedule.');
   if(schedule.version!==undefined&&schedule.version!==2)fail('Invalid schedule version.');
   if(typeof schedule.enabled!=='boolean')fail('Schedule must be on or off.');
   if(!Number.isInteger(schedule.interval)||schedule.interval<15||schedule.interval>3600)fail('Schedule rotation must be between 15 and 3600 seconds.');
-  const screens=value=>Array.isArray(value)&&value.length>=1&&value.length<=4&&new Set(value).size===value.length&&value.every(s=>['dashboard','everyday','forecast','calendar'].includes(s));
+  const allowed=new Set(['dashboard','everyday','forecast','calendar']);
+  if(Array.isArray(extraScreens))for(const id of extraScreens)if(typeof id==='string'&&/^[a-zA-Z0-9_-]{1,50}$/.test(id))allowed.add(id);
+  const screens=value=>Array.isArray(value)&&value.length>=1&&value.length<=12&&new Set(value).size===value.length&&value.every(s=>allowed.has(s));
   if(!screens(schedule.rotation))fail('Choose at least one unique screen for the usual rotation.');
   if(!Array.isArray(schedule.windows)||schedule.windows.length>32)fail('Use at most 32 scheduled blocks.');
   const ids=new Set(),spans=[];

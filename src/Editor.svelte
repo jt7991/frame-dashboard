@@ -10,7 +10,7 @@
   import PresetSettingsPanel from './lib/PresetSettings.svelte';
   import SharedSettings from './lib/SharedSettings.svelte';
   import ScheduleSettings from './lib/ScheduleSettings.svelte';
-  import {upgradeSchedule,scheduleProblems} from './lib/schedule';
+  import {upgradeSchedule,scheduleProblems,screenChoicesFor} from './lib/schedule';
   import Photos from './lib/Photos.svelte';
   import Icon from './lib/Icon.svelte';
   import WeatherSettings from './lib/WeatherSettings.svelte';
@@ -24,7 +24,7 @@
   import { editorLocationURL, readEditorLocation, type EditorLocation } from './lib/editor-navigation';
   import { editorPB as pb, photoUrls, errorMessage, type RecordModel } from './lib/pb';
   import EinkStage from './lib/EinkStage.svelte';
-  import { newCalendarPreset, newPresetSettings, sharedPreferences, surfaceClock, surfaceCommute, type PresetView, initialLayout, asEink, asNormal, panelOf, einkSizes, newWidget, freePosition, overlaps, layoutTextIsEink, type Layout, type WidgetType } from './lib/layout';
+  import { newCalendarPreset, newPresetSettings, sharedPreferences, surfaceClock, surfaceCommute, type PresetView, initialLayout, asEink, asNormal, panelOf, einkSizes, newWidget, freePosition, overlaps, layoutTextIsEink, boardsOf, materializeBoards, addBoard, duplicateBoard, removeBoard, type Layout, type Widget, type WidgetType } from './lib/layout';
   let { workspace }: { workspace: PageData['workspace'] } = $props();
   let user = $state(pb.authStore.record);
   let surfaces = $state<RecordModel[]>([]); let surfaceId = $state(''); let title = $state('');
@@ -43,6 +43,12 @@
     return next;
   }
   let layout = $state<Layout>(prepareLayout(initialLayout()));
+  let activeBoardId = $state('dashboard');
+  let dragType = $state<WidgetType | ''>('');
+  let ignoreShelfClick = false;
+  const boardList = $derived(boardsOf(layout));
+  const activeBoard = $derived(boardList.find(board=>board.id===activeBoardId) || boardList[0]);
+  function editingWidgets(): Widget[] { return layout.theme.kind==='eink' ? layout.widgets : (activeBoard?.widgets || layout.widgets); }
   const selectedId = $derived(route.widget);
   let photos = $state<RecordModel[]>([]); let urls = $state<Record<string,string>>({});
   let devices = $state<RecordModel[]>([]); let displaySecret = $state(''); let displayForcesSnapshot = $state(false);
@@ -51,7 +57,7 @@
   let busy = $state(false); let loading = $state(true); let message = $state(''); let error = $state('');
   const opening = $derived(loading || Boolean(navigating.to && navigating.to.url.searchParams.get('surface') !== page.url.searchParams.get('surface')));
   let saved = $state(''); let published = $state(''); let appliedLoadId = '';
-  const selected = $derived(layout.widgets.find(w=>w.id===selectedId));
+  const selected = $derived(editingWidgets().find(w=>w.id===selectedId));
   const presetEditing = $derived(route.view);
   $effect(()=>{
     if(layout.theme.presentation==='horizon'){
@@ -90,21 +96,25 @@
   ]);
   async function loadPhotos(){photos=await pb.collection('photos').getFullList();urls=await photoUrls(pb,photos);}
   function normalizeRoute(state:EditorLocation):EditorLocation {
-    return {...state,surface:surfaceId||'new',widget:layout.widgets.some(widget=>widget.id===state.widget)?state.widget:''};
+    return {...state,surface:surfaceId||'new',widget:editingWidgets().some(widget=>widget.id===state.widget)?state.widget:''};
   }
   function resetSurface(){
-    surfaceId='';title=`Surface ${surfaces.length+1}`;layout=prepareLayout(initialLayout());saved='';published='';devices=[];displaySecret='';displayForcesSnapshot=false;
+    surfaceId='';title=`Surface ${surfaces.length+1}`;layout=prepareLayout(initialLayout());activeBoardId='dashboard';saved='';published='';devices=[];displaySecret='';displayForcesSnapshot=false;
   }
+  function syncBoards(){if(layout.boards?.length)layout.widgets=layout.boards[0].widgets;}
   function setKind(event:Event){
     const select=event.currentTarget as HTMLSelectElement;
     const next=select.value==='eink'?'eink':'normal';
     if(next==='eink'&&layout.theme.kind!=='eink'){
-      const drops=layout.widgets.some(widget=>widget.type==='photos')||layout.theme.presentation==='horizon'||Boolean(layout.presets)||Boolean(layout.schedule);
-      if(drops&&!confirm('Make this an e-ink surface? Photo widgets, photo presets and screen schedules are removed.')){select.value='normal';return;}
-      layout=asEink(layout);
+      syncBoards();
+      const grids=layout.boards?.length?layout.boards.flatMap(board=>board.widgets):layout.widgets;
+      const extraBoards=(layout.boards?.length||0)>1;
+      const drops=grids.some(widget=>widget.type==='photos')||layout.theme.presentation==='horizon'||Boolean(layout.presets)||Boolean(layout.schedule)||extraBoards;
+      if(drops&&!confirm(extraBoards?'Make this an e-ink surface? Photo widgets, photo presets, custom layouts and screen schedules are removed.':'Make this an e-ink surface? Photo widgets, photo presets and screen schedules are removed.')){select.value='normal';return;}
+      layout=asEink(layout);activeBoardId='dashboard';
     }else if(next==='normal'&&layout.theme.kind==='eink'){
       if(layout.widgets.some(widget=>widget.type==='events')&&!confirm('Make this a color display? The events widget is removed.')){select.value='eink';return;}
-      layout=prepareLayout(asNormal(layout));
+      layout=prepareLayout(asNormal(layout));activeBoardId='dashboard';
     }
   }
   function setPanel(event:Event){
@@ -132,6 +142,7 @@
       if(next.record){
         if(!retainDraft){
           surfaceId=next.record.id;title=next.record.title;layout=prepareLayout(structuredClone(next.record.draft));
+          activeBoardId=boardsOf(layout)[0]?.id||'dashboard';
           saved=JSON.stringify({title,layout});
         }
         published=next.published;devices=next.devices;
@@ -167,7 +178,9 @@
   });
   async function save(){
     if(!title.trim())throw new Error('Give this surface a name first.');
-    if(layout.schedule){const problems=scheduleProblems(layout.schedule);if(problems.length)throw new Error(problems.join(' '));}
+    syncBoards();
+    if(layout.boards?.some(board=>!board.name.trim()))throw new Error('Give each layout a name.');
+    if(layout.schedule){const allowed=layout.theme.kind==='eink'?undefined:screenChoicesFor(layout).map(choice=>choice.id);const problems=scheduleProblems(layout.schedule,allowed);if(problems.length)throw new Error(problems.join(' '));}
     const household=await pb.send('/api/frame/household',{});
     const data={title:title.trim(),draft:JSON.parse(JSON.stringify(layout)),owner:household.owner};
     const record=surfaceId?await pb.collection('dashboards').update(surfaceId,data):await pb.collection('dashboards').create(data);
@@ -189,27 +202,65 @@
     await tick();
     document.querySelector('.inspector')?.scrollIntoView({block:'nearest',behavior:'instant'});
   }
-  function add(type:WidgetType){
-    const height=type==='weather'||type==='calendar'?4:2;
-    const position=freePosition(layout.widgets,4,height);
-    const existing=layout.widgets.find(widget=>widget.type===type);
+  function add(type:WidgetType, at?:{x:number;y:number}){
+    const widgets=editingWidgets();
+    const width=4,height=type==='weather'||type==='calendar'?4:2;
+    if(at){
+      const x=Math.max(0,Math.min(at.x,12-width)),y=Math.max(0,Math.min(at.y,8-height));
+      if(overlaps({id:'new',x,y,w:width,h:height},widgets)){message='That space is occupied. The widget was not added.';return;}
+      const widget=newWidget(type,x,y);widgets.push(widget);void selectWidget(widget.id);return;
+    }
+    const position=freePosition(widgets,width,height);
+    const existing=widgets.find(widget=>widget.type===type);
     if(existing && (layout.theme.presentation==='horizon' || !position)){
       message=`Opened your existing ${type} settings. No duplicate added.`;
       void selectWidget(existing.id);return;
     }
     if(!position){
-      message=`No 4 × ${height} space available. Switch to Dashboard and resize or remove a widget first.`;
+      message=`No 4 × ${height} space available. Resize or remove a widget on this layout first.`;
       window.scrollTo({top:0,behavior:'instant'});return;
     }
-    const widget=newWidget(type,position.x,position.y);layout.widgets.push(widget);
+    const widget=newWidget(type,position.x,position.y);widgets.push(widget);
     void selectWidget(widget.id);
   }
-  function removeSelected(){layout.widgets=layout.widgets.filter(w=>w.id!==selectedId);void navigate({widget:''},true);}
+  function removeSelected(){
+    const next=editingWidgets().filter(w=>w.id!==selectedId);
+    if(layout.theme.kind==='eink'||!layout.boards?.length)layout.widgets=next;
+    else{const board=layout.boards.find(item=>item.id===activeBoardId)||layout.boards[0];board.widgets=next;layout.widgets=layout.boards[0].widgets;}
+    void navigate({widget:''},true);
+  }
   function resize(key:'x'|'y'|'w'|'h',event:Event){
     if(!selected)return;const input=event.currentTarget as HTMLInputElement;const value=Number(input.value)-(key==='x'||key==='y'?1:0);
     const next={...selected,[key]:value};
-    if(!Number.isInteger(value)||next.x<0||next.y<0||next.w<1||next.h<1||next.x+next.w>12||next.y+next.h>8||overlaps(next,layout.widgets)){message='That position overlaps another widget or extends beyond the surface.';input.value=String(selected[key]+(key==='x'||key==='y'?1:0));return;}
+    if(!Number.isInteger(value)||next.x<0||next.y<0||next.w<1||next.h<1||next.x+next.w>12||next.y+next.h>8||overlaps(next,editingWidgets())){message='That position overlaps another widget or extends beyond the surface.';input.value=String(selected[key]+(key==='x'||key==='y'?1:0));return;}
     selected[key]=value;
+  }
+  function selectBoard(id:string){activeBoardId=id;void navigate({widget:''});}
+  function createBoard(){
+    const board=addBoard(layout);
+    if(!board){message='Eight layouts is the maximum.';return;}
+    activeBoardId=board.id;void navigate({widget:''});
+  }
+  function copyBoard(){
+    const board=duplicateBoard(layout, activeBoard?.id||activeBoardId);
+    if(!board){message='Eight layouts is the maximum.';return;}
+    activeBoardId=board.id;void navigate({widget:''});
+  }
+  function deleteLayout(){
+    const board=activeBoard;
+    if(!board)return;
+    if(boardList.length<2){message='Keep at least one layout.';return;}
+    if(!confirm(`Delete ${board.name}? Schedule rules that used it will switch to another layout.`))return;
+    if(!removeBoard(layout,board.id)){message='Keep at least one layout.';return;}
+    activeBoardId=layout.boards?.[0]?.id||'dashboard';
+    void navigate({widget:''});
+  }
+  function renameLayout(name:string){
+    const boards=materializeBoards(layout);
+    const board=boards.find(item=>item.id===(activeBoard?.id||activeBoardId))||boards[0];
+    if(!board)return;
+    board.name=name.slice(0,40);
+    activeBoardId=board.id;
   }
   async function newSurface(){
     if(!surfaceId){
@@ -239,8 +290,8 @@
 {#if user && surfaceId && !opening}{#key `${user.id}:${surfaceId}`}<DoorAlert {pb} {surfaceId}/>{/key}{/if}
 {#if !user}<Login />{:else}
 <div class="editor-shell">
-  <header class="topbar"><a href="/editor" class="brand" onclick={e=>{e.preventDefault();void navigate({tab:'schedule'});}}><span class="brand-mark"><Icon name="frame" size={23} /></span><span class="brand-wordmark">Frame<span>Dashboard</span></span></a><div class="surface-picker"><label class="sr-only" for="surface-picker">Choose surface</label><select id="surface-picker" value={surfaceId} onchange={async e=>{const select=e.currentTarget;await openSurface(select.value);select.value=surfaceId;}} disabled={busy||opening}>{#if !surfaceId}<option value="">New surface</option>{/if}{#each surfaces as surface}<option value={surface.id}>{surface.title}</option>{/each}</select><button class="quiet" onclick={newSurface} disabled={busy||opening} aria-label="Create surface"><Icon name="plus" size={15} /> New</button></div><span class="save-state" class:unsaved={dirty} class:published={!dirty&&!hasUnpublished}>{dirty?'Unsaved changes':hasUnpublished?'Draft · not published':'Published'}</span><div class="top-actions"><button onclick={saveDraft} disabled={busy||opening}><Icon name="save" size={16} />{busy?'Working…':'Save draft'}</button><button class="primary" onclick={publish} disabled={busy||opening}><Icon name="publish" size={16} />Publish surface</button><button class="quiet signout" onclick={logout}>Sign out</button></div></header>
-  <nav class="tabs" aria-label="Workspace"><div>{#each [['schedule','Schedule'],['layout','Layout'],['photos','Photos'],['displays','Displays'],['integrations','Integrations']] as [value,label]}<button class:active={tab===value} class:home={value==='schedule'} aria-current={tab===value?'page':undefined} onclick={()=>void navigate({tab:value as typeof tab})} disabled={busy||opening}><Icon name={value as 'layout'|'schedule'|'photos'|'displays'|'integrations'} size={16} />{label}</button>{/each}</div><span>{surfaces.length} surface{surfaces.length===1?'':'s'} · {eink?`${panel.width} × ${panel.height} e-ink`:'1920 × 1080 preview'}</span></nav>
+  <header class="topbar"><a href="/editor/layout" class="brand" onclick={e=>{e.preventDefault();void navigate({tab:'layout'});}}><span class="brand-mark"><Icon name="frame" size={23} /></span><span class="brand-wordmark">Frame<span>Dashboard</span></span></a><div class="surface-picker"><label class="sr-only" for="surface-picker">Choose surface</label><select id="surface-picker" value={surfaceId} onchange={async e=>{const select=e.currentTarget;await openSurface(select.value);select.value=surfaceId;}} disabled={busy||opening}>{#if !surfaceId}<option value="">New surface</option>{/if}{#each surfaces as surface}<option value={surface.id}>{surface.title}</option>{/each}</select><button class="quiet" onclick={newSurface} disabled={busy||opening} aria-label="Create surface"><Icon name="plus" size={15} /> New</button></div><span class="save-state" class:unsaved={dirty} class:published={!dirty&&!hasUnpublished}>{dirty?'Unsaved changes':hasUnpublished?'Draft · not published':'Published'}</span><div class="top-actions"><button onclick={saveDraft} disabled={busy||opening}><Icon name="save" size={16} />{busy?'Working…':'Save draft'}</button><button class="primary" onclick={publish} disabled={busy||opening}><Icon name="publish" size={16} />Publish surface</button><button class="quiet signout" onclick={logout}>Sign out</button></div></header>
+  <nav class="tabs" aria-label="Workspace"><div>{#each [['layout','Layout'],['schedule','Schedule'],['photos','Photos'],['displays','Displays'],['integrations','Integrations']] as [value,label]}<button class:active={tab===value} class:home={value==='layout'} aria-current={tab===value?'page':undefined} onclick={()=>void navigate({tab:value as typeof tab})} disabled={busy||opening}><Icon name={value as 'layout'|'schedule'|'photos'|'displays'|'integrations'} size={16} />{label}</button>{/each}</div><span>{surfaces.length} surface{surfaces.length===1?'':'s'} · {eink?`${panel.width} × ${panel.height} e-ink`:'1920 × 1080 preview'}</span></nav>
   {#if error}<div class="banner error" role="alert">{error}<button class="quiet" onclick={()=>error=''} aria-label="Dismiss error">Dismiss</button></div>{/if}
   {#if message}<div class="banner" role="status">{message}<button class="quiet" onclick={()=>message=''} aria-label="Dismiss message">Dismiss</button></div>{/if}
   {#if opening}<div class="loading" role="status">Opening your workspace…</div>
@@ -259,8 +310,8 @@
   </section>
   {:else}
     <div class="workspace">
-      {#if layout.theme.presentation !== 'horizon' || eink}<aside class="widget-library"><h2>{eink?'E-ink widgets':'Make room.'}</h2><p class="muted">{eink?'Built for this panel. Photos stay on color displays.':'Add something useful.'}</p><div class="widget-list">{#each catalog as item}<button onclick={()=>add(item.type)}><span class="widget-icon" class:clock={item.type==='clock'} class:photos={item.type==='photos'} class:note={item.type==='note'} class:countdown={item.type==='countdown'} class:weather={item.type==='weather'} class:events={item.type==='events'} class:commute={item.type==='commute'}><Icon name={item.type} size={21} /></span><span class="widget-copy"><span>{item.title}</span><small>{item.description}</small></span><span class="add-symbol"><Icon name="plus" size={15} /></span></button>{/each}</div><div class="library-bottom"><Icon name="pointer" size={22} />{#if eink}<strong>What you see is the panel.</strong><p>Drag widgets to move them. Drag the edges or corner to resize.</p><p>Column, row, and size are also in the settings. This is the same drawing the display uses.</p>{:else}<strong>A canvas for everyday.</strong><p>Drag widgets to move them. Drag the edges or corner to resize.</p><p>Use the inspector for precise sizes, or focus a resize handle and use the arrow keys.</p>{/if}</div></aside>{:else}<aside class="widget-library"><h2>View settings</h2><p class="muted">Customize Photo clock, Forecast and Calendar. Every screen shares the clock settings and a continuous photo slideshow.</p><p class="hint">Choose Dashboard to edit your widget layout. Its widget layout is kept separately.</p></aside>{/if}
-      <main class="canvas-workspace"><div class="canvas-heading"><div><label class="sr-only" for="surface-title">Surface name</label><input id="surface-title" class="title-input" maxlength="100" bind:value={title} /><p>{hasUnpublished?'Unpublished draft.':'This is the published layout for this surface.'}</p></div><button class="quiet" class:pressed={inspector==='theme'} onclick={()=>{if(layout.theme.presentation==='horizon')document.querySelector('.inspector')?.scrollIntoView({block:'start',behavior:'instant'});else void navigate({inspector:inspector==='theme'?'widget':'theme'});}}><Icon name="style" size={16} />{layout.theme.presentation==='horizon'?'View settings':'Surface style'}</button></div><div class="preset-picker"><label>Surface type<select aria-label="Surface type" value={eink?'eink':'normal'} onchange={setKind}><option value="normal">Color display</option><option value="eink">E-ink panel</option></select></label>{#if eink}<label>Panel size<select aria-label="E-ink panel size" value="{panel.width}x{panel.height}" onchange={setPanel}>{#each einkSizes as size}<option value="{size.width}x{size.height}">{size.width} × {size.height}</option>{/each}</select></label><p class="hint">The preview and the paired display use this size. Drag a widget to move it, or click it to edit.</p>{:else}<label>Display layout<select aria-label="Display layout" value={layout.theme.presentation==='horizon'?'horizon':'grid'} onchange={event=>{layout.theme.presentation=event.currentTarget.value as 'grid'|'horizon';}}><option value="grid">Dashboard · widget layout</option><option value="horizon">Photo screens</option></select></label>{#if layout.theme.presentation==='horizon'}<label>Screen to customize<select aria-label="Screen to customize" value={editingView} onchange={event=>{layout.theme.horizonView=event.currentTarget.value as PresetView;void navigate({view:event.currentTarget.value as PresetView});}}><option value="everyday">Photo clock · today’s weather</option><option value="forecast">Forecast · next three days</option><option value="calendar">Calendar · over your photos</option></select></label><p class="hint">Edit each screen here. Schedule chooses which screens play and when. The photo slideshow keeps playing throughout.</p>{:else}<p class="hint">Arrange widgets on the dashboard, or choose Photo screens to customize the clock, forecast and calendar.</p>{/if}<button onclick={()=>void navigate({tab:'schedule'})}><Icon name="schedule" size={16}/>Edit screen schedule</button>{/if}</div>{#if eink}<div class="eink-fit" bind:clientWidth={einkWidth} style:height="{Math.ceil(panel.height * einkScale)}px"><div class="eink-scale" style:width="{panel.width}px" style:height="{panel.height}px" style:transform="scale({einkScale})"><EinkStage {layout} mode="editor" embedded width={panel.width} height={panel.height} label="E-ink preview" selected={selectedId} onselect={id=>{void navigate({widget:id,inspector:'widget'});}} onmessage={text=>message=text} /></div></div>{:else if layout.theme.presentation === 'horizon'}<Horizon {layout} {urls} mode="editor" preview forcedView={editingView} onposition={(view,region,position)=>{const preset=layout.presets?.[view];if(preset){preset.positions??={};preset.positions[region]=position;}}}/><div class="preset-sources"><button onclick={()=>document.querySelector('.inspector')?.scrollIntoView({block:'start',behavior:'instant'})}>Edit this view’s settings</button></div><p class="hint">Drag the clock or weather to move it; drag a corner to resize. The calendar uses a fixed layout for readability. Choose left or right alignment in View settings. Arrow keys also work; Escape cancels a drag. Each view keeps its own layout.</p>{:else}<Canvas bind:layout bind:selected={()=>selectedId,value=>{void navigate({widget:value,inspector:'widget'});}} {urls} onmessage={m=>message=m} />{/if}<div class="canvas-footer"><span>{eink ? `${panel.width} × ${panel.height} e-ink panel` : layout.theme.presentation === 'horizon' ? 'Photo horizon · distance-reading preset' : '12 columns × 8 rows'}</span>{#if surfaceId&&!dirty}<a href={`/preview?surface=${encodeURIComponent(surfaceId)}`} target="_blank" rel="noreferrer">Open full-screen preview</a>{:else}<span>Save draft for full-screen preview</span>{/if}</div><div class="publish-note"><span class="status-dot" aria-hidden="true"></span><p>{hasUnpublished?'Changes stay here until you publish.':'Published layout · ready for paired displays.'}</p></div></main>
+      {#if layout.theme.presentation !== 'horizon' || eink}<aside class="widget-library"><h2>{eink?'E-ink widgets':'Make room.'}</h2><p class="muted">{eink?'Built for this panel. Photos stay on color displays.':'Add something useful.'}</p><div class="widget-list">{#each catalog as item}<button class:dragging={dragType===item.type} draggable="true" onclick={()=>{if(ignoreShelfClick){ignoreShelfClick=false;return;}add(item.type);}} ondragstart={event=>{ignoreShelfClick=true;dragType=item.type;event.dataTransfer?.setData('text/plain',item.type);if(event.dataTransfer)event.dataTransfer.effectAllowed='copy';}} ondragend={()=>{dragType='';setTimeout(()=>{ignoreShelfClick=false;},0);}}><span class="widget-icon" class:clock={item.type==='clock'} class:photos={item.type==='photos'} class:note={item.type==='note'} class:countdown={item.type==='countdown'} class:weather={item.type==='weather'} class:events={item.type==='events'} class:commute={item.type==='commute'}><Icon name={item.type} size={21} /></span><span class="widget-copy"><span>{item.title}</span><small>{item.description}</small></span><span class="add-symbol"><Icon name="plus" size={15} /></span></button>{/each}</div><div class="library-bottom"><Icon name="pointer" size={22} />{#if eink}<strong>What you see is the panel.</strong><p>Drag widgets to move them. Drag the edges or corner to resize.</p><p>Column, row, and size are also in the settings. This is the same drawing the display uses.</p>{:else}<strong>A canvas for everyday.</strong><p>Drag a widget from this list onto the canvas, or click it to add it. On the canvas, drag to move and use an edge to resize.</p><p>Use the inspector for precise sizes, or focus a resize handle and use the arrow keys.</p>{/if}</div></aside>{:else}<aside class="widget-library"><h2>View settings</h2><p class="muted">Customize Photo clock, Forecast and Calendar. Every screen shares the clock settings and a continuous photo slideshow.</p><p class="hint">Choose Dashboard to edit custom widget layouts. Each one keeps its own widgets. Photo screens stay here.</p></aside>{/if}
+      <main class="canvas-workspace"><div class="canvas-heading"><div><label class="sr-only" for="surface-title">Surface name</label><input id="surface-title" class="title-input" maxlength="100" bind:value={title} /><p>{hasUnpublished?'Unpublished draft.':'This is the published layout for this surface.'}</p></div><button class="quiet" class:pressed={inspector==='theme'} onclick={()=>{if(layout.theme.presentation==='horizon')document.querySelector('.inspector')?.scrollIntoView({block:'start',behavior:'instant'});else void navigate({inspector:inspector==='theme'?'widget':'theme'});}}><Icon name="style" size={16} />{layout.theme.presentation==='horizon'?'View settings':'Surface style'}</button></div><div class="preset-picker"><label>Surface type<select aria-label="Surface type" value={eink?'eink':'normal'} onchange={setKind}><option value="normal">Color display</option><option value="eink">E-ink panel</option></select></label>{#if eink}<label>Panel size<select aria-label="E-ink panel size" value="{panel.width}x{panel.height}" onchange={setPanel}>{#each einkSizes as size}<option value="{size.width}x{size.height}">{size.width} × {size.height}</option>{/each}</select></label><p class="hint">The preview and the paired display use this size. Drag a widget to move it, or click it to edit.</p>{:else}<label>Display layout<select aria-label="Display layout" value={layout.theme.presentation==='horizon'?'horizon':'grid'} onchange={event=>{layout.theme.presentation=event.currentTarget.value as 'grid'|'horizon';}}><option value="grid">Dashboard · widget layout</option><option value="horizon">Photo screens</option></select></label>{#if layout.theme.presentation==='horizon'}<label>Screen to customize<select aria-label="Screen to customize" value={editingView} onchange={event=>{layout.theme.horizonView=event.currentTarget.value as PresetView;void navigate({view:event.currentTarget.value as PresetView});}}><option value="everyday">Photo clock · today’s weather</option><option value="forecast">Forecast · next three days</option><option value="calendar">Calendar · over your photos</option></select></label><p class="hint">Edit each screen here. Schedule chooses which screens play and when. The photo slideshow keeps playing throughout.</p>{:else}<p class="hint">Each layout has its own widgets. Drag one from the shelf or click to add it. Photo screens stay separate.</p>{/if}<button onclick={()=>void navigate({tab:'schedule'})}><Icon name="schedule" size={16}/>Edit screen schedule</button>{/if}</div>{#if eink}<div class="eink-fit" bind:clientWidth={einkWidth} style:height="{Math.ceil(panel.height * einkScale)}px"><div class="eink-scale" style:width="{panel.width}px" style:height="{panel.height}px" style:transform="scale({einkScale})"><EinkStage {layout} mode="editor" embedded width={panel.width} height={panel.height} label="E-ink preview" selected={selectedId} onselect={id=>{void navigate({widget:id,inspector:'widget'});}} onmessage={text=>message=text} /></div></div>{:else if layout.theme.presentation === 'horizon'}<Horizon {layout} {urls} mode="editor" preview forcedView={editingView} onposition={(view,region,position)=>{const preset=layout.presets?.[view];if(preset){preset.positions??={};preset.positions[region]=position;}}}/><div class="preset-sources"><button onclick={()=>document.querySelector('.inspector')?.scrollIntoView({block:'start',behavior:'instant'})}>Edit this view’s settings</button></div><p class="hint">Drag the clock or weather to move it; drag a corner to resize. The calendar uses a fixed layout for readability. Choose left or right alignment in View settings. Arrow keys also work; Escape cancels a drag. Each view keeps its own layout.</p>{:else}<div class="layout-bar"><div class="layout-list" role="group" aria-label="Custom layouts">{#each boardList as board (board.id)}<button type="button" class:chosen={board.id===activeBoard?.id} aria-pressed={board.id===activeBoard?.id} onclick={()=>selectBoard(board.id)}>{board.name}</button>{/each}<button type="button" class="quiet" onclick={createBoard} disabled={boardList.length>=8}><Icon name="plus" size={14}/> Add layout</button></div>{#if activeBoard}<div class="layout-actions"><label>Layout name<input aria-label="Layout name" maxlength="40" value={activeBoard.name} oninput={event=>renameLayout(event.currentTarget.value)} /></label><button type="button" class="quiet" onclick={copyBoard}>Duplicate</button><button type="button" class="quiet" onclick={deleteLayout} disabled={boardList.length<2}>Delete</button></div>{/if}</div><Canvas bind:layout widgets={editingWidgets()} bind:selected={()=>selectedId,value=>{void navigate({widget:value,inspector:'widget'});}} {urls} onmessage={m=>message=m} {dragType} ondrop={(type,x,y)=>add(type,{x,y})} />{/if}<div class="canvas-footer"><span>{eink ? `${panel.width} × ${panel.height} e-ink panel` : layout.theme.presentation === 'horizon' ? 'Photo horizon · distance-reading preset' : `${activeBoard?.name || 'Dashboard'} · 12 columns × 8 rows`}</span>{#if surfaceId&&!dirty}<a href={`/preview?surface=${encodeURIComponent(surfaceId)}`} target="_blank" rel="noreferrer">Open full-screen preview</a>{:else}<span>Save draft for full-screen preview</span>{/if}</div><div class="publish-note"><span class="status-dot" aria-hidden="true"></span><p>{hasUnpublished?'Changes stay here until you publish.':'Published layout · ready for paired displays.'}</p></div></main>
       <aside class="inspector"><div class="inspector-heading"><h2>{layout.theme.presentation==='horizon' ? 'View settings' : inspector==='theme'?'Surface style':'Widget settings'}</h2>{#if layout.theme.presentation!=='horizon'&&selected&&inspector==='widget'}<span>{selected.type==='commute'?'Drive time':selected.type}</span>{/if}</div>
         {#if !eink}<SeasonalSettings bind:theme={layout.theme}/>{/if}
         {#if eink && inspector==='theme'}
@@ -296,6 +347,13 @@
   .eink-fit { width:100%; overflow:hidden; background:#d7d2c8; }
   .eink-scale { transform-origin:top left; }
   .preset-picker { display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap; }
+  .layout-bar { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:12px 16px; margin:0 0 16px; }
+  .layout-list { display:flex; flex-wrap:wrap; gap:8px; }
+  .layout-list button.chosen { background:var(--accent-soft); border-color:var(--accent); color:#066f75; }
+  .layout-actions { display:flex; flex-wrap:wrap; align-items:end; gap:8px; }
+  .layout-actions label { display:grid; gap:6px; font-size:12px; }
+  .layout-actions input { width:min(220px,70vw); }
+  .widget-list button.dragging { border-color:var(--accent); background:var(--accent-soft); }
   .preset-picker label { display:grid;gap:8px;font-size:13px; }
   .preset-sources { display:flex;gap:8px;flex-wrap:wrap;margin:16px 0; }
   .editor-shell { min-height:100vh; }

@@ -16,10 +16,6 @@ function validateLayout(layout) {
     if (!panel || typeof panel !== 'object' || Array.isArray(panel) || !Number.isInteger(panel.width) || !Number.isInteger(panel.height) || panel.width < 240 || panel.width > 4096 || panel.height < 240 || panel.height > 4096) fail('Choose a valid e-ink panel size.');
   }
   const eink = layout.theme.kind === 'eink';
-  if (layout.schedule !== undefined) {
-    if(eink) fail('Screen schedules are available on color displays only.');
-    require('./schedule.js').validateSchedule(layout.schedule);
-  }
   if (eink && layout.theme.presentation === 'horizon') fail('E-ink surfaces use the panel grid.');
   if (eink && layout.presets !== undefined) fail('E-ink surfaces do not use photo presets.');
   // Retired IDs round-trip old saved data, but are no longer offered, rendered
@@ -85,6 +81,27 @@ function validateLayout(layout) {
   for (let i = 0; i < layout.widgets.length; i++) for (let j = i + 1; j < layout.widgets.length; j++) {
     const a = layout.widgets[i], b = layout.widgets[j];
     if (a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y) fail('Widgets overlap. Move or resize them before publishing.');
+  }
+  if (layout.boards !== undefined) {
+    if (eink) fail('E-ink surfaces use a single panel layout.');
+    if (!Array.isArray(layout.boards) || layout.boards.length < 1 || layout.boards.length > 8) fail('Use between 1 and 8 layouts.');
+    const seen = {};
+    for (const board of layout.boards) {
+      if (!board || typeof board !== 'object' || Array.isArray(board) || Object.keys(board).some(key => !['id','name','widgets'].includes(key))) fail('Invalid layout.');
+      if (typeof board.id !== 'string' || !/^[a-zA-Z0-9_-]{1,50}$/.test(board.id) || seen[board.id] || ['everyday','forecast','calendar'].includes(board.id)) fail('Layout identifiers must be unique.');
+      seen[board.id] = true;
+      if (typeof board.name !== 'string' || !board.name.trim() || board.name.length > 40 || /[\u0000-\u001f]/.test(board.name)) fail('Layout names must be 1–40 characters.');
+      if (!Array.isArray(board.widgets)) fail('Each layout needs a widget grid.');
+      if (JSON.stringify(board.widgets) === JSON.stringify(layout.widgets)) continue;
+      const nested = validateLayout({version:1, theme:layout.theme, widgets:board.widgets});
+      for (const id of nested) if (!photoIds.includes(id)) photoIds.push(id);
+    }
+    if (JSON.stringify(layout.boards[0].widgets) !== JSON.stringify(layout.widgets)) fail('The first layout must match the saved dashboard grid.');
+  }
+  if (layout.schedule !== undefined) {
+    if(eink) fail('Screen schedules are available on color displays only.');
+    const extra = Array.isArray(layout.boards) ? layout.boards.map(board => board && board.id) : [];
+    require('./schedule.js').validateSchedule(layout.schedule, extra);
   }
   if (layout.presets !== undefined) {
     if (!layout.presets || typeof layout.presets !== 'object' || Array.isArray(layout.presets) || Object.keys(layout.presets).some(key=>!['everyday','forecast','calendar'].includes(key))) fail('Invalid preset views.');

@@ -36,7 +36,7 @@ try{
   const page=await context.newPage(),errors=[];
   page.on('pageerror',error=>{errors.push(error.message);console.error('Browser error:',error.message);});
   page.on('console',message=>{if(message.type()==='error')console.error('Browser console:',message.text());});
-  const routeValue=async key=>key==='tab'?(new URL(page.url()).pathname.split('/')[2]||'schedule'):new URL(page.url()).searchParams.get(key);
+  const routeValue=async key=>key==='tab'?(new URL(page.url()).pathname.split('/')[2]||'layout'):new URL(page.url()).searchParams.get(key);
   await page.goto(`${origin}/editor?surface=${office.id}&tab=integrations`);
   await page.getByLabel('Email',{exact:true}).fill(owner.email);
   await page.getByLabel('Password',{exact:true}).fill(password);

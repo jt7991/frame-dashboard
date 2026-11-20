@@ -38,13 +38,15 @@ try{
   await page.getByLabel('Email',{exact:true}).fill(owner.email);
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await page.getByRole('button',{name:'Schedule',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Layout',exact:true}).waitFor();
   if(!baseline){
-    await page.getByRole('heading',{name:'Screen schedule',exact:true}).waitFor();
-    assert.equal(await page.locator('nav[aria-label="Workspace"] button').first().innerText(),'Schedule');
-    assert.equal(await page.getByRole('button',{name:'Schedule',exact:true}).getAttribute('aria-current'),'page');
+    await page.getByRole('group',{name:'Custom layouts'}).waitFor();
+    assert.equal(new URL(page.url()).pathname,'/editor/layout');
+    assert.equal(await page.locator('nav[aria-label="Workspace"] button').first().innerText(),'Layout');
+    assert.equal(await page.getByRole('button',{name:'Layout',exact:true}).getAttribute('aria-current'),'page');
     const draft=(await api.collection('dashboards').getOne(kitchen.id)).draft;
     assert.equal(draft.schedule,undefined,'landing must not enable or create a schedule');
+    assert.equal(draft.boards,undefined,'opening Layout must not rewrite a saved grid');
   }
   for(const [width,height,label] of [[1440,1000,'desktop'],[390,844,'mobile']]){
     await page.setViewportSize({width,height});

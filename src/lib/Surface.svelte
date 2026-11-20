@@ -3,7 +3,7 @@
   import Horizon from './Horizon.svelte';
   import WidgetView from './Widget.svelte';
   import SeasonalEffects from './SeasonalEffects.svelte';
-  import { themeStyle, withSurfacePreferences, surfaceClock, type Layout, type PresetView } from './layout';
+  import { themeStyle, withSurfacePreferences, surfaceClock, widgetsFor, isPhotoScreen, type Layout } from './layout';
   import {scheduleFor,scheduleAt,scheduleTime} from './schedule';
   import EinkStage from './EinkStage.svelte';
   import { einkFrame, einkStageSize } from './eink';
@@ -24,7 +24,9 @@
   });
   const playbackKey=$derived(playback?JSON.stringify({key:playback.key,screens:playback.screens,interval:playback.interval}):'');
   const scheduledScreen=$derived(playback?.screens[screenIndex % playback.screens.length]);
-  const horizon=$derived(scheduled ? scheduledScreen!=='dashboard' : layout.theme.presentation==='horizon');
+  const photoScreen=$derived(Boolean(scheduledScreen && isPhotoScreen(scheduledScreen)));
+  const horizon=$derived(scheduled ? photoScreen : layout.theme.presentation==='horizon');
+  const gridWidgets=$derived(widgetsFor(layout, scheduled && scheduledScreen && !photoScreen ? scheduledScreen : 'dashboard'));
   $effect(()=>{
     if(!scheduled)return;
     now=new Date();
@@ -74,10 +76,10 @@
 {:else}
 <div class="base-view" class:covered={forecastOpen && !horizon} inert={forecastOpen && !horizon} aria-hidden={forecastOpen && !horizon}>
   {#if horizon}
-    <main class="horizon-display" class:forecast-overlay={forecastOpen} aria-label={forecastOpen?'Forecast':label}><Horizon {layout} {urls} {mode} {active} paused={forecastOpen} forcedView={forecastOpen?'forecast':scheduled?scheduledScreen as PresetView:undefined} weatherSource={forecastSource || undefined} onback={forecastOpen?back:undefined} onforecast={(widget,preset)=>openForecast({widget,preset})}/></main>
+    <main class="horizon-display" class:forecast-overlay={forecastOpen} aria-label={forecastOpen?'Forecast':label}><Horizon {layout} {urls} {mode} {active} paused={forecastOpen} forcedView={forecastOpen?'forecast':scheduled && scheduledScreen && isPhotoScreen(scheduledScreen)?scheduledScreen:undefined} weatherSource={forecastSource || undefined} onback={forecastOpen?back:undefined} onforecast={(widget,preset)=>openForecast({widget,preset})}/></main>
   {:else}
     <main class="display" style={themeStyle(layout)} aria-label={label}>
-      {#each layout.widgets as widget (widget.id)}
+      {#each gridWidgets as widget (widget.id)}
         <section style:grid-column={`${widget.x+1} / span ${widget.w}`} style:grid-row={`${widget.y+1} / span ${widget.h}`} aria-label={widget.settings.title}>
           <WidgetView widget={withSurfacePreferences(layout,widget)} {urls} season={layout.theme.holiday || 'none'} weatherMode={mode} clock={surfaceClock(layout)} active={active && !forecastOpen} onforecast={()=>openForecast({widget:withSurfacePreferences(layout,widget)})}/>
         </section>
