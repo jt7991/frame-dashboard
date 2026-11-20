@@ -59,6 +59,7 @@ try{
 
   await page.getByLabel('Layout name',{exact:true}).fill('No drive time');
   await page.getByRole('button',{name:'Add layout',exact:true}).click();
+  await page.getByRole('menuitem',{name:'Blank',exact:true}).click();
   await page.getByLabel('Layout name',{exact:true}).fill('With drive time');
   await page.getByRole('button',{name:'With drive time',exact:true}).waitFor();
   const canvas=page.locator('.canvas');
@@ -78,6 +79,12 @@ try{
   await page.getByRole('button',{name:'Select Note',exact:true}).waitFor();
   assert.match(await page.locator('.canvas-widget').nth(1).getAttribute('style'),/grid-area:\s*1\s*\/\s*1\s*\//,'clicking the shelf still adds a widget');
   await shot(page,'layouts-two-custom.png');
+  assert.equal(await page.getByRole('group',{name:'Custom layouts'}).getByRole('button',{name:/^Add /}).count(),0,'layout tabs do not include add actions');
+  await page.getByRole('button',{name:'Add layout',exact:true}).click();
+  await page.getByRole('menu',{name:'Add layout'}).waitFor();
+  await shot(page,'add-layout-menu.png');
+  await page.keyboard.press('Escape');
+  await page.getByRole('menu',{name:'Add layout'}).waitFor({state:'hidden'});
   await page.getByRole('button',{name:'No drive time',exact:true}).click();
   await page.getByRole('button',{name:'Select Time & date',exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Select Drive time',exact:true}).count(),0);
