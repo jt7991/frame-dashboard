@@ -96,7 +96,7 @@
 <div class="canvas" bind:this={canvas!} bind:clientWidth={canvasWidth} style={themeStyle(layout)} style:gap={`${layout.theme.gap * canvasWidth / 1920}px`} style:padding={`${layout.theme.gap * 2.25 * canvasWidth / 1920}px`} role="group" aria-label="Surface layout preview" ondragover={dragOver} ondragleave={dragLeave} ondrop={dropWidget}>
   {#each widgets as widget (widget.id)}
     {@const position = interaction?.id === widget.id && ghost ? ghost : widget}
-    <div class="canvas-widget" class:selected={selected === widget.id} class:manipulating={interaction?.id === widget.id} class:invalid={interaction?.id === widget.id && invalid} style:grid-column={`${position.x+1} / span ${position.w}`} style:grid-row={`${position.y+1} / span ${position.h}`} style:--screen-radius={`${layout.theme.radius * canvasWidth / 1920}px`}>
+    <div class="canvas-widget" class:backdrop={widget.backdrop} class:selected={selected === widget.id} class:manipulating={interaction?.id === widget.id} class:invalid={interaction?.id === widget.id && invalid} style:grid-column={`${position.x+1} / span ${position.w}`} style:grid-row={`${position.y+1} / span ${position.h}`} style:--screen-radius={`${layout.theme.radius * canvasWidth / 1920}px`}>
       <button type="button" class="move-widget" aria-label={`Select ${widget.settings.title}`} aria-pressed={selected === widget.id} onpointerdown={e=>begin(e,widget.id)} onclick={()=>selected=widget.id} ondragstart={e=>e.preventDefault()}>
         <WidgetView widget={withSurfacePreferences(layout,widget)} {urls} season={layout.theme.holiday || 'none'} weatherMode="editor" preview />
       </button>
@@ -113,7 +113,8 @@
 </div>
 <style>
   .canvas { position:relative; container-type:inline-size; aspect-ratio:16/9; display:grid; grid-template-columns:repeat(12,minmax(0,1fr)); grid-template-rows:repeat(8,minmax(0,1fr)); gap:calc(var(--screen-gap)*.55); padding:calc(var(--screen-gap)*.55); width:100%; background:var(--screen-bg); box-shadow:0 18px 44px #1737461c,0 3px 8px #17374612; border:1px solid #17374626; }
-  .canvas-widget { container-type:size; min-width:0; min-height:0; position:relative; border-radius:var(--screen-radius); outline:2px solid transparent; outline-offset:2px; }
+  .canvas-widget { container-type:size; min-width:0; min-height:0; position:relative; border-radius:var(--screen-radius); outline:2px solid transparent; outline-offset:2px; z-index:1; }
+  .canvas-widget.backdrop { z-index:0; }
   .move-widget { display:block; width:100%; height:100%; min-height:0; padding:0; margin:0; border:0; border-radius:inherit; cursor:grab; overflow:hidden; background:transparent; text-align:left; touch-action:none; user-select:none; -webkit-user-select:none; }
   .move-widget :global(.widget-content) { pointer-events:none; }
   .canvas-widget:hover { outline-color:#6aaca9; }

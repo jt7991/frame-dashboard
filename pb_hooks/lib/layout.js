@@ -47,9 +47,22 @@ function validateLayout(layout) {
     if (s.holiday !== undefined && !seasons.includes(s.holiday)) fail('Choose a valid holiday theme.');
     if (s.holidayArtwork !== undefined && typeof s.holidayArtwork !== 'boolean') fail('Holiday artwork must be on or off.');
     if (typeof s.title !== 'string' || s.title.length > 100) fail('Widget titles must be under 100 characters.');
+    if (w.backdrop !== undefined && w.backdrop !== true) fail('A photo background must sit behind the other widgets.');
+    if (w.backdrop && w.type !== 'photos') fail('Only a photo widget can be a background.');
+    if (w.overlay !== undefined) {
+      const position = w.overlay;
+      if (!position || typeof position !== 'object' || Array.isArray(position) || Object.keys(position).some(key => !['x','y','scale','align'].includes(key)) || !['x','y'].every(key => typeof position[key]==='number' && Number.isFinite(position[key]) && Math.abs(position[key])<=100)) fail('Invalid overlay position.');
+      if (position.scale !== undefined && (typeof position.scale !== 'number' || !Number.isFinite(position.scale) || position.scale<.35 || position.scale>2)) fail('Invalid overlay scale.');
+      if (position.align !== undefined && !['left','right'].includes(position.align)) fail('Invalid overlay alignment.');
+    }
     if (w.type === 'clock') {
       if (typeof s.timezone !== 'string' || s.timezone.length > 80) fail('Invalid timezone.');
       if (!['12', '24'].includes(s.format)) fail('Choose 12 or 24 hour time.');
+      if (s.showNextEvent !== undefined && typeof s.showNextEvent !== 'boolean') fail('Next event must be on or off.');
+      if (s.nextOverlay !== undefined) {
+        const position = s.nextOverlay;
+        if (!position || typeof position !== 'object' || Array.isArray(position) || Object.keys(position).some(key => !['x','y','scale','align'].includes(key)) || !['x','y'].every(key => typeof position[key]==='number' && Number.isFinite(position[key]) && Math.abs(position[key])<=100)) fail('Invalid overlay position.');
+      }
     }
     if(w.type==='weather') {
       if(!['celsius','fahrenheit'].includes(s.unit))fail('Choose Celsius or Fahrenheit.');
@@ -78,25 +91,30 @@ function validateLayout(layout) {
       for (const id of s.photoIds) if (!photoIds.includes(id)) photoIds.push(id);
     }
   }
-  for (let i = 0; i < layout.widgets.length; i++) for (let j = i + 1; j < layout.widgets.length; j++) {
-    const a = layout.widgets[i], b = layout.widgets[j];
+  const blocking = layout.widgets.filter(widget => !widget.backdrop);
+  for (let i = 0; i < blocking.length; i++) for (let j = i + 1; j < blocking.length; j++) {
+    const a = blocking[i], b = blocking[j];
     if (a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y) fail('Widgets overlap. Move or resize them before publishing.');
   }
   if (layout.boards !== undefined) {
     if (eink) fail('E-ink surfaces use a single panel layout.');
-    if (!Array.isArray(layout.boards) || layout.boards.length < 1 || layout.boards.length > 8) fail('Use between 1 and 8 layouts.');
+    if (!Array.isArray(layout.boards) || layout.boards.length < 1 || layout.boards.length > 12) fail('Use between 1 and 12 layouts.');
     const seen = {};
     for (const board of layout.boards) {
-      if (!board || typeof board !== 'object' || Array.isArray(board) || Object.keys(board).some(key => !['id','name','widgets'].includes(key))) fail('Invalid layout.');
-      if (typeof board.id !== 'string' || !/^[a-zA-Z0-9_-]{1,50}$/.test(board.id) || seen[board.id] || ['everyday','forecast','calendar'].includes(board.id)) fail('Layout identifiers must be unique.');
+      if (!board || typeof board !== 'object' || Array.isArray(board) || Object.keys(board).some(key => !['id','name','widgets','face','preset'].includes(key))) fail('Invalid layout.');
+      if (typeof board.id !== 'string' || !/^[a-zA-Z0-9_-]{1,50}$/.test(board.id) || seen[board.id]) fail('Layout identifiers must be unique.');
       seen[board.id] = true;
+      if (board.face !== undefined && !['everyday','forecast','calendar'].includes(board.face)) fail('Choose a valid preset.');
       if (typeof board.name !== 'string' || !board.name.trim() || board.name.length > 40 || /[\u0000-\u001f]/.test(board.name)) fail('Layout names must be 1–40 characters.');
       if (!Array.isArray(board.widgets)) fail('Each layout needs a widget grid.');
+      if (board.preset !== undefined) {
+        const presetIds = validateLayout({version:1, theme:{...layout.theme, kind:undefined}, widgets:[{id:'preset-anchor',type:'note',x:0,y:0,w:1,h:1,settings:{title:'Note',text:''}}], presets:{[board.face || 'everyday']: board.preset}});
+        for (const id of presetIds) if (!photoIds.includes(id)) photoIds.push(id);
+      }
       if (JSON.stringify(board.widgets) === JSON.stringify(layout.widgets)) continue;
       const nested = validateLayout({version:1, theme:layout.theme, widgets:board.widgets});
       for (const id of nested) if (!photoIds.includes(id)) photoIds.push(id);
     }
-    if (JSON.stringify(layout.boards[0].widgets) !== JSON.stringify(layout.widgets)) fail('The first layout must match the saved dashboard grid.');
   }
   if (layout.schedule !== undefined) {
     if(eink) fail('Screen schedules are available on color displays only.');

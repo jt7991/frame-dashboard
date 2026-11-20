@@ -170,11 +170,12 @@ try{
   rotatingLayout.presets={everyday:newPresetSettings(),forecast:newPresetSettings()};
   const rotating=await api.collection('dashboards').create({owner:owner.id,title:'Rotating',draft:rotatingLayout});
   await page.goto(`${origin}/editor/layout?surface=${rotating.id}&view=forecast`);
-  await page.getByLabel('Screen to customize',{exact:true}).waitFor();
-  assert.equal(await page.getByLabel('Screen to customize',{exact:true}).inputValue(),'forecast');
-  await page.getByLabel('Screen to customize',{exact:true}).selectOption('everyday');
+  await page.getByRole('group',{name:'Custom layouts'}).waitFor();
+  await page.getByLabel('Layout name',{exact:true}).waitFor();
+  assert.equal(await page.getByLabel('Layout name',{exact:true}).inputValue(),'Forecast');
+  await page.getByRole('button',{name:'Photo clock',exact:true}).click();
   await page.waitForURL(url=>!url.searchParams.has('view'));
-  await page.goBack();await page.waitForFunction(()=>document.querySelector('select[aria-label="Screen to customize"]')?.value==='forecast');
+  await page.goBack();await page.waitForFunction(()=>document.querySelector('input[aria-label="Layout name"]')?.value==='Forecast');
   await page.goto(`${origin}/preview?surface=${office.id}`);
   await page.getByRole('link',{name:'Back to editor',exact:true}).waitFor();
   assert.equal(await page.getByRole('link',{name:'Back to editor',exact:true}).getAttribute('href'),`/editor/layout?surface=${office.id}`);

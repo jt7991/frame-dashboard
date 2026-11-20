@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import validator from '../pb_hooks/lib/layout.js';
-import {initialLayout,initialEinkLayout,newWidget,asEink,boardsOf,materializeBoards,addBoard,duplicateBoard,removeBoard,widgetsFor,isPhotoScreen} from '../src/lib/layout.ts';
+import {initialLayout,initialEinkLayout,newWidget,newPresetSettings,asEink,boardsOf,materializeBoards,addBoard,duplicateBoard,removeBoard,widgetsFor,isPhotoScreen,migratePhotoBoards,presetFromBoard} from '../src/lib/layout.ts';
 import {newSchedule,scheduleAt,scheduleProblems,screenChoicesFor} from '../src/lib/schedule.ts';
 import {readEditorLocation} from '../src/lib/editor-navigation.ts';
 
@@ -45,7 +45,7 @@ test('layouts can be added, renamed, duplicated and deleted without losing the o
   assert.equal(evening.widgets.some(widget=>widget.type==='commute'),true);
   assert.equal(layout.boards[0].widgets.some(widget=>widget.type==='commute'),false);
   while(addBoard(layout)){}
-  assert.equal(layout.boards.length,8);
+  assert.equal(layout.boards.length,12);
   assert.equal(addBoard(layout),null);
   const saved=JSON.parse(JSON.stringify(layout));
   saved.widgets=saved.boards[0].widgets;
@@ -106,9 +106,9 @@ test('server accepts each layout grid and keeps legacy widgets as the first layo
   assert.deepEqual(validator.validateLayout(layout),['abcdefghijklmno']);
   const divergent=structuredClone(layout);
   divergent.widgets=[];
-  assert.throws(()=>validator.validateLayout(divergent),/first layout/);
+  assert.deepEqual(validator.validateLayout(divergent),['abcdefghijklmno']);
   const reserved=structuredClone(layout);
-  reserved.boards.push({id:'everyday',name:'Nope',widgets:[]});
+  reserved.boards.push({id:reserved.boards[0].id,name:'Nope',widgets:[]});
   assert.throws(()=>validator.validateLayout(reserved),/unique/);
   const eink=initialEinkLayout();
   eink.boards=[{id:'dashboard',name:'Dashboard',widgets:eink.widgets}];
@@ -117,6 +117,33 @@ test('server accepts each layout grid and keeps legacy widgets as the first layo
   assert.equal(converted.boards,undefined);
   assert.equal(converted.schedule,undefined);
   validator.validateLayout(converted);
+});
+
+test('saved photo screens become editable preset layouts without dropping settings',()=>{
+  const layout=initialLayout();
+  const original=structuredClone(layout.widgets);
+  layout.theme.presentation='horizon';
+  layout.presets={everyday:newPresetSettings(),forecast:newPresetSettings(),calendar:{...newPresetSettings(),calendar:{title:'Calendar',calendarView:'week',calendars:[{id:'qa',color:'#123456'}],timezone:'UTC'}}};
+  layout.presets.everyday.showDriveTime=true;
+  layout.presets.everyday.showNextEvent=true;
+  layout.presets.everyday.positions={clock:{x:2,y:-1,scale:.9,align:'right'},driveTime:{x:1,y:3}};
+  layout.presets.forecast.showDriveTime=false;
+  layout.schedule={version:2,enabled:true,interval:60,rotation:['everyday','forecast','calendar'],windows:[{id:'morning',days:[1],start:'08:00',end:'09:00',screens:['forecast'],interval:60}]};
+  migratePhotoBoards(layout);
+  migratePhotoBoards(layout);
+  assert.deepEqual(layout.widgets,original);
+  assert.deepEqual(layout.boards.map(board=>board.id),['dashboard','everyday','forecast','calendar']);
+  assert.equal(layout.boards[1].face,'everyday');
+  assert.equal(layout.boards[1].widgets.some(widget=>widget.type==='commute'),true);
+  assert.equal(layout.boards[2].widgets.some(widget=>widget.type==='commute'),false);
+  assert.equal(layout.boards[1].widgets.find(widget=>widget.type==='clock').overlay.align,'right');
+  assert.equal(presetFromBoard(layout,layout.boards[1]).showNextEvent,true);
+  assert.equal(layout.boards[3].widgets.find(widget=>widget.type==='calendar').settings.calendarView,'week');
+  assert.deepEqual(layout.schedule.rotation,['everyday','forecast','calendar']);
+  validator.validateLayout(layout);
+  const round=JSON.parse(JSON.stringify(layout));
+  validator.validateLayout(round);
+  assert.equal(round.boards[1].preset.positions.clock.x,2);
 });
 
 test('Layout is the editor home tab',()=>{

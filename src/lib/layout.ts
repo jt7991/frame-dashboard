@@ -9,9 +9,11 @@ export function isWidgetType(value:string): value is WidgetType {
 export interface DatedEvent { date: string; title: string }
 export interface Widget {
   id: string; type: WidgetType; x: number; y: number; w: number; h: number;
+  backdrop?: boolean;
+  overlay?: OverlayPosition;
   settings: { holiday?: HolidayId | 'none' | 'auto'; holidayArtwork?: boolean; title: string; date?: string; timezone?: string; format?: '12' | '24'; text?: string;
     photoIds?: string[]; interval?: number; fit?: 'cover' | 'contain'; shuffle?: boolean; target?: string; latitude?: number; longitude?: number; location?: string; unit?: 'celsius' | 'fahrenheit'; photoStyle?: 'full-bleed' | 'polaroid'; photoTreatment?: 'frame' | 'filmstrip' | 'window' | 'mantel' | 'wrapped' | 'tree';
-    events?: DatedEvent[]; origin?: string; destination?: string; avoidTolls?:boolean; calendarView?: 'agenda'|'day'|'week'; calendars?: {id:string;color:string;connection?:string}[] };
+    events?: DatedEvent[]; origin?: string; destination?: string; avoidTolls?:boolean; calendarView?: 'agenda'|'day'|'week'; calendars?: {id:string;color:string;connection?:string}[]; showNextEvent?: boolean; nextOverlay?: OverlayPosition };
 }
 export type PresetView = 'everyday' | 'forecast' | 'calendar';
 export interface OverlayPosition { x:number; y:number; scale?:number; align?:'left'|'right' }
@@ -93,7 +95,8 @@ export function layoutPhotoIds(layout: Layout): string[] {
     ...Object.values(layout.presets || {}).flatMap(p=>p.photos.photoIds || []),
     ...(layout.preferences?.photos.photoIds || [])])];
 }
-export interface Board { id:string; name:string; widgets:Widget[] }
+export interface Board { id:string; name:string; widgets:Widget[]; face?: PresetView; preset?: PresetSettings }
+export const presetNames: Record<PresetView, string> = {everyday:'Photo clock', forecast:'Forecast', calendar:'Calendar'};
 export interface Layout {
   version: 1;
   schedule?: import('./schedule').ScreenSchedule;
@@ -123,17 +126,17 @@ export function widgetsFor(layout: Layout, screen:string): Widget[] {
 export function addBoard(layout: Layout, name?:string): Board | null {
   if(layout.theme.kind==='eink')return null;
   const boards=materializeBoards(layout);
-  if(boards.length>=8)return null;
+  if(boards.length>=12)return null;
   const board:Board={id:crypto.randomUUID(),name:(name?.trim()||`Layout ${boards.length+1}`).slice(0,40),widgets:[]};
   boards.push(board);
   return board;
 }
 export function duplicateBoard(layout: Layout, id:string): Board | null {
   const boards=materializeBoards(layout);
-  if(boards.length>=8)return null;
+  if(boards.length>=12)return null;
   const source=boards.find(board=>board.id===id)||boards[0];
   if(!source)return null;
-  const copy:Board={id:crypto.randomUUID(),name:`${source.name} copy`.slice(0,40),widgets:source.widgets.map(widget=>({...structuredClone(widget),id:crypto.randomUUID()}))};
+  const copy:Board={id:crypto.randomUUID(),name:`${source.name} copy`.slice(0,40),face:source.face,preset:source.preset?structuredClone(source.preset):undefined,widgets:source.widgets.map(widget=>({...structuredClone(widget),id:crypto.randomUUID()}))};
   boards.push(copy);
   return copy;
 }
@@ -152,6 +155,75 @@ export function removeBoard(layout: Layout, id:string): boolean {
     for(const window of schedule.windows)window.screens=fix(window.screens);
   }
   return true;
+}
+function place(widget: Widget, overlay?: OverlayPosition): Widget {
+  if(overlay) widget.overlay=overlay;
+  return widget;
+}
+export function photoPresetBoard(layout: Layout, view: PresetView): Board {
+  const preset=layout.presets?.[view] || (view==='calendar'?newCalendarPreset():newPresetSettings());
+  layout.presets??={};
+  layout.presets[view]=preset;
+  const shared=sharedPreferences(layout);
+  const photos={...shared.photos,...(preset.photos||{}),photoIds:shared.photos.photoIds?.length?shared.photos.photoIds:(preset.photos?.photoIds||[])};
+  const clockSettings={...surfaceClock(layout),...(preset.clock||{}),title:'Time',...(view==='everyday'&&preset.showNextEvent?{showNextEvent:true}:{}),...(preset.positions?.nextEvent?{nextOverlay:preset.positions.nextEvent}:{})};
+  const widgets:Widget[]=[
+    {id:`${view}-photos`,type:'photos',x:0,y:0,w:12,h:8,backdrop:true,settings:{...photos,title:'Background photos'}},
+    place({id:`${view}-clock`,type:'clock',x:0,y:0,w:view==='forecast'?8:6,h:view==='calendar'?2:3,settings:clockSettings},preset.positions?.clock||{x:0,y:0}),
+  ];
+  if(view==='calendar') widgets.push({id:`${view}-calendar`,type:'calendar',x:0,y:2,w:12,h:6,settings:{...(preset.calendar||newCalendarPreset().calendar!),title:'Calendar'}});
+  else if(view==='forecast') widgets.push(place({id:`${view}-weather`,type:'weather',x:0,y:3,w:12,h:5,settings:{...shared.weather,...(preset.weather||{}),title:'Weather'}},preset.positions?.weather||{x:0,y:0}));
+  else widgets.push(place({id:`${view}-weather`,type:'weather',x:6,y:3,w:6,h:5,settings:{...shared.weather,...(preset.weather||{}),title:'Weather'}},preset.positions?.weather||{x:0,y:0}));
+  if(preset.showDriveTime&&view!=='calendar') widgets.push(place({id:`${view}-drive`,type:'commute',x:view==='forecast'?8:0,y:view==='forecast'?0:5,w:4,h:2,settings:{...surfaceCommute(layout),title:'Drive time'}},preset.positions?.driveTime||{x:0,y:0}));
+  return {id:view,name:presetNames[view],face:view,preset,widgets};
+}
+export function presetFromBoard(layout: Layout, board: Board): PresetSettings {
+  const face=board.face||'everyday';
+  const photos=board.widgets.find(widget=>widget.backdrop)||board.widgets.find(widget=>widget.type==='photos');
+  const clock=board.widgets.find(widget=>widget.type==='clock');
+  const weather=board.widgets.find(widget=>widget.type==='weather');
+  const calendar=board.widgets.find(widget=>widget.type==='calendar');
+  const drive=board.widgets.find(widget=>widget.type==='commute');
+  const positions: PresetSettings['positions']={};
+  if(clock?.overlay) positions.clock=clock.overlay;
+  if(weather?.overlay) positions.weather=weather.overlay;
+  if(drive?.overlay) positions.driveTime=drive.overlay;
+  if(clock?.settings.nextOverlay) positions.nextEvent=clock.settings.nextOverlay;
+  return {showDriveTime:Boolean(drive),showNextEvent:Boolean(clock?.settings.showNextEvent),positions,clock:clock?.settings||surfaceClock(layout),photos:photos?.settings||sharedPreferences(layout).photos,weather:weather?.settings||sharedPreferences(layout).weather,...(face==='calendar'?{calendar:calendar?.settings||board.preset?.calendar}:{})};
+}
+export function layoutForFace(layout: Layout, board: Board): Layout {
+  const face=board.face;
+  if(!face) return layout;
+  const preset=board.preset||layout.presets?.[face]||presetFromBoard(layout, board);
+  return {...layout,presets:{...layout.presets,[face]:preset}};
+}
+export function migratePhotoBoards(layout: Layout): void {
+  if(layout.theme.kind==='eink') return;
+  const wanted=new Set<PresetView>();
+  for(const id of [...(layout.schedule?.rotation||[]),...(layout.schedule?.windows||[]).flatMap(window=>window.screens)]) if(id==='everyday'||id==='forecast'||id==='calendar') wanted.add(id);
+  const saved=Array.isArray(layout.boards)&&layout.boards.length>0;
+  if(!saved&&(layout.theme.presentation==='horizon'||layout.presets)){
+    if(layout.presets?.everyday||layout.theme.presentation==='horizon') wanted.add('everyday');
+    if(layout.presets?.forecast||layout.theme.horizonView==='forecast'||layout.theme.horizonView==='rotate') wanted.add('forecast');
+    if(layout.presets?.calendar||layout.theme.horizonView==='calendar') wanted.add('calendar');
+  }
+  if(!wanted.size) return;
+  const boards=materializeBoards(layout);
+  for(const view of ['everyday','forecast','calendar'] as const){
+    if(!wanted.has(view)||boards.some(board=>board.id===view)) continue;
+    boards.push(photoPresetBoard(layout, view));
+  }
+  for(const board of boards) if(board.face&&layout.presets?.[board.face]&&board.preset!==layout.presets[board.face]) board.preset=layout.presets[board.face];
+}
+export function addPhotoPreset(layout: Layout, view: PresetView): Board | null {
+  if(layout.theme.kind==='eink') return null;
+  const boards=materializeBoards(layout);
+  const existing=boards.find(board=>board.id===view);
+  if(existing) return existing;
+  if(boards.length>=12) return null;
+  const board=photoPresetBoard(layout, view);
+  boards.push(board);
+  return board;
 }
 export function newWidget(type: WidgetType, x = 0, y = 0): Widget {
   return { id: crypto.randomUUID(), type, x, y, w: 4, h: type==='weather'||type==='calendar'?4:2, settings: {
@@ -209,8 +281,9 @@ export function initialLayout(): Layout {
   const note = newWidget('note', 2, 6); note.w = 5; note.h = 2;
   return { version: 1, theme: photoFirstTheme(), widgets: [photos, clock, weather, countdown, note] };
 }
-export function overlaps(w: Pick<Widget, 'id' | 'x' | 'y' | 'w' | 'h'>, widgets: Widget[]) {
-  return widgets.some(b => b.id !== w.id && w.x < b.x + b.w && w.x + w.w > b.x && w.y < b.y + b.h && w.y + w.h > b.y);
+export function overlaps(w: Pick<Widget, 'id' | 'x' | 'y' | 'w' | 'h' | 'backdrop'>, widgets: Widget[]) {
+  if (w.backdrop) return false;
+  return widgets.some(b => !b.backdrop && b.id !== w.id && w.x < b.x + b.w && w.x + w.w > b.x && w.y < b.y + b.h && w.y + w.h > b.y);
 }
 export function freePosition(widgets: Widget[], width=4, height=2) {
   for (let y = 0; y <= 8-height; y++) for (let x = 0; x <= 12-width; x++) if (!overlaps({ ...newWidget('note'), x, y, w:width, h:height }, widgets)) return { x, y };

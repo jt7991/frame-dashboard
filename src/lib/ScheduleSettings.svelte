@@ -20,7 +20,8 @@
     if(!schedule)return;
     // Start the next block at the previous one's end for quick adjacent windows.
     const start=schedule.windows.at(-1)?.end || '05:00',end=(minutes(start)+60)%1440;
-    schedule.windows.push({id:crypto.randomUUID(),days:[...weekDays],start,end:`${String(Math.floor(end/60)).padStart(2,'0')}:${String(end%60).padStart(2,'0')}`,screens:['everyday'],interval:schedule.interval});
+    const fallback=choices[0]?.id||'dashboard';
+    schedule.windows.push({id:crypto.randomUUID(),days:[...weekDays],start,end:`${String(Math.floor(end/60)).padStart(2,'0')}:${String(end%60).padStart(2,'0')}`,screens:[fallback],interval:schedule.interval});
   }
 </script>
 <section class="schedule-page">

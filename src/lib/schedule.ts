@@ -8,8 +8,7 @@ export const screenChoices: {id:ScreenId;label:string}[] = [
   {id:'forecast',label:'Forecast'}, {id:'calendar',label:'Calendar'},
 ];
 export function screenChoicesFor(layout:Layout): {id:string;label:string}[] {
-  return [...boardsOf(layout).map(board=>({id:board.id,label:board.name})),
-    {id:'everyday',label:'Photo clock'},{id:'forecast',label:'Forecast'},{id:'calendar',label:'Calendar'}];
+  return boardsOf(layout).map(board=>({id:board.id,label:board.name}));
 }
 export const dayNames = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 export const weekDays = [1,2,3,4,5,6,0];
