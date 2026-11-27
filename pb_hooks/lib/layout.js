@@ -25,7 +25,7 @@ function validateLayout(layout) {
   if (layout.theme.effects !== undefined) {
     const fx = layout.theme.effects;
     if (!fx || typeof fx !== 'object' || Array.isArray(fx) || !['off','subtle','standard'].includes(fx.level)) fail('Choose a valid effects level.');
-    for (const key of ['bats','spider','webs','snow','leaves','turkey']) if (fx[key] !== undefined && typeof fx[key] !== 'boolean') fail('Effect switches must be on or off.');
+    for (const key of ['bats','spider','webs','snow','santa','leaves','turkey']) if (fx[key] !== undefined && typeof fx[key] !== 'boolean') fail('Effect switches must be on or off.');
   }
   const ids = {};
   const photoIds = [];

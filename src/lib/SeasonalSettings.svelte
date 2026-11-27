@@ -7,6 +7,11 @@
   let now = $state(new Date());
   const activeHoliday = $derived(resolveHoliday(theme.holiday, now));
   const selection = $derived(theme.holiday === 'auto' || holidayTheme(theme.holiday) ? theme.holiday : 'none');
+  const effects = [
+    {key:'bats',label:'Bats'}, {key:'spider',label:'Spider'}, {key:'webs',label:'Corner webs'},
+    {key:'snow',label:'Snowflakes'}, {key:'santa',label:'Santa flyby'},
+    {key:'leaves',label:'Falling leaves'}, {key:'turkey',label:'Running turkey'},
+  ] as const;
   onMount(() => { const timer=setInterval(()=>now=new Date(),30000);return()=>clearInterval(timer); });
 </script>
 <details class="seasonal-settings">
@@ -17,8 +22,10 @@
   {#if theme.holiday === 'auto'}<p>Active now: <strong>{activeHoliday?.name || 'None · no holiday within 30 days'}</strong>. The frame uses its own local date.</p>{/if}
   <fieldset><legend>Screen effects</legend>
     <label>Intensity<select aria-label="Effects intensity" value={theme.effects?.level || 'off'} onchange={e=>theme.effects={...theme.effects,level:e.currentTarget.value as 'off'|'subtle'|'standard'}}><option value="off">Off</option><option value="subtle">Subtle</option><option value="standard">Standard</option></select></label>
-    {#each [{key:'bats',label:'Bats'},{key:'spider',label:'Spider'},{key:'webs',label:'Corner webs'},{key:'snow',label:'Snow'},{key:'leaves',label:'Falling leaves'},{key:'turkey',label:'Running turkey'}] as effect (effect.key)}<label class="checkbox"><input type="checkbox" checked={theme.effects?.[effect.key as 'bats'|'spider'|'webs'|'snow'|'leaves'|'turkey'] !== false} onchange={e=>theme.effects={...theme.effects,level:theme.effects?.level || 'off',[effect.key]:e.currentTarget.checked}}/>{effect.label}</label>{/each}
-    <p>Halloween: bats, spider and webs. Christmas: snow. Thanksgiving: falling leaves and a turkey running along the bottom. Motion respects reduced-motion settings; the editor shows static decorations only.</p>
+    {#each effects as effect (effect.key)}
+      <label class="checkbox"><input type="checkbox" checked={theme.effects?.[effect.key] !== false} onchange={e=>theme.effects={...theme.effects,level:theme.effects?.level || 'off',[effect.key]:e.currentTarget.checked}}/>{effect.label}</label>
+    {/each}
+    <p>Motion runs on the frame and in the saved preview. Both respect your device’s reduced-motion setting.</p>
     {#if activeHoliday?.id === 'thanksgiving' && (!theme.effects || theme.effects.level === 'off')}<p>Choose Subtle or Standard intensity to show the Thanksgiving leaves and turkey, then save and publish.</p>{/if}
   </fieldset>
 </details>

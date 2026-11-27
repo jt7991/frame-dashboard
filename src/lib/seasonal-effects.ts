@@ -1,9 +1,13 @@
 import { gsap } from 'gsap';
 import { prepareBatAtlas, startBatFlock } from './bat-canvas';
 import { cornerWeb as web } from './corner-web';
+import { startChristmasSnow } from './christmas-snow';
 import { prepareTurkeyAtlas, startThanksgivingEffect } from './thanksgiving-canvas';
 
-export interface EffectOptions { holiday?: string; level: 'off' | 'subtle' | 'standard'; motion?: boolean; bats?: boolean; spider?: boolean; snow?: boolean; webs?: boolean; leaves?: boolean; turkey?: boolean }
+export interface EffectOptions { holiday?: string; level: 'off' | 'subtle' | 'standard'; motion?: boolean; bats?: boolean; spider?: boolean; snow?: boolean; santa?: boolean; webs?: boolean; leaves?: boolean; turkey?: boolean }
+const movingEffects = ['bats', 'bats', 'bats', 'spider', 'santa', 'snow', 'leaves', 'turkey'] as const;
+type MovingEffect = typeof movingEffects[number];
+
 export function mountEffects(root: HTMLElement, options: EffectOptions) {
   const actors = root.querySelector<HTMLElement>('.seasonal-actors')!;
   const canvas = root.querySelector('canvas')!;
@@ -12,31 +16,40 @@ export function mountEffects(root: HTMLElement, options: EffectOptions) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const random = (min: number,max: number) => min + Math.random()*(max-min);
   const subtle = () => options.level === 'subtle';
-  const state = {timeline:null as gsap.core.Timeline | null, cancelCanvas:undefined as (()=>void)|undefined, raf:0, timer:0, busy:false, disposed:false, lastHarvest:''};
+  const state = {timeline:null as gsap.core.Timeline | null, cancelCanvas:undefined as (()=>void)|undefined, timer:0, busy:false, disposed:false, lastVisit:undefined as MovingEffect | undefined};
   const active = () => !state.disposed && options.motion !== false && !document.hidden && !reduced.matches && options.level !== 'off';
-  const permitted = (kind: 'bats' | 'spider' | 'snow' | 'leaves' | 'turkey') => active() && options[kind] !== false && options.holiday === (kind === 'snow' ? 'christmas' : kind === 'leaves' || kind === 'turkey' ? 'thanksgiving' : 'halloween');
+  const permitted = (kind: MovingEffect) => active() && options[kind] !== false && options.holiday === (kind === 'snow' || kind === 'santa' ? 'christmas' : kind === 'leaves' || kind === 'turkey' ? 'thanksgiving' : 'halloween');
   webs.innerHTML = options.holiday === 'halloween' && options.level !== 'off' && options.webs !== false ? web + web : '';
   function clear() {
-    clearTimeout(state.timer); cancelAnimationFrame(state.raf); state.timeline?.kill(); state.cancelCanvas?.(); state.cancelCanvas=undefined;
-    state.timer=0; state.raf=0; state.timeline=null; state.busy=false;
+    clearTimeout(state.timer); state.timeline?.kill(); state.cancelCanvas?.(); state.cancelCanvas=undefined;
+    state.timer=0; state.timeline=null; state.busy=false;
     actors.replaceChildren(); ctx?.clearRect(0,0,canvas.width,canvas.height);
   }
   function schedule(delay=options.holiday === 'thanksgiving' ? (subtle() ? random(45000,70000) : random(20000,35000)) : options.holiday === 'halloween' && options.bats !== false ? random(20000,35000) : random(55000,95000)) {
     clearTimeout(state.timer);
     if (!active() || state.busy) return;
     // Favor grouped bat passes 3:1 over the spider without overlapping actors.
-    const choices = (['bats','bats','bats','spider','snow','leaves','turkey'] as const).filter(permitted);
+    const choices = movingEffects.filter(permitted);
     if (!choices.length) return;
     state.timer=window.setTimeout(()=>{
       if (!active()) return;
       state.busy=true;
-      // Alternate harvest visits so the turkey cannot be starved by random leaf passes.
-      const kind=options.holiday==='thanksgiving' ? choices.find(choice=>choice!==state.lastHarvest) || choices[0] : choices[Math.floor(Math.random()*choices.length)];
-      if(kind==='bats')flyBats();else if(kind==='spider')lowerSpider();else if(kind==='snow')snow();
-      else { state.lastHarvest=kind; state.cancelCanvas=startThanksgivingEffect(canvas,kind,subtle(),()=>permitted(kind),finish); }
+      // Alternate Christmas and Thanksgiving visits so both enabled effects appear.
+      const kind = options.holiday === 'halloween'
+        ? choices[Math.floor(Math.random() * choices.length)]
+        : choices.find(choice => choice !== state.lastVisit) ?? choices[0];
+      state.lastVisit = kind;
+      if (kind === 'bats') flyBats();
+      else if (kind === 'spider') lowerSpider();
+      else if (kind === 'santa') flySanta();
+      else if (kind === 'snow') state.cancelCanvas = startChristmasSnow(canvas, subtle(), () => permitted(kind), finish);
+      else state.cancelCanvas = startThanksgivingEffect(canvas, kind, subtle(), () => permitted(kind), finish);
     },delay);
   }
-  function finish(){state.timeline=null;state.cancelCanvas=undefined;state.busy=false;actors.replaceChildren();ctx?.clearRect(0,0,canvas.width,canvas.height);schedule();}
+  function finish(){
+    state.timeline=null;state.cancelCanvas=undefined;state.busy=false;actors.replaceChildren();ctx?.clearRect(0,0,canvas.width,canvas.height);
+    schedule(state.lastVisit === 'santa' && permitted('snow') ? random(3000, 6000) : undefined);
+  }
   function flyBats() {
     state.cancelCanvas=startBatFlock(canvas,subtle(),()=>permitted('bats'),finish);
   }
@@ -55,31 +68,22 @@ export function mountEffects(root: HTMLElement, options: EffectOptions) {
       .to(rig, { rotation: 0, duration: .8, ease: 'sine.inOut' })
       .to(rig, { y: -780, duration: 3.3, ease: 'power1.inOut' }, '+=.7');
   }
-  function snow() {
-    canvas.width=1920;canvas.height=1080;
-    if (!ctx) { finish(); return; }
-    const flakes = Array.from({ length: subtle() ? 45 : 90 }, () => ({
-      x: random(-60, 1920), y: random(-1080, 0), r: random(1.3, 4.1),
-      speed: random(45, 120), phase: random(0, Math.PI * 2), opacity: random(.35, .85),
-    }));
-    let start = 0, last = 0;
-    const render = (now: number) => {
-      if (!start) { start = now; last = now; }
-      const elapsed = (now - start) / 1000;
-      const dt = Math.min((now - last) / 1000, .05); last = now;
-      ctx.clearRect(0, 0, 1920, 1080);
-      if (elapsed >= 22 || !permitted('snow')) return finish();
-      const envelope = Math.min(1, elapsed / 2, (22 - elapsed) / 3);
-      for (const f of flakes) {
-        f.y += f.speed * dt; f.x += (15 + Math.sin(elapsed * .6 + f.phase) * 19) * dt;
-        if (f.y > 1090) { f.y = -15; f.x = random(-30, 1920); }
-        if (f.x > 1930) f.x = -15;
-        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255,250,238,${f.opacity * envelope})`; ctx.fill();
-      }
-      state.raf = requestAnimationFrame(render);
-    };
-    state.raf = requestAnimationFrame(render);
+  function flySanta() {
+    const sleigh = new Image();
+    sleigh.className = 'santa-sleigh';
+    sleigh.alt = '';
+    sleigh.width = subtle() ? 480 : 650;
+    sleigh.src = '/seasonal/santa-sleigh.svg';
+    const rect = actors.getBoundingClientRect();
+    const aspectCorrection = rect.height > 0 ? (rect.width / 1920) / (rect.height / 1080) : 1;
+    gsap.set(sleigh, { x: -sleigh.width - 30, y: 145, rotation: -6, scaleY: aspectCorrection });
+    actors.append(sleigh);
+    const flight = gsap.timeline({ onComplete: finish });
+    state.timeline = flight;
+    flight.to(sleigh, { x: 1950, duration: 10, ease: 'none' }, 0)
+      .to(sleigh, { y: 45, rotation: -2, duration: 4, ease: 'sine.out' }, 0)
+      .to(sleigh, { y: 58, rotation: 1, duration: 2.7, ease: 'sine.inOut' }, 4)
+      .to(sleigh, { y: 24, rotation: -4, duration: 3.3, ease: 'sine.inOut' }, 6.7);
   }
 
   function resume(){clear();schedule();}
