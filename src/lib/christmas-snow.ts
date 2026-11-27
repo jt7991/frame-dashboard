@@ -1,5 +1,4 @@
 const WIDTH = 1280, HEIGHT = 720, CHIP = 64;
-const DURATION = 22;
 const random = (min: number, max: number) => min + Math.random() * (max - min);
 let snowAtlas: HTMLCanvasElement | undefined;
 
@@ -30,9 +29,9 @@ function prepareSnow() {
   return atlas;
 }
 
-export function startChristmasSnow(canvas: HTMLCanvasElement, subtle: boolean, allowed: () => boolean, complete: () => void) {
+export function startChristmasSnow(canvas: HTMLCanvasElement, subtle: boolean, allowed: () => boolean) {
   const ctx = canvas.getContext('2d', { alpha: true });
-  if (!ctx) { complete(); return; }
+  if (!ctx) return;
   const atlas = prepareSnow();
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
@@ -55,15 +54,15 @@ export function startChristmasSnow(canvas: HTMLCanvasElement, subtle: boolean, a
   const render = (now: number) => {
     start ??= now;
     const elapsed = (now - start) / 1000;
-    if (!allowed() || elapsed >= DURATION) { clear(); complete(); return; }
+    if (!allowed()) { clear(); return; }
     raf = requestAnimationFrame(render);
     if (now - lastPaint < 1000 / 30 - 1) return;
     lastPaint = now;
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
-    const envelope = Math.min(1, elapsed / 2, (DURATION - elapsed) / 3);
+    const envelope = Math.min(1, (elapsed + .5) / 2);
     const margin = 40;
     for (const flake of flakes) {
-      const x = (flake.x + margin + elapsed * 12 + Math.sin(elapsed + flake.phase) * 14) % (WIDTH + 2 * margin) - margin;
+      const x = (flake.x + margin + elapsed * 16 + Math.sin(elapsed + flake.phase) * 14) % (WIDTH + 2 * margin) - margin;
       const y = (flake.y + margin + elapsed * flake.speed) % (HEIGHT + 2 * margin) - margin;
       ctx.save();
       ctx.translate(x, y);

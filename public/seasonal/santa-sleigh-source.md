@@ -1,9 +1,11 @@
 # Santa sleigh artwork
 
-**Artwork:** Google LLC, from Google Santa Tracker for Web.
+**Animation:** “Santa Claus Sleigh Ride” by MJ Mograph.
 
-- [Original Santa’s Canvas artwork](https://github.com/google/santa-tracker-web/blob/998212648ff9677d9612523c2b9102c371bbeaf0/static/scenes/santascanvas/img/stickers/nature/santa-sleigh.svg)
-- [Upstream license for artwork](https://github.com/google/santa-tracker-web/blob/998212648ff9677d9612523c2b9102c371bbeaf0/LICENSE)
-- [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/)
+- [Original animation on LottieFiles](https://lottiefiles.com/free-animation/santa-claus-sleigh-ride-i7jdZYVSCd)
+- [Source dotLottie archive](https://assets-v2.lottiefiles.com/a/4c1de192-1167-11ee-8aab-87b96e16ee82/aIB3OZXv7p.lottie)
+- [Lottie Simple License](LOTTIE-SIMPLE-LICENSE.txt)
 
-The SVG is included verbatim. Frame Dashboard adds the flight path in code.
+Source SHA-256: `72b45ecd09948329fee9a1b37da808cfc2278a0941f72e5eb184d6c57948a58c`.
+
+`santa-sleigh.webp` renders all 28 original frames at 24 fps. A shared crop around the alpha bounds keeps the animation aligned. The lossless WebP retains transparency and loops during the flight path.
