@@ -3,8 +3,9 @@
   import SeasonalEffects from './SeasonalEffects.svelte';
   import { themeStyle, overlaps, withSurfacePreferences, isWidgetType, type Layout, type Widget, type WidgetType } from './layout';
   import { moveBox, resizeBox, type Box, type ResizeAxis } from './geometry';
-  let { layout = $bindable(), widgets, selected = $bindable(''), urls, onmessage, dragType = '', ondrop }: { layout: Layout; widgets: Widget[]; selected: string; urls: Record<string,string>; onmessage: (message:string) => void; dragType?: WidgetType | ''; ondrop?: (type: WidgetType, x: number, y: number) => void } = $props();
+  let { layout = $bindable(), widgets, selected = $bindable(''), urls, onmessage, dragType = '', showHandles = true, oninspect, ondrop }: { layout: Layout; widgets: Widget[]; selected: string; urls: Record<string,string>; onmessage: (message:string) => void; dragType?: WidgetType | ''; showHandles?: boolean; oninspect?: (id: string) => void; ondrop?: (type: WidgetType, x: number, y: number) => void } = $props();
   let canvas: HTMLDivElement;
+  let dragged = false;
   let canvasWidth = $state(1920);
   let interaction = $state<{
     id: string; mode: 'move' | ResizeAxis; pointerId: number;
@@ -18,6 +19,7 @@
   function begin(event: PointerEvent, id: string, mode: 'move' | ResizeAxis = 'move') {
     if (event.button !== 0 || !event.isPrimary || interaction) return;
     event.preventDefault(); event.stopPropagation();
+    dragged = false;
     selected = id;
     const widget = widgets.find(w => w.id === id);
     if (!widget) return;
@@ -31,6 +33,7 @@
   }
   function move(event: PointerEvent) {
     if (!interaction || event.pointerId !== interaction.pointerId) return;
+    if (Math.hypot(event.clientX - interaction.px, event.clientY - interaction.py) > 6) dragged = true;
     const dx = Math.round((event.clientX - interaction.px) / interaction.stepX);
     const dy = Math.round((event.clientY - interaction.py) / interaction.stepY);
     ghost = interaction.mode === 'move' ? moveBox(interaction.original, dx, dy) : resizeBox(interaction.original, interaction.mode, dx, dy);
@@ -97,10 +100,10 @@
   {#each widgets as widget (widget.id)}
     {@const position = interaction?.id === widget.id && ghost ? ghost : widget}
     <div class="canvas-widget" class:backdrop={widget.backdrop} class:selected={selected === widget.id} class:manipulating={interaction?.id === widget.id} class:invalid={interaction?.id === widget.id && invalid} style:grid-column={`${position.x+1} / span ${position.w}`} style:grid-row={`${position.y+1} / span ${position.h}`} style:--screen-radius={`${layout.theme.radius * canvasWidth / 1920}px`}>
-      <button type="button" class="move-widget" aria-label={`Select ${widget.settings.title}`} aria-pressed={selected === widget.id} onpointerdown={e=>begin(e,widget.id)} onclick={()=>selected=widget.id} ondragstart={e=>e.preventDefault()}>
+      <button type="button" class="move-widget" aria-label={`Select ${widget.settings.title}`} aria-pressed={selected === widget.id} onpointerdown={e=>begin(e,widget.id)} onclick={event=>{if(event.detail===0||!dragged){selected=widget.id;oninspect?.(widget.id);}}} ondragstart={e=>e.preventDefault()}>
         <WidgetView widget={withSurfacePreferences(layout,widget)} {urls} season={layout.theme.holiday || 'none'} weatherMode="editor" preview />
       </button>
-      {#if selected === widget.id}
+      {#if showHandles && selected === widget.id}
         <button type="button" class="resize-handle resize-width" title="Drag to change width. Left/right arrow keys also work." aria-label={`Resize ${widget.settings.title} width`} onpointerdown={e=>begin(e,widget.id,'width')} onkeydown={e=>resizeWithKeys(e,widget.id,'width')}><span aria-hidden="true"></span></button>
         <button type="button" class="resize-handle resize-height" title="Drag to change height. Up/down arrow keys also work." aria-label={`Resize ${widget.settings.title} height`} onpointerdown={e=>begin(e,widget.id,'height')} onkeydown={e=>resizeWithKeys(e,widget.id,'height')}><span aria-hidden="true"></span></button>
         <button type="button" class="resize-handle resize-both" title="Drag the corner to resize. Arrow keys also work." aria-label={`Resize ${widget.settings.title} width and height`} onpointerdown={e=>begin(e,widget.id,'both')} onkeydown={e=>resizeWithKeys(e,widget.id,'both')}><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 16 16 6M11 16l5-5"/></svg></button>

@@ -4,11 +4,12 @@
   import { overlaps, withSurfacePreferences } from './layout';
   import { gridPitch, moveBox, pointerCells, resizeBox, type Box, type ResizeAxis } from './geometry';
   import EinkWidget from './EinkWidget.svelte';
-  let { layout, mode = 'display', label = 'E-ink panel', embedded = false, width, height, selected = '', onselect, onmessage }: {
-    layout: Layout; mode?: 'editor' | 'display'; label?: string; embedded?: boolean; width: number; height: number; selected?: string; onselect?: (id: string) => void; onmessage?: (message: string) => void;
+  let { layout, mode = 'display', label = 'E-ink panel', embedded = false, width, height, selected = '', showHandles = true, onselect, oninspect, onmessage }: {
+    layout: Layout; mode?: 'editor' | 'display'; label?: string; embedded?: boolean; width: number; height: number; selected?: string; showHandles?: boolean; onselect?: (id: string) => void; oninspect?: (id: string) => void; onmessage?: (message: string) => void;
   } = $props();
   let now = $state(new Date());
   let panel: HTMLElement | undefined;
+  let dragged = false;
   let interaction = $state<{
     id: string; mode: 'move' | ResizeAxis; pointerId: number;
     px: number; py: number; stepX: number; stepY: number; original: Box;
@@ -29,6 +30,7 @@
   function begin(event: PointerEvent, id: string, dragMode: 'move' | ResizeAxis = 'move') {
     if (!onselect || event.button !== 0 || !event.isPrimary || interaction) return;
     event.preventDefault(); event.stopPropagation();
+    dragged = false;
     onselect(id);
     const widget = layout.widgets.find(item => item.id === id);
     const step = pitch();
@@ -40,6 +42,7 @@
   }
   function move(event: PointerEvent) {
     if (!interaction || event.pointerId !== interaction.pointerId) return;
+    if (Math.hypot(event.clientX - interaction.px, event.clientY - interaction.py) > 6) dragged = true;
     const dx = pointerCells(event.clientX - interaction.px, interaction.stepX);
     const dy = pointerCells(event.clientY - interaction.py, interaction.stepY);
     ghost = interaction.mode === 'move' ? moveBox(interaction.original, dx, dy) : resizeBox(interaction.original, interaction.mode, dx, dy);
@@ -91,9 +94,9 @@
     <section class:editor={Boolean(onselect)} class:selected={selected === widget.id} class:manipulating={interaction?.id === widget.id} class:invalid={interaction?.id === widget.id && invalid} style:grid-column={`${position.x + 1} / span ${position.w}`} style:grid-row={`${position.y + 1} / span ${position.h}`} aria-label={widget.settings.title}>
       <EinkWidget widget={withSurfacePreferences(layout,widget)} {now} {mode} />
       {#if onselect}
-        <button type="button" class="move" aria-label={`Select ${widget.settings.title}`} aria-pressed={selected === widget.id} onpointerdown={event => begin(event, widget.id)} onclick={() => onselect?.(widget.id)} ondragstart={event => event.preventDefault()}>
+        <button type="button" class="move" aria-label={`Select ${widget.settings.title}`} aria-pressed={selected === widget.id} onpointerdown={event => begin(event, widget.id)} onclick={event=>{if(event.detail===0||!dragged){onselect?.(widget.id);oninspect?.(widget.id);}}} ondragstart={event => event.preventDefault()}>
         </button>
-        {#if selected === widget.id}
+        {#if showHandles && selected === widget.id}
           <button type="button" class="resize-handle resize-width" title="Drag to change width. Left/right arrow keys also work." aria-label={`Resize ${widget.settings.title} width`} onpointerdown={event => begin(event, widget.id, 'width')} onkeydown={event => resizeWithKeys(event, widget.id, 'width')}><span aria-hidden="true"></span></button>
           <button type="button" class="resize-handle resize-height" title="Drag to change height. Up/down arrow keys also work." aria-label={`Resize ${widget.settings.title} height`} onpointerdown={event => begin(event, widget.id, 'height')} onkeydown={event => resizeWithKeys(event, widget.id, 'height')}><span aria-hidden="true"></span></button>
           <button type="button" class="resize-handle resize-both" title="Drag the corner to resize. Arrow keys also work." aria-label={`Resize ${widget.settings.title} width and height`} onpointerdown={event => begin(event, widget.id, 'both')} onkeydown={event => resizeWithKeys(event, widget.id, 'both')}><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 16 16 6M11 16l5-5"/></svg></button>

@@ -58,6 +58,7 @@ try{
   await editor.goto(qa.result.origin+'/editor?surface='+fixture.id+'&view=calendar');await editor.locator('.horizon').waitFor();await expect(editor.locator('.horizon')).toHaveAttribute('aria-label','Photo calendar');
   await editor.getByLabel('Calendar view',{exact:true}).selectOption('week');
   // Synthetic calendar metadata exercises selection without fabricating any events.
+  await editor.route('**/api/frame/calendar/status',r=>r.fulfill({json:{configured:true,accounts:[]}}));
   await editor.route('**/api/frame/calendar/calendars',r=>r.fulfill({json:{calendars:[{id:'qa-a',label:'QA calendar A (metadata fixture)',color:'#8465b0'},{id:'qa-b',label:'QA calendar B (metadata fixture)',color:'#087f83'}]}}));
   await editor.getByRole('button',{name:'Refresh calendars',exact:true}).click();
   await editor.getByRole('button',{name:'Remove selection',exact:true}).click();

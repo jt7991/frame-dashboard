@@ -33,7 +33,7 @@
 <section aria-label="Drive time settings">
   <label>Starting address<input maxlength="300" autocomplete="off" placeholder="Street, city, state or postal code" bind:value={settings.origin}/></label>
   <label>Destination address<input maxlength="300" autocomplete="off" placeholder="Street, city, state or postal code" bind:value={settings.destination}/></label>
-  <label class="toggle"><input type="checkbox" bind:checked={settings.avoidTolls}/> Avoid toll roads</label>
+  <label class="toggle"><input type="checkbox" checked={Boolean(settings.avoidTolls)} onchange={event=>settings.avoidTolls=event.currentTarget.checked}/> Avoid toll roads</label>
   <p class="hint">Google prefers routes without tolls where reasonable. The Google Maps link uses Maps' own route preferences.</p>
   <p class="hint">Include the city and state or postal code. Addresses are sent to Google when checking traffic. Use a short route name, such as Home to work.</p>
   {#if ready===false}<p class="setup" role="status">Google Routes needs server setup. Enable the Routes API and billing in your Google Cloud project, then set <code>GOOGLE_MAPS_ROUTES_API_KEY</code> on the server and restart it. Your Google sign-in alone does not enable traffic estimates. <a href="https://developers.google.com/maps/documentation/routes/get-api-key" target="_blank" rel="noreferrer">Google setup instructions</a></p>{/if}

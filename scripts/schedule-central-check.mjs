@@ -60,6 +60,7 @@ try{
     await page.getByLabel('Surface name',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Select Time & date',exact:true}).click();
     await page.getByLabel('Title',{exact:true}).waitFor();
+    await page.getByRole('dialog').getByRole('button',{name:'Done'}).click();
     await page.getByRole('button',{name:'Schedule',exact:true}).click();
     await page.getByRole('heading',{name:'Screen schedule',exact:true}).waitFor();
     await page.getByLabel('Choose surface').selectOption(office.id);

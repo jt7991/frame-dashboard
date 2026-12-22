@@ -1,8 +1,8 @@
 # Screen scheduling
 
-**Layout** edits named widget layouts. Photo clock, Forecast, and Calendar are presets: adding one creates a normal layout made of widgets, and an older saved photo screen becomes that layout without dropping its settings. The display keeps the current photo rendering until those widgets are edited. Screen timing lives only in **Schedule**, and every layout can be chosen there. Deleting a layout removes it from the schedule.
+**Layout** edits named widget layouts. Photo clock, Forecast, and Calendar are presets: adding one creates a normal layout made of widgets, and an older saved photo screen becomes that layout without dropping its settings. The display keeps the current photo rendering until those widgets are edited. A new or copied screen starts **Off schedule**. Use **Add to schedule** below the preview to append it to the default rule or an enabled time block. The list below the preview shows what the published schedule calls for at the indicated time. It does not track individual devices. Open **Schedule** to change timing, reorder screens or preview the draft. Deleting a layout removes it from the schedule.
 
-Each color surface has a default rule and an ordered list of time-window rules. Every rule selects one or more screens in order. One screen stays on; multiple screens loop at that rule's interval, entered in seconds (15-3600). Screen order can be changed with Earlier/Later. Photo slideshow timing remains independent of screen changes.
+Each color surface has a default rule and an ordered list of time-window rules. Every rule selects one or more screens in order. One screen stays on. Multiple screens loop at that rule's interval, from 15 to 3600 whole seconds. Use **Earlier** and **Later** to change the numbered playback order. Invalid entries and overlaps appear beside the controls and pause the draft preview. If a rule goes back to one screen, an invalid interval returns to its last valid value or 60 seconds. Photo slideshow timing remains independent of screen changes.
 
 For example:
 
@@ -12,7 +12,7 @@ For example:
 | Weekdays, 6-7 PM | Calendar | Hold |
 | All other times | Photo clock, Forecast | 90 seconds |
 
-Windows repeat on selected days, with every-day, weekday and weekend shortcuts. Starts are inclusive and ends exclusive, so adjacent windows can touch. An end before its start crosses midnight; selected days identify the starting day. Equal start/end times are rejected; use the default rule for all-day playback. Overlapping windows are rejected, including across midnight and the weekly boundary. There is no implicit priority to resolve when publishing. At most 32 windows are allowed. **Use time windows** can pause the windows while keeping them; the default rule then plays all day.
+Windows repeat on selected days, with every-day, weekday and weekend shortcuts. Starts are inclusive and ends exclusive, so adjacent windows can touch. An end before its start crosses midnight; selected days identify the starting day. Equal start/end times are rejected; use the default rule for all-day playback. Overlapping windows are rejected, including across midnight and the weekly boundary. There is no implicit priority to resolve when publishing. At most 32 windows are allowed. **Use time blocks** can pause the windows while keeping them; the default rule then plays all day.
 
 The preview uses the shared clock's timezone, or the browser's local timezone when no zone is set. Each display uses its local zone in that case. DST follows civil time: repeated hours repeat the same rule, and skipped hours do not run.
 

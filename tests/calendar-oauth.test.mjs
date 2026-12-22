@@ -32,10 +32,23 @@ test('OAuth state is browser-bound, single-use, expires; code and tokens never g
   h.setResponse(r=>({statusCode:200,json:r.url.includes('/token')?{refresh_token:'private-refresh',access_token:'private-access',expires_in:3600,scope:h.lib.SCOPES.join(' ')}:{id:'personal@example.test',primary:true}}));
   const result=callback(h.event({}, {state,code:'code',Cookie:'__Host-frame-calendar-state='+state}));
   assert.equal(new URLSearchParams(h.calls[0].body).get('redirect_uri'),url.searchParams.get('redirect_uri'),'the token exchange must use the exact authorized redirect URI');
-  assert.equal(result.url,'https://frame.example/editor/integrations');const c=h.lib.connections(h.app,'owner')[0];assert.match(c.getString('credentials'),/^encrypted:/);assert.equal(h.lib.credentials(c).refresh,'private-refresh');
+  assert.equal(result.url,'https://frame.example/editor/integrations?calendar=connected');const c=h.lib.connections(h.app,'owner')[0];assert.match(c.getString('credentials'),/^encrypted:/);assert.equal(h.lib.credentials(c).refresh,'private-refresh');
   assert.throws(()=>callback(h.event({}, {state,code:'code',Cookie:'__Host-frame-calendar-state='+state})),/expired/);
   const expired=h.seed('calendar_oauth',{owner:'owner',state:createHash('sha256').update('x'.repeat(64)).digest('hex'),expiresAt:Date.now()-1});
   assert.throws(()=>callback(h.event({}, {state:'x'.repeat(64),Cookie:'__Host-frame-calendar-state='+'x'.repeat(64)})),/expired/);assert.ok(expired);
+});
+test('cancelled Google sign-in returns a fixed result without forwarding provider fields',()=>{
+  const h=harness();
+  const start=h.routes.get('POST /api/frame/calendar/connect')(h.event());
+  const state=new URL(start.data.url).searchParams.get('state');
+  const result=h.routes.get('GET /api/frame/google/callback')(h.event({},{
+    state,error:'access_denied',code:'private',returnTo:'https://other.example',
+    Cookie:'__Host-frame-calendar-state='+state,
+  }));
+  assert.equal(result.status,303);
+  assert.equal(result.url,'https://frame.example/editor/integrations?calendar=cancelled');
+  assert.equal(h.calls.length,0);
+  assert.equal(h.lib.connections(h.app,'owner').length,0);
 });
 test('refresh stores rotated offline tokens, expands recurrence, paginates, and device cache reads never fetch',()=>{
   const h=harness(),c=h.seed('calendar_connections',{owner:'owner',generation:'g',status:'connected',credentials:'encrypted:'+JSON.stringify({refresh:'offline',expiresAt:0})});

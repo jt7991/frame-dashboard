@@ -1,7 +1,13 @@
 <script lang="ts">
   import CalendarSettings from './CalendarSettings.svelte';
+  import type { CalendarAccount } from './calendar';
   import type { PresetSettings, PresetView, OverlayRegion } from './layout';
-  let { settings=$bindable(), view='everyday' }: { settings:PresetSettings;view?:PresetView }=$props();
+  let { settings=$bindable(), view='everyday', onconnect, saveBeforeConnect }: {
+    settings:PresetSettings;
+    view?:PresetView;
+    onconnect:(account?:CalendarAccount)=>Promise<void>;
+    saveBeforeConnect:boolean;
+  }=$props();
   function align(region:OverlayRegion,value:'left'|'right'){
     settings.positions??={};
     settings.positions[region]={x:0,y:0,...settings.positions[region],align:value};
@@ -9,8 +15,8 @@
   const labels={clock:'Clock',weather:'Weather',nextEvent:'Next event',driveTime:'Drive time'};
 </script>
 <div class="preset-settings">
-  <p class="hint">{view==='calendar'?'Choose the calendars and layout for this photo screen.':'Customize this screen’s overlays.'} Clock settings, location and the photo slideshow are shared below.</p>
-  {#if view==='calendar' && settings.calendar}<CalendarSettings bind:settings={settings.calendar}/>{/if}
+  {#if view!=='calendar'}<p class="hint">Customize this screen’s overlays. Clock settings, location and the photo slideshow are shared below.</p>{/if}
+  {#if view==='calendar' && settings.calendar}<CalendarSettings bind:settings={settings.calendar} {onconnect} {saveBeforeConnect}/>{/if}
   {#if view==='everyday'}
     <label class="toggle"><input type="checkbox" bind:checked={settings.showNextEvent}/>Show next event</label>
     <p class="hint">Uses the calendars, colors and timezone selected on the Calendar photo screen.</p>
@@ -24,6 +30,7 @@
     {#each (view==='calendar'?['clock']:['clock','weather',...(view==='everyday'&&settings.showNextEvent?['nextEvent']:[]),...(settings.showDriveTime?['driveTime']:[])]) as region (region)}{@const key=region as OverlayRegion}<label>{labels[key]} alignment<select aria-label={`${labels[key]} alignment`} value={settings.positions?.[key]?.align || (key==='weather'&&view==='everyday'?'right':'left')} onchange={event=>align(key,event.currentTarget.value as 'left'|'right')}><option value="left">Left justified</option><option value="right">Right justified</option></select></label><p class="hint">{labels[key]} size: {Math.round((settings.positions?.[key]?.scale ?? 1)*100)}%</p>{/each}
     <button type="button" onclick={()=>settings.positions={}}>Reset overlay layout</button>
   </fieldset>
+  {#if view==='calendar'}<p class="hint">Clock settings, location and the photo slideshow are shared below.</p>{/if}
 
 </div>
 <style>

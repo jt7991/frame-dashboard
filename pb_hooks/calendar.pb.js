@@ -31,7 +31,7 @@ routerAdd('GET','/api/frame/google/callback',(e)=>{
   e.response.header().add('Set-Cookie','__Host-frame-calendar-state=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax');
   let owner='',pendingId='';
   e.app.runInTransaction(app=>{const pending=lib.find(app,'calendar_oauth','state = {:state}',{state:$security.sha256(state)});if(!pending||pending.getFloat('expiresAt')<Date.now())throw new BadRequestError('Calendar authorization expired.');require(__hooks+'/lib/household.js').authorizeOAuth(app,pending);owner=pending.getString('owner');pendingId=pending.id;pending.set('expiresAt',0);app.save(pending);});
-  if(q.get('error')){e.app.delete(e.app.findRecordById('calendar_oauth',pendingId));return e.redirect(303,cfg.origin+'/editor/integrations');}
+  if(q.get('error')){e.app.delete(e.app.findRecordById('calendar_oauth',pendingId));return e.redirect(303,cfg.origin+'/editor/integrations?calendar=cancelled');}
   try{
     const r=lib.tokenRequest({client_id:cfg.id,client_secret:cfg.secret,redirect_uri:cfg.origin+'/api/frame/google/callback',grant_type:'authorization_code',code:q.get('code')});
     if(r.statusCode!==200||!r.json.refresh_token||!r.json.access_token||!lib.SCOPES.every(scope=>String(r.json.scope||'').split(' ').includes(scope)))throw Error('Authorization incomplete');
@@ -51,8 +51,8 @@ routerAdd('GET','/api/frame/google/callback',(e)=>{
       c.set('owner',owner);c.set('account',account);c.set('label',label);c.set('generation',$security.randomString(32));c.set('status','connected');
       c.set('credentials',$security.encrypt(JSON.stringify({refresh:r.json.refresh_token,access:r.json.access_token,expiresAt:Date.now()+(Number(r.json.expires_in)||3600)*1000}),cfg.key));app.save(c);
     });
-    return e.redirect(303,cfg.origin+'/editor/integrations');
-  }catch{try{e.app.delete(e.app.findRecordById('calendar_oauth',pendingId));}catch{}return e.html(400,'<p>Google Calendar could not connect. Allow both read-only permissions and offline access. When reconnecting, choose the same Google account. Work accounts may require approval from your administrator.</p><p><a href="/editor/integrations">Return to Integrations and try again</a></p>');}
+    return e.redirect(303,cfg.origin+'/editor/integrations?calendar=connected');
+  }catch{try{e.app.delete(e.app.findRecordById('calendar_oauth',pendingId));}catch{}return e.html(400,'<p>Google Calendar could not connect. Allow both read-only permissions and offline access. When reconnecting, choose the same Google account. Work accounts may require approval from your administrator.</p><p><a href="/editor/integrations?calendar=failed">Return to the editor and try again</a></p>');}
 });
 
 routerAdd('GET','/api/frame/calendar/calendars',(e)=>{

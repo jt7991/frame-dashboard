@@ -35,11 +35,14 @@ try{
   const choices=[{id:'qa-empty',label:'Existing personal calendar (QA metadata)',color:'#8465b0',connection:personal.id,legacy:true},{id:'same-calendar',label:'Shared name (QA metadata)',color:'#8465b0',connection:personal.id,legacy:true},{id:'same-calendar',label:'Shared name (QA metadata)',color:'#087f83',connection:work.id,legacy:false}];
   await page.route('**/api/frame/calendar/calendars',r=>r.fulfill({json:{calendars:choices,accounts}}));
   await page.goto(qa.result.origin+'/editor?surface='+fixture.id+'&view=calendar');await page.locator('.horizon[aria-label="Photo calendar"]').waitFor();
+  await page.getByRole('button',{name:'View settings',exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'View settings'})).toBeVisible();
   const personalGroup=page.getByRole('region',{name:'Calendars from Personal · QA',exact:true}),workGroup=page.getByRole('region',{name:'Calendars from Work · QA',exact:true});
   await expect(personalGroup.getByRole('checkbox',{name:'Existing personal calendar (QA metadata)',exact:true})).toBeChecked();
   await personalGroup.getByRole('checkbox',{name:'Shared name (QA metadata)',exact:true}).check();await workGroup.getByRole('checkbox',{name:'Shared name (QA metadata)',exact:true}).check();
   await workGroup.getByLabel('Color · Shared name (QA metadata)',{exact:true}).fill('#123456');
   await expect(page.getByRole('region',{name:'Calendars from Family · QA',exact:true})).toContainText('Reconnect this account');
+  await page.getByRole('dialog').getByRole('button',{name:'Done'}).click();
   await page.getByRole('button',{name:'Save draft',exact:true}).click();await page.getByText('Draft saved. Your displays are unchanged.').waitFor();
   const surface=await api.collection('dashboards').getOne(fixture.id),selection=surface.draft.presets.calendar.calendar.calendars;
   assert.deepEqual(selection,[{id:'qa-empty',color:'#8465b0'},{id:'same-calendar',color:'#8465b0',connection:personal.id},{id:'same-calendar',color:'#123456',connection:work.id}]);

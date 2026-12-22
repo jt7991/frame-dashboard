@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import validator from '../pb_hooks/lib/layout.js';
-import {initialLayout,asEink,newPresetSettings} from '../src/lib/layout.ts';
-import {newSchedule,scheduleAt,scheduleTime,scheduleProblems,dayTimeline,windowActive} from '../src/lib/schedule.ts';
+import {initialLayout,addBoard,removeBoard,asEink,newPresetSettings} from '../src/lib/layout.ts';
+import {newSchedule,scheduleAt,scheduleTime,scheduleProblems,scheduleIssues,dayTimeline,windowActive,editScheduleInterval,normalizeHiddenScheduleIntervals,upgradeSchedule} from '../src/lib/schedule.ts';
 
 const block=(id,start,end,days=[0,1,2,3,4,5,6],screens=['forecast'])=>({id,start,end,days,screens});
 const example=()=>({enabled:true,interval:60,rotation:['everyday','forecast'],windows:[block('early','05:00','06:00',undefined,['everyday']),block('morning','06:00','09:00')]});
@@ -65,4 +65,68 @@ test('malformed schedules fail layout validation and e-ink conversion drops sche
   ]){const layout=initialLayout();layout.schedule=example();change(layout.schedule);assert.throws(()=>validator.validateLayout(layout));}
   const layout=initialLayout();layout.schedule=example();const eink=asEink(layout);assert.equal(eink.schedule,undefined);
   eink.schedule=example();assert.throws(()=>validator.validateLayout(eink),/color displays/);
+});
+
+test('deselecting to one screen restores the latest valid default and block intervals',()=>{
+  for(const draft of [10,undefined]){
+    const layout=initialLayout();
+    const window={...block('one','06:00','09:00',[1],['forecast','everyday']),interval:45};
+    const schedule=layout.schedule={version:2,enabled:true,interval:90,rotation:['dashboard','forecast'],windows:[window]};
+    editScheduleInterval(schedule,120);
+    editScheduleInterval(window,25);
+    editScheduleInterval(schedule,draft);
+    editScheduleInterval(window,draft);
+    normalizeHiddenScheduleIntervals(schedule);
+    assert.equal(scheduleProblems(schedule).length,2,'visible invalid intervals still block saving');
+    assert.throws(()=>validator.validateLayout(layout));
+    schedule.rotation=['dashboard'];
+    window.screens=['forecast'];
+    normalizeHiddenScheduleIntervals(schedule);
+    assert.equal(schedule.interval,120);
+    assert.equal(window.interval,25);
+    assert.deepEqual(scheduleProblems(schedule),[]);
+    validator.validateLayout(layout);
+  }
+});
+
+test('layout deletion can restore hidden intervals while preserving valid saved values',()=>{
+  const layout=initialLayout();
+  const custom=addBoard(layout,'Temporary');
+  const schedule=layout.schedule={version:2,enabled:true,interval:10,rotation:['dashboard',custom.id],windows:[
+    {...block('invalid','06:00','09:00',[1],['dashboard',custom.id]),interval:3600},
+    {...block('valid','09:00','10:00',[1],['dashboard',custom.id]),interval:15},
+    block('absent','10:00','11:00',[1],[custom.id]),
+  ]};
+  editScheduleInterval(schedule.windows[0],undefined);
+  assert.equal(removeBoard(layout,custom.id),true);
+  normalizeHiddenScheduleIntervals(schedule);
+  assert.equal(schedule.interval,60);
+  assert.equal(schedule.windows[0].interval,3600);
+  assert.equal(schedule.windows[1].interval,15);
+  assert.equal(schedule.windows[2].interval,undefined);
+  validator.validateLayout(layout);
+});
+
+test('legacy default and inherited block intervals fall back to 60 during draft upgrade',()=>{
+  const layout=initialLayout();
+  layout.theme.rotationInterval=10;
+  assert.equal(newSchedule(layout).interval,60);
+  layout.schedule={enabled:true,interval:10,rotation:['dashboard'],windows:[
+    block('inherited','06:00','09:00',[1],['forecast','everyday']),
+    {...block('saved','09:00','10:00',[1],['forecast','everyday']),interval:35},
+  ]};
+  upgradeSchedule(layout);
+  assert.equal(layout.schedule.interval,60);
+  assert.deepEqual(layout.schedule.windows.map(window=>window.interval),[60,35]);
+  validator.validateLayout(layout);
+});
+
+test('overnight overlap issues point at both blocks and disappear when either is removed',()=>{
+  const schedule={...example(),windows:[block('night','22:00','06:00',[6]),block('morning','05:00','08:00',[0])]};
+  const [issue]=scheduleIssues(schedule);
+  assert.equal(issue.field,'time');
+  assert.deepEqual(issue.blocks,[0,1]);
+  assert.match(issue.message,/Blocks 1 and 2 overlap/);
+  schedule.windows.shift();
+  assert.deepEqual(scheduleIssues(schedule),[]);
 });

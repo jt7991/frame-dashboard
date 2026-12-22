@@ -50,6 +50,7 @@ try{
   await page.getByLabel('Album',{exact:true}).selectOption(album.id);
   await page.waitForURL(url=>url.searchParams.get('album')===album.id);
   await page.reload();await page.getByRole('heading',{name:'Your photo library'}).waitFor();
+  await page.getByLabel('Album',{exact:true}).locator(`option[value="${album.id}"]`).waitFor({state:'attached'});
   assert.equal(await page.getByLabel('Album',{exact:true}).inputValue(),album.id);
   assert.equal(await page.locator('.photo-grid article').count(),1);
   await page.getByRole('button',{name:'Displays',exact:true}).click();
@@ -174,7 +175,7 @@ try{
   await page.getByLabel('Layout name',{exact:true}).waitFor();
   assert.equal(await page.getByLabel('Layout name',{exact:true}).inputValue(),'Forecast');
   await page.getByRole('button',{name:'Photo clock',exact:true}).click();
-  await page.waitForURL(url=>!url.searchParams.has('view'));
+  await page.waitForURL(url=>url.searchParams.get('view')==='everyday');
   await page.goBack();await page.waitForFunction(()=>document.querySelector('input[aria-label="Layout name"]')?.value==='Forecast');
   await page.goto(`${origin}/preview?surface=${office.id}`);
   await page.getByRole('link',{name:'Back to editor',exact:true}).waitFor();

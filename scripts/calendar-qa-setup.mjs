@@ -45,12 +45,12 @@ try{
     result.displays['photo-'+state]=origin+'/display#'+new URLSearchParams({email:paired.email,password:paired.password});
     result.photoSurfaces[state]={id:surface.id,owner:owner.id,token:api.authStore.token,record:api.authStore.record};
   }
-  await writeFile('.local/calendar-qa.json',JSON.stringify(result));
   return {result,admin,server,async cleanup(){server.kill();await new Promise(r=>server.once('exit',r));if(!dir.startsWith(resolve('.local')+sep))throw Error('Invalid cleanup path');await rm(dir,{recursive:true,force:true});}};
 }catch(e){server.kill();throw e;}
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===resolve(process.argv[1])){
   const qa=await startCalendarQA();
+  await writeFile('.local/calendar-qa.json',JSON.stringify(qa.result));
   console.log('Calendar QA ready at '+qa.result.origin+'; temporary configuration in .local/calendar-qa.json. No Google requests or events.');
   process.on('SIGINT',()=>{qa.server.kill();process.exit();});
   await new Promise(r=>qa.server.once('exit',r));

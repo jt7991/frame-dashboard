@@ -104,7 +104,7 @@ Display typography is fluid and derives from widget type. Preview typography is 
 
 ## Layout
 
-The desktop editor places a 16:9 preview between a narrow widget shelf and contextual inspector. The top action bar keeps saving and publishing visible. Below 850px the shelf becomes a compact horizontal group; below 600px the canvas and inspector stack. The mobile editor scrolls naturally instead of shrinking controls into the preview.
+The desktop editor places a 16:9 preview between a narrow widget shelf and contextual inspector. The top action bar keeps saving and publishing visible. At 850px and below, the preview comes first. A screen selector replaces the row of layout names. **Add widget** and the contextual settings open in a bottom sheet, with **Done** pinned above its scrollable content. Tapping a grid widget opens settings. Dragging moves it, and **Resize** shows the handles. The workspace tabs and save status stay visible in the mobile header.
 
 The display uses a 12-column by 8-row CSS Grid occupying the viewport. Widget sizes and positions use whole grid cells. Overlaps and out-of-bounds placements are rejected. The current preview assumes landscape 16:9; portrait-specific composition is not delivered.
 

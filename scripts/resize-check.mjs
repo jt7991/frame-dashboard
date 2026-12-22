@@ -59,10 +59,15 @@ try{
  const mobile=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
  const phone=await open(mobile);const mobileStep=await steps(phone);const session=await mobile.newCDPSession(phone);
  async function touchDrag(locator,dx,dy){const rect=await locator.boundingBox();const x=rect.x+rect.width/2,y=rect.y+rect.height/2;await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});for(let i=1;i<=10;i++)await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+dx*i/10,y:y+dy*i/10,id:1}]});await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
+ await phone.getByRole('button',{name:'Done',exact:true}).click();
+ await phone.getByRole('button',{name:'Resize',exact:true}).click();
  await touchDrag(phone.getByRole('button',{name:'Resize Resize test clock width',exact:true}),-mobileStep.x*2,0);
- await expect(phone.getByLabel('Width',{exact:true})).toHaveValue('10');checks.push('touch resize');
+ await phone.getByRole('button',{name:'Done resizing',exact:true}).click();
  await touchDrag(phone.getByRole('button',{name:'Select Resize test clock',exact:true}),mobileStep.x*2,0);
+ await phone.getByRole('button',{name:'Edit widget',exact:true}).click();
+ await expect(phone.getByLabel('Width',{exact:true})).toHaveValue('10');checks.push('touch resize');
  await expect(phone.getByLabel('Column',{exact:true})).toHaveValue('3');checks.push('touch dragging');
+ await phone.getByRole('button',{name:'Done',exact:true}).click();
  await phone.screenshot({path:'.impeccable/review/resize-mobile.png',fullPage:true});
  if(await phone.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw new Error('Mobile overflow');
  if(errors.length)throw new Error(errors.join('\n'));

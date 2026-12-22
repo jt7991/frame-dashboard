@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {editorLocationURL,readEditorLocation} from '../src/lib/editor-navigation.ts';
+import {rememberCalendarReturn,takeCalendarReturn} from '../src/lib/calendar-return.ts';
 
 const origin='https://frame.example.test';
 const surface='abcdefghijklmno',album='ponmlkjihgfedcb';
@@ -37,6 +38,37 @@ test('photo calendar settings have a bookmarkable editor view',()=>{
   const url=new URL(origin+'/editor?surface='+surface+'&view=calendar');
   const state=readEditorLocation(url);assert.equal(state.view,'calendar');
   assert.equal(editorLocationURL(url,state).searchParams.get('view'),'calendar');
+});
+
+test('Google sign-in returns once to the initiating editor, surface, copied screen and widget',()=>{
+  const store=new Map();
+  const tab={
+    setItem:(key,item)=>store.set(key,item),
+    getItem:key=>store.get(key),removeItem:key=>store.delete(key),
+  };
+  const view=crypto.randomUUID();
+  const route={...empty(),surface,view,widget:'calendar-2',album,unsaved:'private draft'};
+  const callback=new URL(origin+'/editor/integrations?calendar=connected&token=private');
+  const remember=()=>rememberCalendarReturn(tab,'editor',route);
+  remember();
+  assert.doesNotMatch([...store.values()][0],/private draft|ponmlkjihgfedcb/);
+  assert.equal(takeCalendarReturn(tab,'editor',new URL(origin+'/editor/integrations')),undefined);
+  const target=takeCalendarReturn(tab,'editor',callback);
+  assert.equal(target,`/editor/layout?surface=${surface}&widget=calendar-2&view=${view}&calendar=connected`);
+  assert.equal(takeCalendarReturn(tab,'editor',callback),undefined);
+  remember();
+  assert.equal(takeCalendarReturn(tab,'someone-else',callback),undefined);
+  assert.equal(store.size,0);
+  remember();
+  const key=[...store.keys()][0];
+  store.set(key,JSON.stringify({...JSON.parse(store.get(key)),expires:Date.now()-1}));
+  assert.equal(takeCalendarReturn(tab,'editor',callback),undefined);
+  remember();
+  store.set(key,JSON.stringify({...JSON.parse(store.get(key)),tab:'https://example.net'}));
+  assert.equal(takeCalendarReturn(tab,'editor',callback),undefined);
+  rememberCalendarReturn(tab,'editor',{...route,view:'calendar',widget:''});
+  callback.searchParams.set('calendar','cancelled');
+  assert.equal(takeCalendarReturn(tab,'editor',callback),`/editor/layout?surface=${surface}&view=calendar&calendar=cancelled`);
 });
 
 test('editor home opens Layout while explicit schedule bookmarks remain available',()=>{

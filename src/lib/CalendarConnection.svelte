@@ -2,6 +2,10 @@
   import {onMount} from 'svelte';
   import {editorPB,errorMessage} from './pb';
   import type {CalendarAccount} from './calendar';
+  let {onconnect,saveBeforeConnect}:{
+    onconnect:(account?:CalendarAccount,label?:string)=>Promise<void>;
+    saveBeforeConnect:boolean;
+  }=$props();
   let accounts=$state<CalendarAccount[]>([]),status=$state('loading'),configured=$state(false),busy=$state(false),message=$state(''),label=$state('');
   async function load(){
     try{const r=await editorPB.send<{status:string;configured:boolean;accounts:CalendarAccount[]}>('/api/frame/calendar/status',{});accounts=r.accounts;status=r.status;configured=r.configured;}
@@ -10,8 +14,8 @@
   onMount(()=>{void load();});
   async function connect(account?:CalendarAccount){
     busy=true;message='';
-    try{const r=await editorPB.send<{url:string}>('/api/frame/calendar/connect',{method:'POST',body:account?{connection:account.id}:{label}});window.location.assign(r.url);}
-    catch(e){message=errorMessage(e);busy=false;}
+    try{await onconnect(account,label);}
+    catch(e){message=errorMessage(e);}finally{busy=false;}
   }
   async function disconnect(account:CalendarAccount){
     busy=true;message='';
@@ -24,6 +28,7 @@
   <p>Connect personal, work and family Google accounts separately. Combine up to eight calendars in a widget or photo screen, each with its own color.</p>
   {#if status==='loading'}<p role="status">Checking connections…</p>{:else if status==='error'}<p>Connections unavailable.</p><button disabled={busy} onclick={load}>Retry connections</button>{:else if !accounts.length}<p>Not connected</p>{/if}
   {#if !configured&&status!=='loading'}<p>Server setup required: configure the Google OAuth client, encryption key, public HTTPS origin and production consent screen. See docs/google-calendar.md.</p>{/if}
+  {#if saveBeforeConnect && configured}<p class="hint">Connecting or reconnecting saves your draft before Google opens. It won’t publish changes.</p>{/if}
   <div class="account-list">
     {#each accounts as account (account.id)}
       <section class="account" aria-label={account.label}>

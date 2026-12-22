@@ -1,0 +1,303 @@
+// Real local editor and PocketBase. The Google consent handoff and calendar
+// metadata are simulated so these checks use no external accounts or events.
+import {chromium,expect} from '@playwright/test';
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import PocketBase from 'pocketbase';
+import {addBoard,addPhotoPreset,duplicateBoard,initialLayout,newWidget,sharedPreferences} from '../src/lib/layout.ts';
+import {startCalendarQA} from './calendar-qa-setup.mjs';
+
+const shots=resolve('.impeccable/review/editor-workflow');
+await mkdir(shots,{recursive:true});
+const qa=await startCalendarQA();
+const {origin,photoSurfaces}=qa.result;
+const fixture=photoSurfaces.setup;
+const api=new PocketBase(origin);
+api.authStore.save(fixture.token,fixture.record);
+const errors=[],requests=[];
+let browser,page;
+try {
+  const layout=initialLayout();
+  layout.preferences=sharedPreferences(layout);
+  layout.preferences.photos.photoIds=(await api.collection('dashboards').getOne(fixture.id)).draft.preferences.photos.photoIds;
+  addPhotoPreset(layout,'everyday');
+  addPhotoPreset(layout,'calendar');
+  const copy=duplicateBoard(layout,'calendar');
+  copy.name='Today';
+  const blank=addBoard(layout,'Studio');
+  const gridCalendar=newWidget('calendar');
+  blank.widgets.push(gridCalendar);
+  layout.schedule={version:2,enabled:true,interval:90,rotation:['dashboard','everyday'],windows:[
+    {id:'morning',days:[1,2,3,4,5],start:'06:00',end:'09:00',screens:['dashboard','everyday'],interval:45}
+  ]};
+  const surface=await api.collection('dashboards').create({owner:fixture.owner,title:'Kitchen',draft:layout});
+  await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
+  const draft=async()=>(await api.collection('dashboards').getOne(surface.id)).draft;
+  const live=async()=>(await api.collection('publications').getFirstListItem('dashboard="'+surface.id+'"')).layout;
+  browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_EXECUTABLE_PATH,channel:process.env.PLAYWRIGHT_CHANNEL});
+  const context=await browser.newContext({viewport:{width:1440,height:950},timezoneId:'America/Los_Angeles',hasTouch:true});
+  page=await context.newPage();
+  page.setDefaultTimeout(7000);
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(auth=>localStorage.setItem('frame-editor',JSON.stringify(auth)),{token:fixture.token,record:fixture.record});
+  const account={id:'abcdefghijklmno',label:'Family',status:'connected',legacy:false};
+  const calendar={id:'family-calendar',label:'Household',connection:account.id,color:'#087f83'};
+  let connected=false,outcome='connected';
+  await page.route('**/api/frame/calendar/status',route=>route.fulfill({json:{configured:true,accounts:connected?[account]:[]}}));
+  await page.route('**/api/frame/calendar/calendars',route=>route.fulfill({json:{accounts:connected?[account]:[],calendars:connected?[calendar]:[]}}));
+  await page.route('**/api/frame/calendar-preview',route=>route.fulfill({json:{status:'ready',events:[]}}));
+  await page.route('**/api/frame/calendar/connect',async route=>{
+    requests.push(route.request().postDataJSON());
+    if(outcome==='connected')connected=true;
+    await route.fulfill({json:{url:origin+'/editor/integrations?calendar='+outcome}});
+  });
+  const button=(name,root=page)=>root.getByRole('button',{name,exact:true});
+  const field=name=>page.getByLabel(name,{exact:true});
+  const click=async name=>button(name).click();
+  const shot=async name=>{
+    // Chromium paints native touch feedback over a newly opened sheet for a few frames.
+    if(name==='phone-calendar'||name==='phone-add')await page.waitForTimeout(350);
+    await page.screenshot({path:resolve(shots,name+'.png'),animations:'disabled'});
+  };
+  const resize=async(width,height)=>{
+    await page.setViewportSize({width,height});
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
+  };
+  const fits=async()=>{
+    const result=await page.evaluate(()=>({
+      width:innerWidth,documentWidth:document.documentElement.scrollWidth,
+      clippedTabs:Array.from(document.querySelectorAll('.tabs button')).filter(btn=>btn.getBoundingClientRect().right>innerWidth||btn.getBoundingClientRect().left<0).length,
+      clippedSheet:!!document.querySelector('dialog[open]')&&document.querySelector('dialog[open]').scrollWidth>document.querySelector('dialog[open]').clientWidth,
+    }));
+    assert.equal(result.width,result.documentWidth,JSON.stringify(result));
+    assert.equal(result.clippedTabs,0);
+    assert.equal(result.clippedSheet,false);
+    await expect(page.locator('.save-state')).toBeVisible();
+    await expect(page.locator('nav[aria-label="Workspace"] [aria-current="page"]')).toHaveCount(1);
+  };
+  await page.goto(origin+'/editor/layout?surface='+surface.id+'&view='+copy.id);
+  const calendarView=field('Calendar view');
+  const saveState=page.locator('.save-state');
+  await expect(button('Connect Google Calendar')).toBeVisible();
+  await expect(saveState).not.toHaveText('Unsaved changes');
+  await calendarView.selectOption('day');
+  await expect(saveState).toHaveText('Unsaved changes');
+  await expect(page.getByText(/draft will be saved/)).toBeVisible();
+  await shot('desktop-connect');
+  await click('Connect Google Calendar');
+  await expect(page.getByText(/Google Calendar connected. Choose/)).toBeVisible();
+  await expect(calendarView).toHaveValue('day');
+  await expect(page.locator('.layout-list .chosen')).toHaveText('Today');
+  assert.equal(new URL(page.url()).searchParams.get('surface'),surface.id);
+  assert.equal(new URL(page.url()).searchParams.get('view'),copy.id);
+  assert.equal(new URL(page.url()).searchParams.has('calendar'),false);
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('frame-calendar-return')),null);
+  assert.deepEqual(requests,[{label:''}]);
+  assert.equal((await draft()).boards.find(board=>board.id===copy.id).preset.calendar.calendarView,'day');
+  assert.equal((await live()).boards.find(board=>board.id===copy.id).preset.calendar.calendarView,'agenda');
+  await expect(field('Household')).not.toBeChecked();
+  await field('Household').check();
+  await expect(page.locator('.calendar-day-list')).toBeVisible();
+  await expect(page.getByText('Off schedule',{exact:true})).toBeVisible();
+  await shot('desktop-calendar');
+  await field('Schedule rule').selectOption('morning');
+  await click('Add to schedule');
+  await expect(page.getByText('Time blocks only')).toBeVisible();
+  await expect(page.getByText(/Published schedule at/)).toBeVisible();
+  await click('Save draft');
+  await expect(page.getByText(/Draft saved/)).toBeVisible();
+  assert.deepEqual((await draft()).schedule.windows[0].screens,['dashboard','everyday',copy.id]);
+  assert.deepEqual((await live()).schedule.windows[0].screens,['dashboard','everyday']);
+  console.log('Calendar handoff, copied-screen draft, explicit calendar selection and scheduling passed.');
+
+  await click('Edit screen schedule');
+  await expect(button('Schedule')).toHaveAttribute('aria-current','page');
+  await expect(button('Layout')).not.toHaveClass(/active|home/);
+  const usual=page.locator('.usual'),block=page.locator('.block').first();
+  const loop=field('Default loop interval (seconds)'),blockLoop=field('Block 1 loop interval (seconds)');
+  await button('Move Photo clock earlier',usual).press('Enter');
+  await expect(usual.locator('.chosen').first()).toHaveAccessibleName('Photo clock');
+  await expect(button('Move Photo clock earlier',usual)).toBeFocused();
+  await button('Move Photo clock later',usual).press('Enter');
+  await loop.fill('120');
+  await loop.fill('10');
+  await expect(loop).toHaveAttribute('aria-invalid','true');
+  await expect(usual.getByRole('alert')).toBeVisible();
+  await shot('desktop-schedule-error');
+  await click('Save draft');
+  await expect(page.locator('.banner.error')).toContainText('Check Schedule');
+  await expect(loop).toBeFocused();
+  assert.equal((await draft()).schedule.interval,90);
+  await button('Photo clock',usual).click();
+  await expect(loop).toHaveCount(0);
+  await expect(page.locator('.banner.error')).toHaveCount(0);
+  await blockLoop.fill('');
+  await expect(blockLoop).toHaveAttribute('aria-invalid','true');
+  await button('Photo clock',block).click();
+  await button('Today',block).click();
+  await expect(blockLoop).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await click('Save draft');
+  await expect(page.getByText(/Draft saved/)).toBeVisible();
+  const saved=await draft();
+  assert.equal(saved.schedule.interval,120);
+  assert.equal(saved.schedule.windows[0].interval,45);
+  await button('Photo clock',usual).click();
+  await expect(loop).toHaveValue('120');
+  await button('Today',block).click();
+  await expect(blockLoop).toHaveValue('45');
+  await click('Publish surface');
+  await expect(page.getByText(/Published revision/)).toBeVisible();
+  await expect(saveState).toHaveText('Published');
+  await page.reload();
+  await expect(saveState).toHaveText('Published');
+  await shot('desktop-schedule');
+  console.log('Schedule order, keyboard focus, invalid interval recovery, draft save and publish passed.');
+
+  await click('Layout');
+  for(const [width,height] of [[1280,800],[1024,768],[880,920],[768,1024],[430,932],[390,844],[360,800],[320,700]]){
+    await resize(width,height);
+    await fits();
+    if(width<=850){
+      await expect(field('Screen to edit')).toHaveValue(copy.id);
+      await expect(page.locator('.widget-list')).toHaveCount(0);
+      await expect(button('Add widget')).toBeVisible();
+      const rect=await page.locator('.horizon').boundingBox();
+      assert.ok(rect.y>=0&&rect.y+rect.height<=height,'preview should fit in the first viewport');
+    }
+    if(width===390)await shot('phone-preview');
+  }
+  await button('View settings').tap();
+  const dialog=page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(button('Done',dialog)).toBeFocused();
+  await expect(field('Household')).toBeChecked();
+  await fits();
+  await resize(390,844);
+  await shot('phone-calendar');
+  await resize(760,360);
+  await fits();
+  await expect(button('Done',dialog)).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await resize(390,844);
+  await field('Screen to edit').selectOption(blank.id);
+  await button('Select Calendar').tap();
+  await expect(dialog).toBeVisible();
+  await calendarView.selectOption('day');
+  outcome='cancelled';
+  await click('Reconnect Family');
+  await expect(dialog.getByText(/sign-in cancelled/)).toBeVisible();
+  assert.deepEqual(requests[1],{connection:account.id});
+  assert.equal(new URL(page.url()).searchParams.get('widget'),gridCalendar.id);
+  await expect(calendarView).toHaveValue('day');
+  await click('Done');
+  await expect(dialog).toHaveCount(0);
+  await expect(saveState).not.toHaveText('Unsaved changes');
+  await click('Add to schedule');
+  await expect(page.getByText('Screen 3 of 3',{exact:true})).toBeVisible();
+  await button('Add widget').tap();
+  await expect(dialog).toHaveAccessibleName('Add widget');
+  await shot('phone-add');
+  await dialog.getByRole('button',{name:'Note',exact:true}).tap();
+  await expect(dialog).toHaveAccessibleName('Widget settings');
+  await field('Message').fill('Remember the library books');
+  await click('Done');
+  await expect(dialog).toHaveCount(0);
+  await button('Select Note').tap();
+  await expect(field('Message')).toHaveValue('Remember the library books');
+  await page.mouse.click(12,12);
+  await expect(dialog).toHaveCount(0);
+  const note=await button('Select Note').boundingBox();
+  await page.mouse.move(note.x+10,note.y+10);
+  await page.mouse.down();
+  await page.mouse.move(note.x+10,note.y+80,{steps:8});
+  await page.mouse.up();
+  await expect(dialog).toHaveCount(0);
+  await expect(button('Resize Note width and height')).toHaveCount(0);
+  await click('Resize');
+  const handle=button('Resize Note width and height');
+  await expect(handle).toBeVisible();
+  await handle.press('ArrowRight');
+  await click('Done resizing');
+  await expect(handle).toHaveCount(0);
+  await expect(saveState).toHaveText('Unsaved changes');
+  await click('Save draft');
+  await expect(page.getByText(/Draft saved/)).toBeVisible();
+  const studio=(await draft()).boards.find(board=>board.id===blank.id);
+  assert.ok(studio.widgets.find(widget=>widget.type==='note').y>0,'drag moved the widget');
+  assert.equal(studio.widgets.find(widget=>widget.type==='note').w,5,'resizing remains available');
+  await click('Schedule');
+  await expect(button('Schedule')).toHaveAttribute('aria-current','page');
+  await resize(320,700);
+  await fits();
+  await shot('phone-schedule');
+
+  // A new surface starts with a full grid. Offer a screen without displacing a widget.
+  await click('Create surface');
+  await expect(field('Screen to edit')).toHaveValue('dashboard');
+  await field('Surface name').fill('Reading room');
+  await click('Add widget');
+  await button('Google Calendar',dialog).click();
+  await expect(button('Add Calendar screen')).toBeVisible();
+  await expect(field('Screen to edit').locator('option')).toHaveCount(1);
+  await fits();
+  await click('Add Calendar screen');
+  await expect(dialog).toHaveAccessibleName('View settings');
+  await calendarView.selectOption('day');
+  outcome='connected';
+  await click('Reconnect Family');
+  await expect(dialog.getByText(/Google Calendar connected. Choose/)).toBeVisible();
+  const newSurface=new URL(page.url()).searchParams.get('surface');
+  assert.match(newSurface,/^[a-zA-Z0-9]{15}$/);
+  assert.notEqual(newSurface,surface.id);
+  const readingRoom=await api.collection('dashboards').getOne(newSurface);
+  assert.equal(readingRoom.title,'Reading room');
+  assert.equal(readingRoom.draft.boards.length,2);
+  assert.equal(readingRoom.draft.boards[0].widgets.length,initialLayout().widgets.length);
+  assert.deepEqual(readingRoom.draft.schedule.rotation,['dashboard']);
+  await expect(calendarView).toHaveValue('day');
+  await click('Done');
+  await expect(field('Screen to edit')).toHaveValue('calendar');
+  await expect(page.getByText('Off schedule',{exact:true})).toBeVisible();
+  await field('Screen to edit').selectOption('dashboard');
+  await click('Add widget');
+  await button('Google Calendar',dialog).click();
+  await click('Open Calendar screen');
+  await expect(dialog).toHaveAccessibleName('View settings');
+  await expect(calendarView).toHaveValue('day');
+  await click('Done');
+  await expect(field('Screen to edit').locator('option')).toHaveCount(2);
+  await expect(saveState).not.toHaveText('Unsaved changes');
+  console.log('Phone and tablet preview, sheet focus, dragging, Google cancellation and full-grid calendar setup passed.');
+
+  page.once('dialog',dialog=>dialog.accept());
+  await field('Surface type').selectOption('eink');
+  await expect(page.getByRole('main',{name:'E-ink preview'})).toBeVisible();
+  await expect(page.getByRole('region',{name:'Screen playback'})).toHaveCount(0);
+  await fits();
+  await button('Select Note').tap();
+  await expect(dialog).toHaveAccessibleName('Widget settings');
+  await click('Done');
+  await click('Resize');
+  await expect(button('Resize Note width and height')).toBeVisible();
+  await click('Done resizing');
+  await click('Add widget');
+  await button('Google Calendar',dialog).click();
+  await expect(dialog).toHaveAccessibleName('Widget settings');
+  await expect(calendarView).toBeVisible();
+  await click('Done');
+  await fits();
+  assert.deepEqual(errors,[]);
+  console.log('E-ink mobile editing, resize controls and calendar settings passed.');
+} catch(error) {
+  if(page) {
+    await page.screenshot({path:resolve(shots,'failure.png')}).catch(()=>{});
+    console.error('Page errors',errors);
+  }
+  throw error;
+} finally {
+  await browser?.close();
+  await qa.cleanup();
+}
