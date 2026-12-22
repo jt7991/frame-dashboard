@@ -81,7 +81,7 @@
 {:else}
 <div class="base-view" class:covered={forecastOpen && !horizon} inert={forecastOpen && !horizon} aria-hidden={forecastOpen && !horizon}>
   {#if horizon}
-    <main class="horizon-display" class:forecast-overlay={forecastOpen} aria-label={forecastOpen?'Forecast':label}><Horizon layout={faced} {urls} {mode} {active} paused={forecastOpen} forcedView={forecastOpen?'forecast':face||(scheduledScreen && isPhotoScreen(scheduledScreen)?scheduledScreen:undefined)} weatherSource={forecastSource || undefined} onback={forecastOpen?back:undefined} onforecast={(widget,preset)=>openForecast({widget,preset})}/></main>
+    <main class="horizon-display" class:forecast-overlay={forecastOpen} aria-label={forecastOpen?'Forecast':label}><Horizon layout={faced} calendarWidgetId={face==='calendar'&&playedBoard?.id!=='calendar'?playedBoard?.widgets.find(widget=>widget.type==='calendar')?.id:undefined} {urls} {mode} {active} paused={forecastOpen} forcedView={forecastOpen?'forecast':face||(scheduledScreen && isPhotoScreen(scheduledScreen)?scheduledScreen:undefined)} weatherSource={forecastSource || undefined} onback={forecastOpen?back:undefined} onforecast={(widget,preset)=>openForecast({widget,preset})}/></main>
   {:else}
     <main class="display" style={themeStyle(layout)} aria-label={label}>
       {#each gridWidgets as widget (widget.id)}

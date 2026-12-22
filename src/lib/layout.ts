@@ -136,7 +136,16 @@ export function duplicateBoard(layout: Layout, id:string): Board | null {
   if(boards.length>=12)return null;
   const source=boards.find(board=>board.id===id)||boards[0];
   if(!source)return null;
-  const copy:Board={id:crypto.randomUUID(),name:`${source.name} copy`.slice(0,40),face:source.face,preset:source.preset?structuredClone(source.preset):undefined,widgets:source.widgets.map(widget=>({...structuredClone(widget),id:crypto.randomUUID()}))};
+  // Editor state can be a Svelte proxy. Copy the same JSON that a draft stores.
+  const copy:Board=JSON.parse(JSON.stringify(source));
+  copy.id=crypto.randomUUID();
+  for(const widget of copy.widgets)widget.id=crypto.randomUUID();
+  let index=1;
+  do {
+    const suffix=index===1?' copy':' copy '+index;
+    copy.name=source.name.slice(0,40-suffix.length).trimEnd()+suffix;
+    index++;
+  } while(boards.some(board=>board.name===copy.name));
   boards.push(copy);
   return copy;
 }
@@ -207,13 +216,18 @@ export function migratePhotoBoards(layout: Layout): void {
     if(layout.presets?.forecast||layout.theme.horizonView==='forecast'||layout.theme.horizonView==='rotate') wanted.add('forecast');
     if(layout.presets?.calendar||layout.theme.horizonView==='calendar') wanted.add('calendar');
   }
-  if(!wanted.size) return;
+  if(!wanted.size&&!saved) return;
   const boards=materializeBoards(layout);
   for(const view of ['everyday','forecast','calendar'] as const){
     if(!wanted.has(view)||boards.some(board=>board.id===view)) continue;
     boards.push(photoPresetBoard(layout, view));
   }
-  for(const board of boards) if(board.face&&layout.presets?.[board.face]&&board.preset!==layout.presets[board.face]) board.preset=layout.presets[board.face];
+  for(const board of boards){
+    if(!board.face)continue;
+    const original=layout.presets?.[board.face];
+    if(board.id===board.face&&original)board.preset=original;
+    else if(!board.preset)board.preset=presetFromBoard(layout,board);
+  }
 }
 export function addPhotoPreset(layout: Layout, view: PresetView): Board | null {
   if(layout.theme.kind==='eink') return null;

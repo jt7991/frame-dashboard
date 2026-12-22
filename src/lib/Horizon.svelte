@@ -11,7 +11,7 @@
   import { resolveHoliday } from './holiday-calendar';
   import { horizonSeasonStyle } from './holidays';
   import type { WeatherSource } from './weather';
-  let { layout, urls, mode = 'display', preview = false, forcedView, paused=false, active=true, weatherSource, onforecast, onback, onposition }: { layout: Layout; urls: Record<string,string>; mode?: 'editor'|'display'; preview?: boolean; forcedView?:PresetView; paused?:boolean; active?:boolean; weatherSource?:WeatherSource; onforecast?:(widget:Widget,preset:PresetView)=>void; onback?:()=>void; onposition?:(view:PresetView,region:OverlayRegion,position:OverlayPosition)=>void } = $props();
+  let { layout, urls, mode = 'display', preview = false, calendarWidgetId, forcedView, paused=false, active=true, weatherSource, onforecast, onback, onposition }: { layout: Layout; urls: Record<string,string>; mode?: 'editor'|'display'; preview?: boolean; calendarWidgetId?:string; forcedView?:PresetView; paused?:boolean; active?:boolean; weatherSource?:WeatherSource; onforecast?:(widget:Widget,preset:PresetView)=>void; onback?:()=>void; onposition?:(view:PresetView,region:OverlayRegion,position:OverlayPosition)=>void } = $props();
   let height = $state(1080);
   let width = $state(1920), now = $state(new Date()), index = $state(0);
   const holidayDay = $derived(`${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`);
@@ -28,7 +28,7 @@
   const clock = $derived({settings:surfaceClock(layout)});
   const weather: Widget = $derived(weatherSource?.widget || {id:'preset-shared',type:'weather',x:0,y:0,w:12,h:8,settings:shared.weather});
   const weatherPreset = $derived(weatherSource ? weatherSource.preset==='calendar'?undefined:weatherSource.preset : 'everyday');
-  const calendar: Widget = $derived({id:'preset-calendar',type:'calendar',x:0,y:0,w:12,h:8,settings:layout.presets?.calendar?.calendar || newCalendarPreset().calendar!});
+  const calendar: Widget = $derived({id:calendarWidgetId||'preset-calendar',type:'calendar',x:0,y:0,w:12,h:8,settings:layout.presets?.calendar?.calendar || newCalendarPreset().calendar!});
   const commute: Widget = $derived({id:'photo-commute',type:'commute',x:0,y:0,w:4,h:2,settings:surfaceCommute(layout)});
   const hasDriveTime = $derived(Boolean(layout.presets?.everyday?.showDriveTime || layout.presets?.forecast?.showDriveTime));
   const driveTimeVisible = $derived(view!=='calendar' && Boolean(settings.showDriveTime));
@@ -66,7 +66,7 @@
       {#if view === 'calendar'}<p class="calendar-date">{new Intl.DateTimeFormat('en-US',{timeZone:formatter.resolvedOptions().timeZone,weekday:'long',month:'long',day:'numeric'}).format(now)}</p>{/if}
     </header>
     {#if view === 'calendar'}
-      <div class="calendar-area"><Calendar widget={calendar} {mode} photo preset/></div>
+      <div class="calendar-area"><Calendar widget={calendar} {mode} photo preset={!calendarWidgetId}/></div>
     {:else}
     <div class="weather-area"><FloatingRegion position={settings.positions?.weather} label="weather" defaultAlign={view==='forecast'?'left':'right'} contentWidth={view==='forecast'?width*.9:undefined} anchorRight={view==='everyday'} anchorBottom editable={Boolean(onposition)} onmove={position=>onposition?.(view,'weather',position)}>
       <Weather widget={weather} {mode} horizonView={view} preset={weatherPreset} onforecast={view==='everyday'&&onforecast?()=>onforecast?.(weather,view):undefined}/>

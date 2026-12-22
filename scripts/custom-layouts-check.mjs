@@ -121,6 +121,33 @@ try{
   await display.screenshot({path:resolve(shots,'display-custom-layout.png')});
   await copyFile(resolve(shots,'display-custom-layout.png'),resolve(artifacts,'display-custom-layout.png'));
   assert.deepEqual(errors,[]);
+  await page.getByRole('button',{name:'Layout',exact:true}).click();
+  const click=name=>page.getByRole('button',{name,exact:true}).click();
+  await click('Add layout');
+  await page.getByRole('menuitem',{name:'Calendar'}).click();
+  const view=page.getByLabel('Calendar view',{exact:true});
+  await view.selectOption('day');
+  await click('Copy screen');
+  await page.getByText('Calendar copy is outside the schedule.').waitFor();
+  assert.equal(await view.inputValue(),'day');
+  await view.selectOption('week');
+  await click('Calendar');
+  assert.equal(await view.inputValue(),'day');
+  await click('Calendar copy');
+  await click('Save draft');
+  await page.getByText('Draft saved. Your displays are unchanged.').waitFor();
+  await page.reload();
+  await page.locator('.layout-list .chosen',{hasText:'Calendar copy'}).waitFor();
+  assert.equal(await view.inputValue(),'week');
+  await click('Edit widgets on the grid');
+  await click('Save draft');
+  await page.getByText('Draft saved. Your displays are unchanged.').waitFor();
+  const updated=(await api.collection('dashboards').getOne(surface.id)).draft;
+  const copy=updated.boards.find(board=>board.name==='Calendar copy');
+  assert.equal(copy.widgets.find(widget=>widget.type==='calendar').settings.calendarView,'week');
+  assert.equal(updated.presets.calendar.calendar.calendarView,'day');
+  assert.deepEqual(updated.schedule,saved.schedule);
+  assert.deepEqual(errors,[]);
   console.log('Custom layout checks passed.',files.join(', '));
 }catch(error){
   if(browser)for(const context of browser.contexts())for(const page of context.pages()){

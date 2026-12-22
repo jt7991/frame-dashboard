@@ -89,7 +89,8 @@ routerAdd('POST','/api/frame/calendar-preview',(e)=>{
 
 routerAdd('GET','/api/frame/calendar/{widget}',(e)=>{
   const publication=e.app.findFirstRecordByFilter('publications','dashboard = {:dashboard} && owner = {:owner}',{dashboard:e.auth.getString('dashboard'),owner:e.auth.getString('owner')});
-  const w=JSON.parse(publication.getString('layout')).widgets.find(w=>w.type==='calendar'&&w.id===e.request.pathValue('widget'));
+  const layout=JSON.parse(publication.getString('layout'));
+  const w=require(__hooks+'/lib/published-calendars.js').widgets(layout).find(w=>w.id===e.request.pathValue('widget'));
   if(!w)throw new NotFoundError('No published calendar widget.');
   e.response.header().set('Cache-Control','private, no-store');
   return e.json(200,require(__hooks+'/lib/calendar.js').read(e.app,publication.getString('owner'),w.settings));
@@ -104,8 +105,33 @@ routerAdd('GET','/api/frame/preset-calendar',(e)=>{
 },$apis.requireAuth('devices'));
 
 cronAdd('calendar-refresh','*/5 * * * *',()=>{
-  const lib=require(__hooks+'/lib/calendar.js');let offset=0;
-  while(true){const rows=$app.findRecordsByFilter('publications','','id',100,offset);for(const p of rows){try{const layout=JSON.parse(p.getString('layout'));for(const w of layout.widgets)if(w.type==='calendar')lib.refresh($app,p.getString('owner'),w.settings);if(layout.presets?.calendar?.calendar)lib.refresh($app,p.getString('owner'),layout.presets.calendar.calendar);}catch{/* A broken publication must not stop other surfaces. */}}if(rows.length<100)break;offset+=100;}
+  const lib=require(__hooks+'/lib/calendar.js');
+  const published=require(__hooks+'/lib/published-calendars.js');
+  const refreshed=new Set();
+  let offset=0;
+  while(true){
+    const rows=$app.findRecordsByFilter('publications','','id',100,offset);
+    for(const p of rows){
+      try{
+        const layout=JSON.parse(p.getString('layout')),owner=p.getString('owner');
+        const settings=published.widgets(layout).map(w=>w.settings);
+        settings.push(layout.presets?.calendar?.calendar);
+        for(const s of settings){
+          try{
+            if(!lib.configured(s)||!s.calendars.length)continue;
+            // Snapshots are shared across views and colors, and calendar order does not affect their key.
+            const calendars=s.calendars.map(c=>JSON.stringify([c.connection||'',c.id])).sort();
+            const key=JSON.stringify([owner,s.timezone,calendars]);
+            if(refreshed.has(key))continue;
+            refreshed.add(key);
+            lib.refresh($app,owner,s);
+          }catch{/* One calendar must not stop the remaining calendars. */}
+        }
+      }catch{/* A broken publication must not stop other surfaces. */}
+    }
+    if(rows.length<100)break;
+    offset+=100;
+  }
 });
 cronAdd('calendar-cleanup','25 3 * * *',()=>{
   for(const [name,filter] of [['calendar_cache','touchedAt < {:cutoff}'],['calendar_oauth','expiresAt < {:now}']])for(const r of $app.findRecordsByFilter(name,filter,'',500,0,{cutoff:Date.now()-3*86400000,now:Date.now()}))$app.delete(r);

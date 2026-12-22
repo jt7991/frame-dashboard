@@ -24,7 +24,7 @@
   import { editorLocationURL, readEditorLocation, type EditorLocation } from './lib/editor-navigation';
   import { editorPB as pb, photoUrls, errorMessage, type RecordModel } from './lib/pb';
   import EinkStage from './lib/EinkStage.svelte';
-  import { sharedPreferences, surfaceClock, surfaceCommute, type PresetView, initialLayout, asEink, asNormal, panelOf, einkSizes, newWidget, freePosition, overlaps, layoutTextIsEink, boardsOf, materializeBoards, addBoard, duplicateBoard, removeBoard, migratePhotoBoards, addPhotoPreset, type Layout, type Widget, type WidgetType } from './lib/layout';
+  import { sharedPreferences, surfaceClock, surfaceCommute, type PresetView, initialLayout, asEink, asNormal, panelOf, einkSizes, newWidget, freePosition, overlaps, layoutTextIsEink, boardsOf, materializeBoards, addBoard, duplicateBoard, removeBoard, migratePhotoBoards, layoutForFace, addPhotoPreset, type Layout, type Widget, type WidgetType } from './lib/layout';
   let { workspace }: { workspace: PageData['workspace'] } = $props();
   let user = $state(pb.authStore.record);
   let surfaces = $state<RecordModel[]>([]); let surfaceId = $state(''); let title = $state('');
@@ -53,6 +53,9 @@
   const opening = $derived(loading || Boolean(navigating.to && navigating.to.url.searchParams.get('surface') !== page.url.searchParams.get('surface')));
   let saved = $state(''); let published = $state(''); let appliedLoadId = '';
   const selected = $derived(editingWidgets().find(w=>w.id===selectedId));
+  const unscheduled = $derived(activeBoard && layout.schedule &&
+    !layout.schedule.rotation.includes(activeBoard.id) &&
+    !(layout.schedule.enabled && layout.schedule.windows.some(rule=>rule.screens.includes(activeBoard.id))));
   const editingView = $derived(activeBoard?.face || 'everyday');
   const fingerprint = $derived(JSON.stringify({title,layout}));
   const dirty = $derived(Boolean(user)&&!loading&&fingerprint!==saved);
@@ -87,7 +90,19 @@
   function resetSurface(){
     surfaceId='';title=`Surface ${surfaces.length+1}`;layout=prepareLayout(initialLayout());activeBoardId='dashboard';saved='';published='';devices=[];displaySecret='';displayForcesSnapshot=false;
   }
-  function syncBoards(){if(layout.boards?.length)layout.widgets=layout.boards[0].widgets;}
+  function syncBoards(){
+    if(!layout.boards?.length)return;
+    layout.widgets=layout.boards[0].widgets;
+    for(const board of layout.boards){
+      if(!board.face||!board.preset)continue;
+      if(board.id===board.face){
+        layout.presets??={};
+        layout.presets[board.face]=board.preset;
+      }
+      const calendar=board.widgets.find(widget=>widget.type==='calendar');
+      if(calendar&&board.preset.calendar)calendar.settings=board.preset.calendar;
+    }
+  }
   function setKind(event:Event){
     const select=event.currentTarget as HTMLSelectElement;
     const next=select.value==='eink'?'eink':'normal';
@@ -114,7 +129,7 @@
     return page.url.href===next.href;
   }
   async function openSurface(id:string){
-    return navigate({surface:id,widget:'',inspector:'widget',view:'everyday'});
+    return navigate({surface:id,widget:'',inspector:'widget',view:''});
   }
   $effect(()=>{
     const next=workspace;
@@ -194,7 +209,7 @@
     if(at){
       const x=Math.max(0,Math.min(at.x,12-width)),y=Math.max(0,Math.min(at.y,8-height));
       if(overlaps({id:'new',x,y,w:width,h:height},widgets)){message='That space is occupied. The widget was not added.';return;}
-      const widget=newWidget(type,x,y);widgets.push(widget);if(activeBoard?.face)activeBoard.face=undefined;void selectWidget(widget.id);return;
+      const widget=newWidget(type,x,y);widgets.push(widget);if(activeBoard?.face)editOnGrid();void selectWidget(widget.id);return;
     }
     const position=freePosition(widgets,width,height);
     const existing=widgets.find(widget=>widget.type===type);
@@ -206,7 +221,7 @@
       message=`No 4 × ${height} space available. Resize or remove a widget on this layout first.`;
       window.scrollTo({top:0,behavior:'instant'});return;
     }
-    const widget=newWidget(type,position.x,position.y);widgets.push(widget);if(activeBoard?.face)activeBoard.face=undefined;
+    const widget=newWidget(type,position.x,position.y);widgets.push(widget);if(activeBoard?.face)editOnGrid();
     void selectWidget(widget.id);
   }
   function removeSelected(){
@@ -221,21 +236,21 @@
     if(!Number.isInteger(value)||next.x<0||next.y<0||next.w<1||next.h<1||next.x+next.w>12||next.y+next.h>8||overlaps(next,editingWidgets())){message='That position overlaps another widget or extends beyond the surface.';input.value=String(selected[key]+(key==='x'||key==='y'?1:0));return;}
     selected[key]=value;
   }
-  function selectBoard(id:string){activeBoardId=id;void navigate({widget:'',view:id==='forecast'||id==='calendar'?id:'everyday'});}
+  function selectBoard(id:string){activeBoardId=id;void navigate({widget:'',view:id,inspector:'widget'});}
   $effect(()=>{
-    if(!page.url.searchParams.has('view'))return;
-    const board=boardList.find(item=>item.id===route.view);
+    const board=boardList.find(item=>item.id===route.view) || boardList[0];
     if(board) activeBoardId=board.id;
   });
   function createBoard(){
     const board=addBoard(layout);
     if(!board){message='Twelve layouts is the maximum.';return;}
-    activeBoardId=board.id;void navigate({widget:''});
+    selectBoard(board.id);
   }
   function copyBoard(){
     const board=duplicateBoard(layout, activeBoard?.id||activeBoardId);
     if(!board){message='Twelve layouts is the maximum.';return;}
-    activeBoardId=board.id;void navigate({widget:''});
+    selectBoard(board.id);
+    message=board.name+' created. Add it to the screen schedule when you want it displayed.';
   }
   function deleteLayout(){
     const board=activeBoard;
@@ -243,8 +258,7 @@
     if(boardList.length<2){message='Keep at least one layout.';return;}
     if(!confirm(`Delete ${board.name}? Schedule rules that used it will switch to another layout.`))return;
     if(!removeBoard(layout,board.id)){message='Keep at least one layout.';return;}
-    activeBoardId=layout.boards?.[0]?.id||'dashboard';
-    void navigate({widget:''});
+    selectBoard(layout.boards?.[0]?.id||'dashboard');
   }
   function renameLayout(name:string){
     const boards=materializeBoards(layout);
@@ -293,15 +307,20 @@
     input?.focus();
     input?.select();
   }
-  function editOnGrid(){if(activeBoard) activeBoard.face=undefined;}
+  function editOnGrid(){
+    if(!activeBoard?.face)return;
+    syncBoards();
+    delete activeBoard.face;
+    delete activeBoard.preset;
+  }
   async function newSurface(){
     if(!surfaceId){
       if(dirty&&!confirm('Discard unsaved changes?'))return;
       resetSurface();
-      await navigate(normalizeRoute({...route,tab:'layout',widget:'',inspector:'widget',view:'everyday'}),true);
+      await navigate(normalizeRoute({...route,tab:'layout',widget:'',inspector:'widget',view:''}),true);
       message='New surface.';return;
     }
-    if(await navigate({surface:'new',tab:'layout',widget:'',inspector:'widget',view:'everyday'}))message='New surface.';
+    if(await navigate({surface:'new',tab:'layout',widget:'',inspector:'widget',view:''}))message='New surface.';
   }
   async function createDisplay(){
     busy=true;error='';
@@ -343,14 +362,14 @@
   {:else}
     <div class="workspace">
       {#if true}<aside class="widget-library"><h2>{eink?'E-ink widgets':'Make room.'}</h2><p class="muted">{eink?'Built for this panel. Photos stay on color displays.':'Add something useful.'}</p><div class="widget-list">{#each catalog as item}<button class:dragging={dragType===item.type} draggable="true" onclick={()=>{if(ignoreShelfClick){ignoreShelfClick=false;return;}add(item.type);}} ondragstart={event=>{ignoreShelfClick=true;dragType=item.type;event.dataTransfer?.setData('text/plain',item.type);if(event.dataTransfer)event.dataTransfer.effectAllowed='copy';}} ondragend={()=>{dragType='';setTimeout(()=>{ignoreShelfClick=false;},0);}}><span class="widget-icon" class:clock={item.type==='clock'} class:photos={item.type==='photos'} class:note={item.type==='note'} class:countdown={item.type==='countdown'} class:weather={item.type==='weather'} class:events={item.type==='events'} class:commute={item.type==='commute'}><Icon name={item.type} size={21} /></span><span class="widget-copy"><span>{item.title}</span><small>{item.description}</small></span><span class="add-symbol"><Icon name="plus" size={15} /></span></button>{/each}</div><div class="library-bottom"><Icon name="pointer" size={22} />{#if eink}<strong>What you see is the panel.</strong><p>Drag widgets to move them. Drag the edges or corner to resize.</p><p>Column, row, and size are also in the settings. This is the same drawing the display uses.</p>{:else}<strong>A canvas for everyday.</strong><p>Drag a widget from this list onto the canvas, or click it to add it. On the canvas, drag to move and use an edge to resize.</p><p>Use the inspector for precise sizes, or focus a resize handle and use the arrow keys.</p>{/if}</div></aside>{/if}
-      <main class="canvas-workspace"><div class="canvas-heading"><div><label class="sr-only" for="surface-title">Surface name</label><input id="surface-title" class="title-input" maxlength="100" bind:value={title} /><p>{hasUnpublished?'Unpublished draft.':'This is the published layout for this surface.'}</p></div><button class="quiet" class:pressed={inspector==='theme'} onclick={()=>{if(activeBoard?.face)document.querySelector('.inspector')?.scrollIntoView({block:'start',behavior:'instant'});else void navigate({inspector:inspector==='theme'?'widget':'theme'});}}><Icon name="style" size={16} />{activeBoard?.face?'View settings':'Surface style'}</button></div><div class="preset-picker"><label>Surface type<select aria-label="Surface type" value={eink?'eink':'normal'} onchange={setKind}><option value="normal">Color display</option><option value="eink">E-ink panel</option></select></label>{#if eink}<label>Panel size<select aria-label="E-ink panel size" value="{panel.width}x{panel.height}" onchange={setPanel}>{#each einkSizes as size}<option value="{size.width}x{size.height}">{size.width} × {size.height}</option>{/each}</select></label><p class="hint">The preview and the paired display use this size. Drag a widget to move it, or click it to edit.</p>{:else}<p class="hint">Each layout has its own widgets. Add a photo preset, then change it like any other layout. The display keeps the photo look until you edit its widgets.</p><button onclick={()=>void navigate({tab:'schedule'})}><Icon name="schedule" size={16}/>Edit screen schedule</button>{/if}</div>{#if !eink}<div class="layout-bar"><div class="layout-switch"><div class="layout-list" role="group" aria-label="Custom layouts">{#each boardList as board (board.id)}<button type="button" class:chosen={board.id===activeBoard?.id} aria-pressed={board.id===activeBoard?.id} onclick={()=>selectBoard(board.id)}>{board.name}</button>{/each}</div><div class="add-layout"><button type="button" bind:this={addMenuButton} aria-haspopup="menu" aria-expanded={addMenu} aria-controls="add-layout-menu" onclick={toggleAddMenu}><Icon name="plus" size={14}/> Add layout</button>{#if addMenu}<div id="add-layout-menu" role="menu" aria-label="Add layout"><button type="button" role="menuitem" onclick={()=>chooseLayout('blank')}>Blank</button><button type="button" role="menuitem" onclick={()=>chooseLayout('everyday')}>Photo clock</button><button type="button" role="menuitem" onclick={()=>chooseLayout('forecast')}>Forecast</button><button type="button" role="menuitem" onclick={()=>chooseLayout('calendar')}>Calendar</button></div>{/if}</div></div>{#if activeBoard}<div class="layout-actions"><label>Layout name<input aria-label="Layout name" maxlength="40" value={activeBoard.name} oninput={event=>renameLayout(event.currentTarget.value)} /></label><button type="button" class="quiet" onclick={copyBoard}>Duplicate</button><button type="button" class="quiet" onclick={deleteLayout} disabled={boardList.length<2}>Delete</button></div>{/if}</div>{/if}{#if eink}<div class="eink-fit" bind:clientWidth={einkWidth} style:height="{Math.ceil(panel.height * einkScale)}px"><div class="eink-scale" style:width="{panel.width}px" style:height="{panel.height}px" style:transform="scale({einkScale})"><EinkStage {layout} mode="editor" embedded width={panel.width} height={panel.height} label="E-ink preview" selected={selectedId} onselect={id=>{void navigate({widget:id,inspector:'widget'});}} onmessage={text=>message=text} /></div></div>{:else if activeBoard?.face}<Horizon {layout} {urls} mode="editor" preview forcedView={activeBoard.face} onposition={(view,region,position)=>{const preset=layout.presets?.[view];if(preset){preset.positions??={};preset.positions[region]=position;} const widget=activeBoard?.widgets.find(item=>region==='driveTime'?item.type==='commute':region==='nextEvent'?item.type==='clock':item.type===region); if(widget){if(region==='nextEvent')widget.settings.nextOverlay=position; else widget.overlay=position;}}}/><div class="preset-sources"><button type="button" onclick={editOnGrid}>Edit widgets on the grid</button><button onclick={()=>document.querySelector('.inspector')?.scrollIntoView({block:'start',behavior:'instant'})}>Edit this view’s settings</button></div><p class="hint">This preset is a normal layout. Drag the overlays here, or edit the widgets on the grid. The photo slideshow and clock stay shared.</p>{:else}<Canvas bind:layout widgets={editingWidgets()} bind:selected={()=>selectedId,value=>{void navigate({widget:value,inspector:'widget'});}} {urls} onmessage={m=>message=m} {dragType} ondrop={(type,x,y)=>add(type,{x,y})} />{/if}<div class="canvas-footer"><span>{eink ? `${panel.width} × ${panel.height} e-ink panel` : activeBoard?.face ? `${activeBoard.name} · photo preset` : `${activeBoard?.name || 'Dashboard'} · 12 columns × 8 rows`}</span>{#if surfaceId&&!dirty}<a href={`/preview?surface=${encodeURIComponent(surfaceId)}`} target="_blank" rel="noreferrer">Open full-screen preview</a>{:else}<span>Save draft for full-screen preview</span>{/if}</div><div class="publish-note"><span class="status-dot" aria-hidden="true"></span><p>{hasUnpublished?'Changes stay here until you publish.':'Published layout · ready for paired displays.'}</p></div></main>
+      <main class="canvas-workspace"><div class="canvas-heading"><div><label class="sr-only" for="surface-title">Surface name</label><input id="surface-title" class="title-input" maxlength="100" bind:value={title} /><p>{hasUnpublished?'Unpublished draft.':'This is the published layout for this surface.'}</p></div><button class="quiet" class:pressed={inspector==='theme'} onclick={()=>{if(activeBoard?.face)document.querySelector('.inspector')?.scrollIntoView({block:'start',behavior:'instant'});else void navigate({inspector:inspector==='theme'?'widget':'theme'});}}><Icon name="style" size={16} />{activeBoard?.face?'View settings':'Surface style'}</button></div><div class="preset-picker"><label>Surface type<select aria-label="Surface type" value={eink?'eink':'normal'} onchange={setKind}><option value="normal">Color display</option><option value="eink">E-ink panel</option></select></label>{#if eink}<label>Panel size<select aria-label="E-ink panel size" value="{panel.width}x{panel.height}" onchange={setPanel}>{#each einkSizes as size}<option value="{size.width}x{size.height}">{size.width} × {size.height}</option>{/each}</select></label><p class="hint">The preview and the paired display use this size. Drag a widget to move it, or click it to edit.</p>{:else}<p class="hint">{#if unscheduled}<strong>{activeBoard?.name} is outside the schedule.</strong> Add it to a rule to show it on the frame.{:else}The schedule controls which screens appear on the frame. Selecting a layout changes the editor preview only.{/if}</p><button onclick={()=>void navigate({tab:'schedule'})}><Icon name="schedule" size={16}/>Edit screen schedule</button>{/if}</div>{#if !eink}<div class="layout-bar"><div class="layout-switch"><div class="layout-list" role="group" aria-label="Custom layouts">{#each boardList as board (board.id)}<button type="button" class:chosen={board.id===activeBoard?.id} aria-pressed={board.id===activeBoard?.id} onclick={()=>selectBoard(board.id)}>{board.name}</button>{/each}</div><div class="add-layout"><button type="button" bind:this={addMenuButton} aria-haspopup="menu" aria-expanded={addMenu} aria-controls="add-layout-menu" onclick={toggleAddMenu}><Icon name="plus" size={14}/> Add layout</button>{#if addMenu}<div id="add-layout-menu" role="menu" aria-label="Add layout"><button type="button" role="menuitem" onclick={()=>chooseLayout('blank')}>Blank</button><button type="button" role="menuitem" onclick={()=>chooseLayout('everyday')}>Photo clock</button><button type="button" role="menuitem" onclick={()=>chooseLayout('forecast')}>Forecast</button><button type="button" role="menuitem" onclick={()=>chooseLayout('calendar')}>Calendar</button></div>{/if}</div></div>{#if activeBoard}<div class="layout-actions"><label>Layout name<input aria-label="Layout name" maxlength="40" value={activeBoard.name} oninput={event=>renameLayout(event.currentTarget.value)} /></label><button type="button" class="quiet" onclick={copyBoard}>Copy screen</button><button type="button" class="quiet" onclick={deleteLayout} disabled={boardList.length<2}>Delete</button></div>{/if}</div>{/if}{#if eink}<div class="eink-fit" bind:clientWidth={einkWidth} style:height="{Math.ceil(panel.height * einkScale)}px"><div class="eink-scale" style:width="{panel.width}px" style:height="{panel.height}px" style:transform="scale({einkScale})"><EinkStage {layout} mode="editor" embedded width={panel.width} height={panel.height} label="E-ink preview" selected={selectedId} onselect={id=>{void navigate({widget:id,inspector:'widget'});}} onmessage={text=>message=text} /></div></div>{:else if activeBoard?.face}<Horizon layout={layoutForFace(layout,activeBoard)} {urls} mode="editor" preview forcedView={activeBoard.face} onposition={(view,region,position)=>{const preset=activeBoard?.preset;if(preset){preset.positions??={};preset.positions[region]=position;} const widget=activeBoard?.widgets.find(item=>region==='driveTime'?item.type==='commute':region==='nextEvent'?item.type==='clock':item.type===region); if(widget){if(region==='nextEvent')widget.settings.nextOverlay=position; else widget.overlay=position;}}}/><div class="preset-sources"><button type="button" onclick={editOnGrid}>Edit widgets on the grid</button><button onclick={()=>document.querySelector('.inspector')?.scrollIntoView({block:'start',behavior:'instant'})}>Edit this view’s settings</button></div><p class="hint">This preset is a normal layout. Drag the overlays here, or edit the widgets on the grid. The photo slideshow and clock stay shared.</p>{:else}<Canvas bind:layout widgets={editingWidgets()} bind:selected={()=>selectedId,value=>{void navigate({widget:value,inspector:'widget'});}} {urls} onmessage={m=>message=m} {dragType} ondrop={(type,x,y)=>add(type,{x,y})} />{/if}<div class="canvas-footer"><span>{eink ? `${panel.width} × ${panel.height} e-ink panel` : activeBoard?.face ? `${activeBoard.name} · photo preset` : `${activeBoard?.name || 'Dashboard'} · 12 columns × 8 rows`}</span>{#if surfaceId&&!dirty}<a href={`/preview?surface=${encodeURIComponent(surfaceId)}`} target="_blank" rel="noreferrer">Open full-screen preview</a>{:else}<span>Save draft for full-screen preview</span>{/if}</div><div class="publish-note"><span class="status-dot" aria-hidden="true"></span><p>{unscheduled?'This screen will stay off the frame until you schedule it and publish.':hasUnpublished?'Changes stay here until you publish.':'Published layout · ready for paired displays.'}</p></div></main>
       <aside class="inspector"><div class="inspector-heading"><h2>{activeBoard?.face ? 'View settings' : inspector==='theme'?'Surface style':'Widget settings'}</h2>{#if !activeBoard?.face&&selected&&inspector==='widget'}<span>{selected.type==='commute'?'Drive time':selected.type}</span>{/if}</div>
         {#if !eink}<SeasonalSettings bind:theme={layout.theme}/>{/if}
         {#if eink && inspector==='theme'}
           <p class="muted">E-ink surfaces keep their own widgets. The panel size above is what the display renders.</p>
         {:else if activeBoard?.face}
-          <h3>{editingView==='calendar'?'Calendar':editingView==='forecast'?'Forecast':'Photo clock'}</h3>
-          {#if layout.presets?.[editingView]}{#key editingView}<PresetSettingsPanel bind:settings={layout.presets[editingView]!} view={editingView}/>{/key}{/if}
+          <h3>{activeBoard.name}</h3>
+          {#if activeBoard.preset}{#key activeBoard.id}<PresetSettingsPanel bind:settings={activeBoard.preset} view={editingView}/>{/key}{/if}
           {#if layout.preferences}<SharedSettings bind:preferences={layout.preferences} {photos} {urls}/>{/if}
         {:else if inspector==='theme'}
           {#if layout.preferences}<SharedSettings bind:preferences={layout.preferences} {photos} {urls} background={false}/>{/if}
