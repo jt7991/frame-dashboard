@@ -1,6 +1,6 @@
 # Household editor access
 
-In **Displays → Household**, the owner can create an invite for one household member. Copy the link and send it privately. It expires after 24 hours and works once. Replacing or cancelling the invite invalidates the previous link. The invitee uses an unused email and a password to create their account, then opens the existing household editor. Use **Refresh household** to see who accepted without leaving the page.
+Open **Share → Create invite link** to invite one person to every current and future frame. Choose **Share invite** on supported devices or **Copy invite link** and send it privately. It expires after 24 hours and works once. Replacing or cancelling the invite invalidates the previous link. The invitee uses an unused email and a password to create their account, then lands in **Photos** to upload pictures. Use **Check status** to see who accepted without leaving the page.
 
 The member can edit and publish all of the owner's surfaces, manage photos and albums, pair/revoke displays, and manage integrations. Only the owner can invite or revoke household members. **Revoke member access** immediately removes shared API and protected-photo access, including from an existing member session. The account remains, but no longer sees the owner's content. Revocation also cancels pending calendar authorization exchanges. Paired devices keep working; revoke a display separately if its credentials should stop working.
 

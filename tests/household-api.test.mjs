@@ -89,6 +89,9 @@ test('household migration, single-use invites, shared access and immediate revoc
     await denied(()=>member.collection('users').update(accepted.record.id,{householdMember:account.id}));
     assert.equal((await member.collection('dashboards').getOne(surface.id)).owner,account.id);
     await member.collection('dashboards').update(surface.id,{title:'Shared kitchen'});
+    const laterSurface=await owner.collection('dashboards').create({owner:account.id,title:'Living room',draft:initialLayout()});
+    assert.equal((await member.collection('dashboards').getOne(laterSurface.id)).owner,account.id);
+    await member.collection('dashboards').update(laterSurface.id,{title:'Shared living room'});
     const created=await member.collection('dashboards').create({owner:account.id,title:'Office',draft:initialLayout()});
     await member.collection('albums').update(album.id,{title:'Our family'});
     await member.collection('photos').update(photo.id,{caption:'Shared photo'});
@@ -132,6 +135,8 @@ test('household migration, single-use invites, shared access and immediate revoc
     for(const collection of ['dashboards','photos','albums','devices','publications','door_bridges'])assert.equal((await member.collection(collection).getFullList()).length,0,collection+' hidden after revoke');
     await denied(()=>member.collection('dashboards').getOne(surface.id));
     await denied(()=>member.collection('dashboards').update(surface.id,{title:'Revoked'}));
+    await denied(()=>member.collection('dashboards').getOne(laterSurface.id));
+    await denied(()=>member.collection('dashboards').update(laterSurface.id,{title:'Revoked'}));
     await denied(()=>member.collection('photos').update(photo.id,{caption:'Revoked'}));
     await denied(()=>member.collection('photos').create(body));
     await denied(()=>member.send('/api/frame/publish/'+surface.id,{method:'POST'}));

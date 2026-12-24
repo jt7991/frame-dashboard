@@ -21,7 +21,7 @@ test('editor routes validate bookmark values and omit secrets and draft content'
 });
 
 test('legacy query tabs canonicalize to explicit Kit paths',()=>{
-  for(const tab of ['layout','schedule','photos','displays','integrations']){
+  for(const tab of ['layout','schedule','photos','share','displays','integrations']){
     const base=new URL(`${origin}/editor?surface=${surface}&tab=${tab}`);
     const parsed=readEditorLocation(base);
     const url=editorLocationURL(base,parsed);
@@ -32,6 +32,14 @@ test('legacy query tabs canonicalize to explicit Kit paths',()=>{
   assert.equal(readEditorLocation(new URL(origin+'/editor/photos?tab=displays')).tab,'photos');
   assert.equal(readEditorLocation(new URL(origin+'/editor?surface=new')).surface,'new');
   assert.equal(readEditorLocation(new URL(origin+'/editor?surface=eink')).surface,'');
+});
+
+test('switching to Share keeps the current surface and editor selection',()=>{
+  const base=new URL(`${origin}/editor/layout?surface=${surface}&widget=clock-1&inspector=theme&view=forecast&album=${album}`);
+  const share={...readEditorLocation(base),tab:'share'};
+  const url=editorLocationURL(base,share);
+  assert.equal(url.pathname,'/editor/share');
+  assert.deepEqual(readEditorLocation(url),share);
 });
 
 test('photo calendar settings have a bookmarkable editor view',()=>{

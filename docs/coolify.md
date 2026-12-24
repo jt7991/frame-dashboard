@@ -1,10 +1,10 @@
 # Coolify deployment
 
-The owner selected **https://frame.jakey.fyi**: `/editor` for management, authenticated `/preview?surface=…` for saved drafts, and `/display` for the paired frame. Deployment of this application has not been verified. Coolify application access has not been supplied, and the physical frame has not been redirected.
+The production app **frame** runs on **Hetzner Server** at **https://frame.jakey.fyi**. Use `/editor` for management, `/editor/share` for household invitations, authenticated `/preview?surface=…` for saved drafts, and `/display` for the paired frame.
 
-Current rollout blocker: DNS resolves to `178.156.189.158`, but TLS presents **TRAEFIK DEFAULT CERT**, not a certificate for `frame.jakey.fyi`. Configure this hostname on the correct Coolify application, confirm its DNS points at that server, and issue a valid HTTPS certificate. Do not bypass certificate checks or enter pairing credentials until `curl -I https://frame.jakey.fyi` validates successfully.
+Coolify automatically deploys pushes to `main` using the Dockerfile. Keep the `frame-data` volume mounted at `/pb/pb_data`. Follow the job for the pushed commit, then check that `/api/health` returns 200, `/version.json` reports the new build, and `/editor` loads over HTTPS.
 
-## Application
+## Initial application setup
 
 1. Push this repository to a Git remote you control (not done automatically).
 2. Add a Coolify application from that repository, using the **Dockerfile** build pack and `/Dockerfile`.

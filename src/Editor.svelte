@@ -30,6 +30,16 @@
   import { editorPB as pb, photoUrls, errorMessage, type RecordModel } from './lib/pb';
   import EinkStage from './lib/EinkStage.svelte';
   import { sharedPreferences, surfaceClock, surfaceCommute, type PresetView, initialLayout, asEink, asNormal, panelOf, einkSizes, newWidget, freePosition, overlaps, layoutTextIsEink, boardsOf, materializeBoards, addBoard, duplicateBoard, removeBoard, migratePhotoBoards, layoutForFace, addPhotoPreset, type Layout, type Widget, type WidgetType } from './lib/layout';
+
+  const workspaceTabs = [
+    ['layout','Layout'],
+    ['schedule','Schedule'],
+    ['photos','Photos'],
+    ['share','Share'],
+    ['displays','Displays'],
+    ['integrations','Integrations'],
+  ] as const;
+
   let { workspace }: { workspace: PageData['workspace'] } = $props();
   let user = $state(pb.authStore.record);
   let surfaces = $state<RecordModel[]>([]); let surfaceId = $state(''); let title = $state('');
@@ -190,7 +200,7 @@
   beforeNavigate(navigation=>{
     if(!user||navigation.willUnload)return;
     const target=navigation.to?.url;
-    const inEditor=target&&/^\/editor(?:\/(?:schedule|layout|photos|displays|integrations))?\/?$/.test(target.pathname);
+    const inEditor=target&&/^\/editor(?:\/(?:schedule|layout|photos|share|displays|integrations))?\/?$/.test(target.pathname);
     const nextSurface=inEditor?(readEditorLocation(target).surface||surfaces[0]?.id||'new'):'';
     if(inEditor&&nextSurface===(surfaceId||'new'))return;
     if(busy||(dirty&&!confirm('Discard unsaved changes to this surface?')))navigation.cancel();
@@ -449,7 +459,7 @@
 {#if !user}<Login />{:else}
 <div class="editor-shell">
   <header class="topbar"><a href="/editor/layout" class="brand" onclick={e=>{e.preventDefault();void navigate({tab:'layout'});}}><span class="brand-mark"><Icon name="frame" size={23} /></span><span class="brand-wordmark">Frame<span>Dashboard</span></span></a><div class="surface-picker"><label class="sr-only" for="surface-picker">Choose surface</label><select id="surface-picker" value={surfaceId} onchange={async e=>{const select=e.currentTarget;await openSurface(select.value);select.value=surfaceId;}} disabled={busy||opening}>{#if !surfaceId}<option value="">New surface</option>{/if}{#each surfaces as surface}<option value={surface.id}>{surface.title}</option>{/each}</select><button class="quiet" onclick={newSurface} disabled={busy||opening} aria-label="Create surface"><Icon name="plus" size={15} /> New</button></div><span class="save-state" aria-live="polite" class:unsaved={dirty} class:published={!dirty&&!hasUnpublished}>{dirty?'Unsaved changes':hasUnpublished?'Draft · not published':'Published'}</span><div class="top-actions"><button onclick={saveDraft} disabled={busy||opening}><Icon name="save" size={16} />{busy?'Working…':'Save draft'}</button><button class="primary" onclick={publish} disabled={busy||opening}><Icon name="publish" size={16} />Publish surface</button></div><button class="quiet signout" onclick={logout}>Sign out</button></header>
-  <nav class="tabs" aria-label="Workspace"><div>{#each [['layout','Layout'],['schedule','Schedule'],['photos','Photos'],['displays','Displays'],['integrations','Integrations']] as [value,label]}<button class:active={tab===value} aria-current={tab===value?'page':undefined} onclick={()=>void navigate({tab:value as typeof tab})} disabled={busy||opening}><Icon name={value as 'layout'|'schedule'|'photos'|'displays'|'integrations'} size={16} />{label}</button>{/each}</div><span>{surfaces.length} surface{surfaces.length===1?'':'s'} · {eink?`${panel.width} × ${panel.height} e-ink`:'1920 × 1080 preview'}</span></nav>
+  <nav class="tabs" aria-label="Workspace"><div>{#each workspaceTabs as [value,label]}<button class:active={tab===value} aria-current={tab===value?'page':undefined} onclick={()=>void navigate({tab:value})} disabled={busy||opening}><Icon name={value} size={16} />{label}</button>{/each}</div><span>{surfaces.length} surface{surfaces.length===1?'':'s'} · {eink?`${panel.width} × ${panel.height} e-ink`:'1920 × 1080 preview'}</span></nav>
   {#if bannerError}<div class="banner error" role="alert">{bannerError}<button class="quiet" onclick={()=>error=''} aria-label="Dismiss error">Dismiss</button></div>{/if}
   {#if message && (message!==calendarFullMessage || (tab==='layout' && (calendarScreen||canAddCalendarScreen)))}
     <div class="banner" role="status">
@@ -465,12 +475,14 @@
   {#if opening}<div class="loading" role="status">Opening your workspace…</div>
   {:else if tab==='schedule'}{#key surfaceId}<ScheduleSettings bind:layout oncustomize={()=>void navigate({tab:'layout'})}/>{/key}
   {:else if tab==='photos'}<Photos onchanged={loadPhotos} bind:album={()=>route.album,value=>{void navigate({album:value});}} />
+  {:else if tab==='share'}
+    <section class="settings-page"><h1>Share frames</h1><Household /></section>
   {:else if tab==='displays'}
     <section class="settings-page"><h1>Displays</h1><p>Pair a browser or photo frame with <strong>{title}</strong>. Displays can read its published layout, never your drafts or editor settings.{#if boundEink} This surface opens as the e-ink panel at its saved size.{/if}</p><button class="primary" onclick={createDisplay} disabled={busy}>Create private display link</button>
     {#if displayLink}<div class="link-panel"><label>{displaySnapshot?'Paste this link into the e-ink panel':'Open this link on the display'}<input readonly value={displayLink} onclick={e=>e.currentTarget.select()} /></label><div><button onclick={()=>copyLink(displayLink,'Display link copied. Keep it private.')}>Copy link</button><a class="button" href={displayLink} target="_blank" rel="noreferrer">Open display</a></div><p>{displaySnapshot?'Shown only now. Paste it into the panel as-is. Anyone with this link can pair a screen. Revoke it below if shared accidentally.':'Shown only now. Anyone with this link can pair a screen. Revoke it below if shared accidentally.'}</p></div>{/if}
     <h2>Paired displays</h2>{#each devices as device}<div class="device-row"><div><strong>{device.label}</strong><span>{device.id}</span></div><button onclick={()=>revoke(device)}>Revoke access</button></div>{:else}<p>No displays paired yet. Create a link to get started.</p>{/each}
-    <p class="hint">The frame still runs the original demo. We won’t change its saved URL without your approval.</p>
-    <Household/>
+    <p>To invite people to help manage your frames, open Share.</p>
+    <button onclick={()=>void navigate({tab:'share'})} disabled={busy||opening}><Icon name="share" size={16} />Open Share</button>
   </section>
   {:else if tab==='integrations'}
     <section class="settings-page"><h1>Integrations</h1><p>Connect read-only Google calendars, configure weather, or set up the experimental Eufy bridge.</p><CalendarConnection onconnect={connectCalendar} {saveBeforeConnect}/><dl class="integration-list"><div><dt>Drive time</dt><dd>Set a route in Shared preferences. Traffic estimates require Google Routes API access, billing and a server API key.</dd></div><div><dt>Weather</dt><dd>Available · add a Weather widget, choose a place and temperature units. Powered by Open-Meteo; no API key required for personal use.</dd></div></dl>
@@ -777,7 +789,7 @@
     .topbar button,.layout-bar button,.preview-tools button,.layout-actions button,.canvas-heading button { min-height:44px; }
     .tabs { padding:0 12px;min-height:52px; }
     .tabs > div { width:100%;gap:0;justify-content:space-between; }
-    .tabs button { gap:5px;padding-inline:10px; }
+    .tabs button { gap:5px;padding-inline:8px; }
     .canvas-footer { margin-top:12px;gap:6px 14px; }
     .canvas-footer span { overflow-wrap:anywhere; }
     .layout-controls,.layout-actions label { flex:1; }
@@ -796,7 +808,7 @@
     .signout { font-size:12px; }
     .tabs { padding:0 6px; }
     .tabs > div { height:58px; }
-    .tabs button { flex:1 0 auto;flex-direction:column;font-size:12px;padding:5px 4px;gap:4px; }
+    .tabs button { flex:1 0 auto;flex-direction:column;font-size:12px;padding:5px 3px;gap:4px; }
     .tabs button::after { left:4px;right:4px; }
     .save-state { max-width:calc(100vw - 258px);white-space:normal;line-height:1.4;gap:5px; }
     .canvas-workspace { padding:14px 14px 28px; }

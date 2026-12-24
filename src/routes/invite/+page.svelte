@@ -10,7 +10,7 @@
     try{
       const result=await pb.send('/api/frame/household/accept',{method:'POST',body:{token,email,password,passwordConfirm}});
       pb.authStore.save(result.token,result.record);password='';passwordConfirm='';
-      await goto('/editor',{replace:true});
+      await goto('/editor/photos',{replace:true});
     }catch(e){error=errorMessage(e);}finally{busy=false;}
   }
 </script>
@@ -20,7 +20,7 @@
   <a class="brand" href="/editor">Frame Dashboard</a>
   <section>
     <h1>Join your household</h1>
-    <p>Create your own editor account to manage the household’s surfaces, photos, displays and integrations.</p>
+    <p>Create your own account to upload photos and help manage all current and future frames. You can also edit albums, publish layouts and manage displays and integrations.</p>
     {#if ready && !/^[a-zA-Z0-9]{64}$/.test(token)}
       <p role="alert">This invite link is incomplete. Ask the household owner for a new link.</p>
     {:else}

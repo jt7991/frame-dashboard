@@ -38,15 +38,26 @@ try{
   await page.goto(origin+'/editor/displays');
   await page.getByLabel('Email',{exact:true}).fill(owner.email);await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await page.getByRole('button',{name:'Create household invite',exact:true}).click();
+  await page.getByRole('button',{name:'Share',exact:true}).click();
+  for(const width of [320,375,640,768,900]){
+    await page.setViewportSize({width,height:844});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth), 'Share fits '+width+'px');
+  }
+  await page.setViewportSize({width:1440,height:1000});
+  await page.getByRole('button',{name:'Create invite link',exact:true}).click();
   const invite=page.getByLabel('Private invite link',{exact:true});await invite.waitFor();
   const link=await invite.inputValue();assert.match(link,/\/invite#[a-zA-Z0-9]{64}$/);
   await capture(page,'invite-create');
+  await ownerContext.grantPermissions(['clipboard-read','clipboard-write'],{origin});
+  await page.getByRole('button',{name:'Copy invite link',exact:true}).click();
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),link);
   await join.goto(link);await join.getByRole('heading',{name:'Join your household',exact:true}).waitFor();
   await capture(join,'invite-accept');
   await join.getByLabel('Email',{exact:true}).fill('member@example.test');
   await join.getByLabel('Password',{exact:true}).fill(password);await join.getByLabel('Confirm password',{exact:true}).fill(password);
   await join.getByRole('button',{name:'Create account & join',exact:true}).click();
+  await join.getByLabel('Upload photos',{exact:true}).waitFor({state:'attached'});
+  assert.equal(new URL(join.url()).pathname,'/editor/photos');
   await join.getByRole('button',{name:'Layout',exact:true}).click();
   await join.getByLabel('Surface name',{exact:true}).waitFor();
   assert.equal(await join.getByLabel('Surface name',{exact:true}).inputValue(),'Kitchen');
@@ -65,10 +76,11 @@ try{
   await join.getByText('1 photo uploaded.',{exact:true}).waitFor();
   assert.equal((await admin.collection('photos').getFirstListItem('')).owner,owner.id);
   assert.equal((await admin.collection('albums').getFirstListItem('')).owner,owner.id);
-  await join.getByRole('button',{name:'Displays',exact:true}).click();
-  await join.getByText('You have shared editor access. The household owner manages invitations and members.',{exact:true}).waitFor();
-  assert.equal(await join.getByRole('button',{name:'Create household invite',exact:true}).count(),0);
-  await page.getByRole('button',{name:'Refresh household',exact:true}).click();await page.getByText('member@example.test',{exact:true}).waitFor();
+  await join.getByRole('button',{name:'Share',exact:true}).click();
+  await join.getByText('Only the household owner can manage invitations.',{exact:true}).waitFor();
+  assert.equal(await join.getByRole('button',{name:'Create invite link',exact:true}).count(),0);
+  await page.getByRole('button',{name:'Check status',exact:true}).click();
+  await page.getByText('member@example.test',{exact:true}).waitFor();
   await capture(page,'members');
   page.once('dialog',dialog=>dialog.accept());
   await page.getByRole('button',{name:'Revoke member access',exact:true}).click();
