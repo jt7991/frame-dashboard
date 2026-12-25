@@ -12,7 +12,17 @@ export function errorMessage(error: unknown): string {
   }
   return 'Something went wrong. Please try again.';
 }
-export async function photoUrls(pb: PocketBase, photos: RecordModel[], thumb = '1920x1080', signal?: AbortSignal) {
+export const fullPhotoSize = '2048x2048f';
+export const photoThumbnailSize = '480x480f';
+
+export function photoThumbnail(url: string): string {
+  if (!url) return url;
+  const thumbnail = new URL(url, window.location.href);
+  thumbnail.searchParams.set('thumb', photoThumbnailSize);
+  return thumbnail.href;
+}
+
+export async function photoUrls(pb: PocketBase, photos: RecordModel[], thumb = fullPhotoSize, signal?: AbortSignal) {
   if (!photos.length) return {} as Record<string, string>;
   const token = await pb.files.getToken({ requestKey: null, signal });
   return Object.fromEntries(photos.map(photo => [photo.id, pb.files.getURL(photo, photo.image, { thumb, token })]));

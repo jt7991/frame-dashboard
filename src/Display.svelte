@@ -5,7 +5,7 @@
   import Surface from './lib/Surface.svelte';
   import DoorAlert from './lib/DoorAlert.svelte';
   import { guardKioskLinks } from './lib/kiosk-links';
-  import { displayPB as pb, errorMessage, type RecordModel } from './lib/pb';
+  import { displayPB as pb, errorMessage, fullPhotoSize, type RecordModel } from './lib/pb';
   import { einkFrame } from './lib/eink';
   import type { Layout } from './lib/layout';
   import {abortable} from './lib/abortable';
@@ -43,7 +43,7 @@
       try {
         const snapshot=await run(()=>readDisplaySnapshot<{revision:number;layout:Layout;photos:RecordModel[];token:string;fileToken:string}>(pb.buildURL('/api/frame/display'),pb.authStore.token,controller.signal));
         if (disposed || controller.signal.aborted || pb.authStore.record?.id!==device.id) return;
-        const nextUrls=Object.fromEntries(snapshot.photos.map(photo=>[photo.id,pb.files.getURL(photo,photo.image,{thumb:'1920x1080',token:snapshot.fileToken})]));
+        const nextUrls=Object.fromEntries(snapshot.photos.map(photo=>[photo.id,pb.files.getURL(photo,photo.image,{thumb:fullPhotoSize,token:snapshot.fileToken})]));
         pb.authStore.save(snapshot.token,device);
         layout = snapshot.layout; urls = nextUrls; stale = false; syncFailure = ''; message = '';
         // A local backup failure must never relabel a successful server refresh as offline.

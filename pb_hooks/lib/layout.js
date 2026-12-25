@@ -1,4 +1,17 @@
 // Shared server-side contract. No arbitrary HTML, scripts, CSS, or external media URLs.
+function validatePhotoCrops(crops, selection) {
+  if (crops === undefined) return;
+  const message = 'Invalid photo crops.';
+  if (Object.prototype.toString.call(crops) !== '[object Object]') throw new Error(message);
+  for (const [id, crop] of Object.entries(crops)) {
+    if (!selection.includes(id) || Object.prototype.toString.call(crop) !== '[object Object]') throw new Error(message);
+    const fields = Object.keys(crop);
+    if (fields.length !== 3 || !fields.includes('x') || !fields.includes('y') || !fields.includes('zoom')) throw new Error(message);
+    const { x, y, zoom } = crop;
+    if (![x, y, zoom].every(Number.isFinite) || x < 0 || x > 1 || y < 0 || y > 1 || zoom < 1 || zoom > 4) throw new Error(message);
+  }
+}
+
 function validateLayout(layout) {
   const fail = (message) => { throw new Error(message); };
   if (!layout || layout.version !== 1 || !Array.isArray(layout.widgets) || layout.widgets.length > 32) fail('A layout must have version 1 and at most 32 widgets.');
@@ -44,6 +57,7 @@ function validateLayout(layout) {
     if (w.x < 0 || w.y < 0 || w.w < 1 || w.h < 1 || w.x + w.w > 12 || w.y + w.h > 8) fail('Widgets must fit the 12 by 8 grid.');
     const s = w.settings;
     if (!s || typeof s !== 'object') fail('Missing widget settings.');
+    if (w.type !== 'photos' && s.photoCrops !== undefined) fail('Only photo settings can contain photo crops.');
     if (s.holiday !== undefined && !seasons.includes(s.holiday)) fail('Choose a valid holiday theme.');
     if (s.holidayArtwork !== undefined && typeof s.holidayArtwork !== 'boolean') fail('Holiday artwork must be on or off.');
     if (typeof s.title !== 'string' || s.title.length > 100) fail('Widget titles must be under 100 characters.');
@@ -87,6 +101,7 @@ function validateLayout(layout) {
       if(s.photoTreatment!==undefined&&!['frame','filmstrip','window','mantel','wrapped','tree'].includes(s.photoTreatment))fail('Choose a valid seasonal photo treatment.');
       if(s.photoStyle!==undefined&&!['full-bleed','polaroid'].includes(s.photoStyle))fail('Choose a valid photo presentation.');
       if (!Array.isArray(s.photoIds) || s.photoIds.length > 200 || !s.photoIds.every(id => /^[a-z0-9]{15}$/.test(id))) fail('Invalid photo selection.');
+      validatePhotoCrops(s.photoCrops, s.photoIds);
       if (!Number.isInteger(s.interval) || s.interval < 5 || s.interval > 3600 || !['cover', 'contain'].includes(s.fit)) fail('Invalid slideshow settings.');
       for (const id of s.photoIds) if (!photoIds.includes(id)) photoIds.push(id);
     }
@@ -148,8 +163,9 @@ function validateLayout(layout) {
     const selection=shared.photos?.photoIds;
     // Two legacy 200-photo selections can become one continuous background.
     if(!Array.isArray(selection)||selection.length>400||!selection.every(id=>/^[a-z0-9]{15}$/.test(id)))fail('Invalid shared photo selection.');
+    validatePhotoCrops(shared.photos.photoCrops, selection);
     const widgets=[{id:'shared-weather',type:'weather',x:0,y:0,w:4,h:4,settings:shared.weather},
-      {id:'shared-photos',type:'photos',x:4,y:0,w:4,h:4,settings:{...shared.photos,photoIds:[]}}];
+      {id:'shared-photos',type:'photos',x:4,y:0,w:4,h:4,settings:{...shared.photos,photoIds:[],photoCrops:undefined}}];
     if(shared.commute!==undefined){
       if(eink)fail('Drive time is available on color surfaces.');
       widgets.push({id:'shared-commute',type:'commute',x:0,y:4,w:4,h:2,settings:shared.commute});
@@ -157,7 +173,17 @@ function validateLayout(layout) {
     if(shared.clock!==undefined)widgets.push({id:'shared-clock',type:'clock',x:8,y:0,w:4,h:4,settings:shared.clock});
     if(eink && shared.photos?.photoIds?.length) fail('Photos are not available on an e-ink surface.');
     validateLayout({version:1,theme:{...layout.theme,kind:undefined},widgets});
-    for(const id of selection)if(!photoIds.includes(id))photoIds.push(id);
+    // Preset boards keep historical widget snapshots for conversion to a grid.
+    // Validate those snapshots above, but only grant access to current slides.
+    const active = new Set();
+    for (const board of layout.boards || [{widgets:layout.widgets}]) {
+      if (board.face) continue;
+      for (const widget of board.widgets) {
+        if (widget.type === 'photos') for (const id of widget.settings.photoIds) active.add(id);
+      }
+    }
+    for (const id of selection) active.add(id);
+    return [...active];
   }
   return photoIds;
 }

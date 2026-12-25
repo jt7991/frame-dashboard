@@ -17,6 +17,8 @@
   import {calendarOutcome,rememberCalendarReturn} from './lib/calendar-return';
   import type {CalendarAccount} from './lib/calendar';
   import Photos from './lib/Photos.svelte';
+  import PhotoSelection from './lib/PhotoSelection.svelte';
+  import { gridPhotoSettings } from './lib/layout';
   import Icon from './lib/Icon.svelte';
   import WeatherSettings from './lib/WeatherSettings.svelte';
   import CommuteSettings from './lib/CommuteSettings.svelte';
@@ -114,7 +116,12 @@
     {type:'commute',title:'Drive time',description:'Your regular route, with current traffic.'},
     {type:'calendar',title:'Google Calendar',description:'Read-only agenda, day and week.'},
   ]);
-  async function loadPhotos(){photos=await pb.collection('photos').getFullList();urls=await photoUrls(pb,photos);}
+  async function loadPhotos(){
+    const next = await pb.collection('photos').getFullList({requestKey:null});
+    const nextUrls = await photoUrls(pb, next);
+    photos = next;
+    urls = nextUrls;
+  }
   function normalizeRoute(state:EditorLocation):EditorLocation {
     return {...state,surface:surfaceId||'new',widget:editingWidgets().some(widget=>widget.id===state.widget)?state.widget:''};
   }
@@ -427,6 +434,8 @@
   function editOnGrid(){
     if(!activeBoard?.face)return;
     syncBoards();
+    const backdrop = activeBoard.widgets.find(widget => widget.backdrop);
+    if (backdrop && layout.preferences) backdrop.settings = gridPhotoSettings(layout.preferences.photos);
     delete activeBoard.face;
     delete activeBoard.preset;
   }
@@ -474,7 +483,11 @@
   {/if}
   {#if opening}<div class="loading" role="status">Opening your workspace…</div>
   {:else if tab==='schedule'}{#key surfaceId}<ScheduleSettings bind:layout oncustomize={()=>void navigate({tab:'layout'})}/>{/key}
-  {:else if tab==='photos'}<Photos onchanged={loadPhotos} bind:album={()=>route.album,value=>{void navigate({album:value});}} />
+  {:else if tab==='photos'}
+    {#key surfaceId}
+      <Photos bind:layout {photos} {urls} onchanged={loadPhotos} boardId={activeBoard?.id} widgetId={selectedId}
+        bind:album={()=>route.album,value=>{void navigate({album:value});}} />
+    {/key}
   {:else if tab==='share'}
     <section class="settings-page"><h1>Share frames</h1><Household /></section>
   {:else if tab==='displays'}
@@ -507,14 +520,21 @@
           <p class="muted">E-ink surfaces keep their own widgets. The panel size above is what the display renders.</p>
         {:else if activeBoard?.face}
           <h3>{activeBoard.name}</h3>
+          {#if layout.preferences}
+            <PhotoSelection bind:settings={layout.preferences.photos} {layout} {photos} {urls} refresh={loadPhotos}/>
+          {/if}
           {#if activeBoard.preset}{#key activeBoard.id}<PresetSettingsPanel bind:settings={activeBoard.preset} view={editingView} onconnect={connectCalendar} {saveBeforeConnect}/>{/key}{/if}
-          {#if layout.preferences}<SharedSettings bind:preferences={layout.preferences} {photos} {urls}/>{/if}
+          {#if layout.preferences}<SharedSettings bind:preferences={layout.preferences}/>{/if}
         {:else if inspector==='theme'}
-          {#if layout.preferences}<SharedSettings bind:preferences={layout.preferences} {photos} {urls} background={false}/>{/if}
+          {#if layout.preferences}<SharedSettings bind:preferences={layout.preferences} background={false}/>{/if}
           <p class="muted">One device-widget design, shared by editor, preview and display.</p>
           <div class="color-fields">{#each [['background','Background'],['surface','Widget background'],['foreground','Text'],['accent','Accent']] as [key,label]}<label>{label}<input type="color" aria-label={label} bind:value={layout.theme[key as 'background'|'surface'|'foreground'|'accent']} /></label>{/each}</div><label>Corners<select aria-label="Corners" value={layout.theme.radius===0?'square':'rounded'} onchange={e=>layout.theme.radius=e.currentTarget.value==='square'?0:24}><option value="rounded">Rounded</option><option value="square">Square</option></select></label><label>Spacing<select bind:value={layout.theme.gap}>{#each [0,8,16,24,32] as value}<option {value}>{value} px</option>{/each}</select></label><button onclick={()=>{layout.theme={...initialLayout().theme,holiday:layout.theme.holiday,effects:layout.theme.effects,presentation:layout.theme.presentation,horizonView:layout.theme.horizonView};}}>Reset dashboard style</button>
         {:else if selected}
-          {#if selected.type === 'photos'}<label class="checkbox"><input type="checkbox" checked={selected.settings.holidayArtwork !== false} onchange={e=>{selected.settings.holidayArtwork=e.currentTarget.checked;}} /> Seasonal photo surround</label>{/if}
+          {#if selected.type === 'photos'}
+            {#key selected.id}
+              <PhotoSelection bind:settings={selected.settings} {layout} widget={selected} {photos} {urls} refresh={loadPhotos}/>
+            {/key}
+          {/if}
           {#if selected.type==='calendar'}{#key selected.id}<CalendarSettings bind:settings={selected.settings} onconnect={connectCalendar} {saveBeforeConnect}/>{/key}{/if}
           <label>Title<input maxlength="100" bind:value={selected.settings.title} /></label><fieldset><legend>Position & size</legend><div class="dimensions">{#each [['x','Column',12],['y','Row',8],['w','Width',12],['h','Height',8]] as [key,label,max]}<label>{label}<input type="number" min="1" {max} value={selected[key as 'x'|'y'|'w'|'h']+(key==='x'||key==='y'?1:0)} onchange={e=>resize(key as 'x'|'y'|'w'|'h',e)} /></label>{/each}</div></fieldset>
           {#if selected.type==='clock'}<ClockSettings bind:settings={layout.preferences!.clock!}/>
@@ -523,7 +543,8 @@
           {:else if selected.type==='commute'}{#key selected.id}<CommuteSettings bind:settings={layout.preferences!.commute!} clock={surfaceClock(layout)}/>{/key}
           {:else if selected.type==='countdown'}<label>Count down to<input type="date" bind:value={selected.settings.target} /></label>
           {:else if selected.type==='events'}<fieldset><legend>Dates · {selected.settings.events?.length || 0} of 8</legend>{#each selected.settings.events || [] as event, index (index)}<label>Date<input type="date" bind:value={event.date} /></label><label>Title<input maxlength="80" bind:value={event.title} /></label><button type="button" onclick={()=>{selected.settings.events=(selected.settings.events||[]).filter((_,item)=>item!==index);}}>Remove event</button>{/each}<button type="button" onclick={()=>{const events=selected.settings.events||[]; if(events.length>=8)return; selected.settings.events=[...events,{date:new Date(Date.now()+86400000).toISOString().slice(0,10),title:''}];}}>Add event</button></fieldset>
-          {:else if selected.type==='photos'}<label>Seasonal photo treatment<select aria-label="Seasonal photo treatment" value={selected.settings.photoTreatment || ''} onchange={e=>{selected.settings.photoTreatment=e.currentTarget.value as NonNullable<typeof selected.settings.photoTreatment> || undefined;}}><option value="">Follow holiday</option><option value="frame">Haunted picture frame</option><option value="filmstrip">Horror filmstrip</option><option value="window">House-window photograph</option><option value="mantel">Christmas mantel frame</option><option value="wrapped">Wrapped photograph</option><option value="tree">Photos on the tree</option></select></label><label>Photo presentation<select aria-label="Photo presentation" value={selected.settings.photoStyle || 'full-bleed'} onchange={e=>{selected.settings.photoStyle=e.currentTarget.value as 'full-bleed'|'polaroid';}}><option value="full-bleed">Full bleed</option><option value="polaroid">Polaroid</option></select></label><label>Change photo every<select bind:value={selected.settings.interval}>{#each [5,10,15,30,60,300] as value}<option {value}>{value<60?`${value} seconds`:`${value/60} minute${value===60?'':'s'}`}</option>{/each}</select></label><label>Image fit<select bind:value={selected.settings.fit}><option value="cover">Fill & crop</option><option value="contain">Fit whole photo</option></select></label><label class="checkbox"><input type="checkbox" bind:checked={selected.settings.shuffle} /> Shuffle photos</label><fieldset class="photo-selection"><legend>Slideshow photos · {selected.settings.photoIds?.length||0}</legend>{#each photos as photo}<label><input type="checkbox" value={photo.id} bind:group={selected.settings.photoIds} /><img src={urls[photo.id]} alt="" /><span>{photo.caption||'Untitled photo'}</span></label>{:else}<p class="hint">Upload your first photos in the Photos tab.</p>{/each}</fieldset>
+          {:else if selected.type==='photos'}<label>Seasonal photo treatment<select aria-label="Seasonal photo treatment" value={selected.settings.photoTreatment || ''} onchange={e=>{selected.settings.photoTreatment=e.currentTarget.value as NonNullable<typeof selected.settings.photoTreatment> || undefined;}}><option value="">Follow holiday</option><option value="frame">Haunted picture frame</option><option value="filmstrip">Horror filmstrip</option><option value="window">House-window photograph</option><option value="mantel">Christmas mantel frame</option><option value="wrapped">Wrapped photograph</option><option value="tree">Photos on the tree</option></select></label><label>Photo presentation<select aria-label="Photo presentation" value={selected.settings.photoStyle || 'full-bleed'} onchange={e=>{selected.settings.photoStyle=e.currentTarget.value as 'full-bleed'|'polaroid';}}><option value="full-bleed">Full bleed</option><option value="polaroid">Polaroid</option></select></label><label>Change photo every<select bind:value={selected.settings.interval}>{#each [5,10,15,30,60,300] as value}<option {value}>{value<60?`${value} seconds`:`${value/60} minute${value===60?'':'s'}`}</option>{/each}</select></label><label>Image fit<select bind:value={selected.settings.fit}><option value="cover">Fill & crop</option><option value="contain">Fit whole photo</option></select></label><label class="checkbox"><input type="checkbox" bind:checked={selected.settings.shuffle} /> Shuffle photos</label>
+            <label class="checkbox"><input type="checkbox" checked={selected.settings.holidayArtwork !== false} onchange={e=>{selected.settings.holidayArtwork=e.currentTarget.checked;}} /> Seasonal photo surround</label>
           {/if}<button class="danger remove-widget" onclick={removeSelected}><Icon name="trash" size={15} />Remove widget</button>
         {:else}<div class="inspector-empty"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="m5 3 14 9-7 1-3 7z"/></svg><h3>Select a widget</h3><p>Select a widget on the canvas to change its content, size and position.</p><button onclick={()=>void navigate({inspector:'theme'})}>Customize surface style</button></div>{/if}
         {#if !eink}<SeasonalSettings bind:theme={layout.theme}/>{/if}
@@ -713,10 +734,6 @@
   .dimensions label { display:grid; gap:8px; font-size:11px; color:var(--muted); }
   .dimensions input { font-variant-numeric:tabular-nums; }
   .inspector .checkbox { display:flex; align-items:center; gap:8px; }
-  .photo-selection { max-height:320px; overflow:auto; }
-  .photo-selection label { display:flex; gap:8px; align-items:center; margin:8px 0; font-size:11px; }
-  .photo-selection img { width:42px; height:32px; object-fit:cover; border-radius:3px; }
-  .photo-selection span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .color-fields label { display:flex; align-items:center; justify-content:space-between; font-size:12px; margin:18px 0; }
   input[type=color] { width:44px; height:32px; padding:3px; cursor:pointer; }
   .remove-widget { margin-top:20px; width:100%; background:transparent; border-color:transparent; font-size:12px; }

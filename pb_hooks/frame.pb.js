@@ -30,6 +30,7 @@ routerAdd('POST', '/api/frame/publish/{id}', (e) => {
     const layout = JSON.parse(current.getString('draft'));
     let ids;
     try { ids = validate(layout); } catch (err) { throw new BadRequestError(String(err.message)); }
+    if (ids.length > 200) throw new BadRequestError('Choose at most 200 different photos across all slideshows on this surface.');
     for (const id of ids) {
       const photo = app.findRecordById('photos', id);
       if (photo.getString('owner') !== current.getString('owner')) throw new ForbiddenError('A selected photo is not yours.');

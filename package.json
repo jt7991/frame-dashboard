@@ -19,6 +19,7 @@
     "test:door-api": "node scripts/door-command-api-check.mjs",
     "test:navigation": "npm run build && node scripts/navigation-integration-check.mjs && node scripts/schedule-central-check.mjs && node scripts/unified-schedule-check.mjs",
     "test:editor-workflow": "npm run build && node scripts/editor-workflow-check.mjs",
+    "test:photo-picker": "npm run build && node scripts/photo-picker-check.mjs",
     "test:layouts": "npm run build && node scripts/custom-layouts-check.mjs && node scripts/preset-migration-check.mjs",
     "test:household": "npm run build && node scripts/household-integration-check.mjs",
     "test:horizon": "npm run build && node scripts/horizon-check.mjs",

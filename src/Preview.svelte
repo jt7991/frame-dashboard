@@ -27,7 +27,12 @@
         const record = await pb.collection('dashboards').getOne(id);
         const nextLayout = record.draft as Layout;
         const ids = layoutPhotoIds(nextLayout);
-        const photos = ids.length ? await pb.collection('photos').getFullList({filter:ids.map(id=>pb.filter('id = {:id}',{id})).join(' || ')}) : [];
+        // Keep each filter below PocketBase's expression limit for large selections.
+        const photos = [];
+        for (let start = 0; start < ids.length; start += 50) {
+          const filter = ids.slice(start,start+50).map(id=>pb.filter('id = {:id}',{id})).join(' || ');
+          photos.push(...await pb.collection('photos').getFullList({filter}));
+        }
         const nextUrls = await photoUrls(pb,photos);
         if (!disposed && editorPB.authStore.record?.id === owner) { layout=nextLayout; urls=nextUrls; }
       } catch(error) { if (!disposed) message=errorMessage(error); }

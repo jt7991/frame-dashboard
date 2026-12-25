@@ -34,7 +34,8 @@
   const driveTimeVisible = $derived(view!=='calendar' && Boolean(settings.showDriveTime));
   const ids = $derived(photos?.settings.photoIds || []);
   const slideshow = $derived(JSON.stringify({ids,interval:Math.max(5,photos.settings.interval || 30),shuffle:Boolean(photos.settings.shuffle)}));
-  const image = $derived(urls[ids[index % Math.max(1, ids.length)]]);
+  const photoId = $derived(ids[index % Math.max(1, ids.length)]);
+  const image = $derived(urls[photoId]);
   const formatter = $derived.by(() => {
     const options: Intl.DateTimeFormatOptions = {hour:'numeric',minute:'2-digit', ...(clock?.settings.format === '24' ? {hourCycle:'h23' as const} : {hour12:true})};
     try { return new Intl.DateTimeFormat('en-US', {...options,timeZone:clock?.settings.timezone || undefined}); }
@@ -54,7 +55,7 @@
   });
 </script>
 <div class="horizon" class:preview class:forecast={view === 'forecast'} class:calendar-screen={view === 'calendar'} class:open-photo={dayShade} bind:clientWidth={width} bind:clientHeight={height} data-holiday={holiday?.id} style={horizonSeasonStyle(holiday)} style:--hu={`${width/100}px`} style:--hv={`${height/100}px`} aria-label={view === 'calendar' ? 'Photo calendar' : view === 'forecast' ? 'Three-day forecast' : 'Photo clock'}>
-  <PhotoImage src={image} fit={photos.settings.fit || 'cover'} backdrop/>
+  <PhotoImage src={image} {photoId} photoIds={ids} crops={photos.settings.photoCrops} fit={photos.settings.fit} backdrop/>
   <div class="shade"></div>
   <div class="content">
     <header>

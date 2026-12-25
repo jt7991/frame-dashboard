@@ -125,16 +125,26 @@ try {
  clock.settings.format='12';clock.settings.timezone='America/New_York';countdown.settings.target='2026-10-31';
  await display.clock.setSystemTime(new Date('2026-10-15T14:42:00Z'));await display.clock.runFor(10000);
  checks.push('24-hour midnight, three-digit and zero-day countdowns');
+ const crops=Object.fromEntries(ids.map((id,i)=>[id,{x:0.5,y:0.5,zoom:1.1+i/10}]));
+ layout.widgets[0].settings.photoCrops=crops;
  for(const treatment of ['frame','filmstrip','window','mantel','wrapped','tree']){
   layout.theme.holiday=['mantel','wrapped','tree'].includes(treatment)?'christmas':'halloween';layout.widgets[0].settings.photoTreatment=treatment;
   await api.collection('dashboards').update(surface.id,{draft:layout});await api.send('/api/frame/publish/'+surface.id,{method:'POST'});
   await display.waitForFunction(t=>document.querySelector('[data-type=photos]')?.getAttribute('data-treatment')===t,treatment);
+  const count=treatment==='filmstrip'?3:treatment==='tree'?2:1;
+  await display.waitForFunction(({count,crops})=>{
+    const images=[...document.querySelectorAll('.photo-mat img')];
+    return images.length===count && images.every(img=>{
+      const id=new URL(img.src).pathname.split('/').at(-2);
+      return img.naturalWidth>0 && Math.abs(new DOMMatrix(getComputedStyle(img).transform).a-crops[id].zoom)<0.001;
+    });
+  },{count,crops});
   await display.screenshot({path:output+`/photo-${treatment}.png`});
-  assert.equal(await display.locator('.photo-mat img').count(),treatment==='filmstrip'?3:treatment==='tree'?2:1);
  }
- checks.push('all six approved photo treatments render published user photos');
+ checks.push('all six approved photo treatments render each published photo with its own crop');
  async function publish(){await api.collection('dashboards').update(surface.id,{draft:layout});await api.send('/api/frame/publish/'+surface.id,{method:'POST'});}
  delete layout.widgets[0].settings.photoTreatment;
+ delete layout.widgets[0].settings.photoCrops;
  await display.emulateMedia({reducedMotion:'no-preference'});
  layout.theme.holiday='halloween';layout.theme.effects={level:'subtle',bats:true,spider:false,webs:true,snow:true};await publish();
  await display.waitForFunction(()=>document.querySelector('canvas[data-effect=bats]')?.getAttribute('data-count')==='12');
@@ -153,9 +163,10 @@ try {
  await display.waitForFunction(()=>document.querySelector('[data-type=photos]')?.getAttribute('data-treatment')==='mantel');
  await display.clock.runFor(8000);await display.screenshot({path:output+'/christmas.png'});
  const hasSnow=()=>{const data=document.querySelector('canvas').getContext('2d').getImageData(0,0,1920,1080).data;for(let i=3;i<data.length;i+=4)if(data[i])return true;return false;};
- assert.equal(await display.evaluate(hasSnow),true);await display.clock.runFor(24000);assert.equal(await display.evaluate(hasSnow),false);checks.push('snow ends after its bounded burst and clears its canvas');
+ assert.equal(await display.evaluate(hasSnow),true);await display.clock.runFor(24000);assert.equal(await display.evaluate(hasSnow),true);
  layout.theme.holiday='halloween';layout.theme.effects.level='off';await publish();
- await display.waitForFunction(()=>document.querySelectorAll('.seasonal-webs svg').length===0);
+ await display.waitForFunction(()=>!document.querySelector('canvas[data-effect=snow], .seasonal-webs svg'));
+ assert.equal(await display.evaluate(hasSnow),false);checks.push('snow continues until disabled, then clears its canvas');
  assert.equal(await display.locator('canvas[data-effect=bats],.spider-rig').count(),0);checks.push('Off disables static and moving effects; live publication updates preserve pairing');
  assert.equal(await display.evaluate(()=>JSON.parse(localStorage.getItem('frame-display') || '{}').record?.id),pairedId);
  await editor.setViewportSize({width:390,height:844});

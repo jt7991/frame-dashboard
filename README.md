@@ -31,7 +31,8 @@ See the archive's `README.md` for locations and firmware checksum verification. 
 - Save draft, then use **Open full-screen preview** to inspect the same renderer and motion without publishing. Preview requires the editor account; devices cannot access drafts.
 - App deployments refresh paired displays automatically after release/asset/health checks. Editors receive a reload notice instead, preserving unsaved work. See [the renderer contract](docs/device-renderer.md).
 - Optional e-ink panel. Choose **E-ink panel** under Surface type. Displays → **Copy link** already uses the snapshot URL for that surface. See [E-ink display](#e-ink-display).
-- Photo uploads, albums, selected-photo slideshows, fit/crop, shuffle and timing.
+- In **Photos**, pick a slideshow and open **Choose & crop photos**. You can also use **Choose photos** in a widget or photo screen’s settings. Search by filename, filter by album, tap photos in playback order, or select all visible photos. Uploading adds files to the library immediately.
+- Use **Crop** under a selected photo to drag, pinch or zoom it to fit the frame. Arrow keys move the image. **Reset** restores the slideshow’s image fit. Crops leave the library image unchanged and override the default fit for that photo. Photo clock, Forecast and Calendar share a background slideshow. Apply your selection, then save the draft or publish the surface.
 - Browser-side resizing to a 2048 px maximum edge and JPEG re-encoding to strip EXIF/location metadata. Original uploads are not retained. Transparency becomes white.
 - Separate draft saving and publishing, realtime publication notifications with 60-second fallback polling.
 - Private display links backed by revocable, read-only device accounts. Devices can access only their paired surface's published layout and referenced photos.
@@ -126,6 +127,7 @@ npm run test:door                    # FFmpeg + Chromium; synthetic HLS, auth, e
 npm run test:door-api                # disposable PocketBase; manual camera commands, auth and expiry
 npm run test:navigation              # disposable database; deep links, history and unsaved-draft guards
 npm run test:editor-workflow         # calendar return, playback rules, publishing and mobile editing
+npm run test:photo-picker            # selection, cropping, uploads, draft isolation and paired display
 ```
 
 Tests require the verified `.tools/pocketbase` binary. API tests use disposable storage on port 18090; browser tests use separate disposable storage on 18091, Playwright and `/usr/bin/chromium`. No saved preview credentials or existing data are read or changed. The old destructive browser check is archived and no longer wired to npm scripts.

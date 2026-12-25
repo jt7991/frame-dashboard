@@ -7,12 +7,13 @@ export function isWidgetType(value:string): value is WidgetType {
   return value==='clock'||value==='photos'||value==='note'||value==='countdown'||value==='weather'||value==='events'||value==='calendar'||value==='commute';
 }
 export interface DatedEvent { date: string; title: string }
+export type PhotoCrop = { x: number; y: number; zoom: number };
 export interface Widget {
   id: string; type: WidgetType; x: number; y: number; w: number; h: number;
   backdrop?: boolean;
   overlay?: OverlayPosition;
   settings: { holiday?: HolidayId | 'none' | 'auto'; holidayArtwork?: boolean; title: string; date?: string; timezone?: string; format?: '12' | '24'; text?: string;
-    photoIds?: string[]; interval?: number; fit?: 'cover' | 'contain'; shuffle?: boolean; target?: string; latitude?: number; longitude?: number; location?: string; unit?: 'celsius' | 'fahrenheit'; photoStyle?: 'full-bleed' | 'polaroid'; photoTreatment?: 'frame' | 'filmstrip' | 'window' | 'mantel' | 'wrapped' | 'tree';
+    photoIds?: string[]; photoCrops?: Record<string, PhotoCrop>; interval?: number; fit?: 'cover' | 'contain'; shuffle?: boolean; target?: string; latitude?: number; longitude?: number; location?: string; unit?: 'celsius' | 'fahrenheit'; photoStyle?: 'full-bleed' | 'polaroid'; photoTreatment?: 'frame' | 'filmstrip' | 'window' | 'mantel' | 'wrapped' | 'tree';
     events?: DatedEvent[]; origin?: string; destination?: string; avoidTolls?:boolean; calendarView?: 'agenda'|'day'|'week'; calendars?: {id:string;color:string;connection?:string}[]; showNextEvent?: boolean; nextOverlay?: OverlayPosition };
 }
 export type PresetView = 'everyday' | 'forecast' | 'calendar';
@@ -78,10 +79,20 @@ export function sharedPreferences(layout: Layout): SharedPreferences {
     if (widget) photos.push(widget.settings);
   }
   const defaults = newPresetSettings();
+  const photoIds = [...new Set(photos.flatMap(s=>s.photoIds || []))];
+  const photoSettings = {...(photos.find(s=>s.photoIds?.length) || photos[0] || defaults.photos), photoIds};
+  const crops = new Map<string, PhotoCrop>();
+  for (const settings of photos) {
+    for (const [id, crop] of Object.entries(settings.photoCrops ?? {})) {
+      if (settings.photoIds?.includes(id) && !crops.has(id)) crops.set(id, {...crop});
+    }
+  }
+  if (crops.size) photoSettings.photoCrops = Object.fromEntries(crops);
+  else delete photoSettings.photoCrops;
   return {
     clock: {...surfaceClock(layout)},
     weather: {...(weather.find(s=>Number.isFinite(s?.latitude)&&Number.isFinite(s?.longitude)&&s?.location) || weather.find(Boolean) || defaults.weather)},
-    photos: {...(photos.find(s=>s.photoIds?.length) || photos[0] || defaults.photos), photoIds:[...new Set(photos.flatMap(s=>s.photoIds || []))]},
+    photos: photoSettings,
   };
 }
 export function withSurfacePreferences(layout: Layout, widget: Widget): Widget {
@@ -90,12 +101,34 @@ export function withSurfacePreferences(layout: Layout, widget: Widget): Widget {
   if(widget.type==='clock')return {...widget,settings:{...widget.settings,...surfaceClock(layout),title:widget.settings.title}};
   return widget;
 }
-export function layoutPhotoIds(layout: Layout): string[] {
+export function layoutPhotoIds(layout: Layout, except?: Widget['settings']): string[] {
+  if (layout.preferences) {
+    // Match publication access. A preset face renders only the shared background.
+    const slideshows = boardsOf(layout).flatMap(board => board.face ? [] :
+      board.widgets.filter(widget => widget.type === 'photos').map(widget => widget.settings));
+    slideshows.push(layout.preferences.photos);
+    return [...new Set(slideshows.filter(settings => settings !== except).flatMap(settings => settings.photoIds ?? []))];
+  }
   return [...new Set([...everyWidget(layout).flatMap(w=>w.settings.photoIds || []),
-    ...Object.values(layout.presets || {}).flatMap(p=>p.photos.photoIds || []),
-    ...(layout.preferences?.photos.photoIds || [])])];
+    ...Object.values(layout.presets || {}).flatMap(p=>p.photos.photoIds || [])])];
 }
 export interface Board { id:string; name:string; widgets:Widget[]; face?: PresetView; preset?: PresetSettings }
+
+export function addSlidePhotos(current: string[], additions: string[], otherPhotos: string[]) {
+  const surface = new Set([...otherPhotos, ...current]);
+  const selected = new Set(current);
+  let skipped = 0;
+  for (const id of additions) {
+    if (selected.has(id)) continue;
+    if (selected.size >= 200 || (!surface.has(id) && surface.size >= 200)) {
+      skipped++;
+      continue;
+    }
+    selected.add(id);
+    surface.add(id);
+  }
+  return { ids: [...selected], skipped };
+}
 export const presetNames: Record<PresetView, string> = {everyday:'Photo clock', forecast:'Forecast', calendar:'Calendar'};
 export interface Layout {
   version: 1;
@@ -169,15 +202,27 @@ function place(widget: Widget, overlay?: OverlayPosition): Widget {
   if(overlay) widget.overlay=overlay;
   return widget;
 }
+// Convert the continuous slideshow to an independent grid widget. A legacy
+// merged background can exceed the individual widget's 200-photo limit.
+export function gridPhotoSettings(selection: Widget['settings']): Widget['settings'] {
+  const photoIds = selection.photoIds?.slice(0, 200) ?? [];
+  const crops = Object.entries(selection.photoCrops ?? {})
+    .filter(([id]) => photoIds.includes(id))
+    .map(([id, crop]) => [id, {...crop}] as const);
+  const photos = {...selection, photoIds, title:'Background photos'};
+  if (crops.length) photos.photoCrops = Object.fromEntries(crops);
+  else delete photos.photoCrops;
+  return photos;
+}
 export function photoPresetBoard(layout: Layout, view: PresetView): Board {
   const preset=layout.presets?.[view] || (view==='calendar'?newCalendarPreset():newPresetSettings());
   layout.presets??={};
   layout.presets[view]=preset;
   const shared=sharedPreferences(layout);
-  const photos={...shared.photos,...(preset.photos||{}),photoIds:shared.photos.photoIds?.length?shared.photos.photoIds:(preset.photos?.photoIds||[])};
+  const photos=gridPhotoSettings(shared.photos.photoIds?.length ? shared.photos : preset.photos);
   const clockSettings={...surfaceClock(layout),...(preset.clock||{}),title:'Time',...(view==='everyday'&&preset.showNextEvent?{showNextEvent:true}:{}),...(preset.positions?.nextEvent?{nextOverlay:preset.positions.nextEvent}:{})};
   const widgets:Widget[]=[
-    {id:`${view}-photos`,type:'photos',x:0,y:0,w:12,h:8,backdrop:true,settings:{...photos,title:'Background photos'}},
+    {id:`${view}-photos`,type:'photos',x:0,y:0,w:12,h:8,backdrop:true,settings:photos},
     place({id:`${view}-clock`,type:'clock',x:0,y:0,w:view==='forecast'?8:6,h:view==='calendar'?2:3,settings:clockSettings},preset.positions?.clock||{x:0,y:0}),
   ];
   if(view==='calendar') widgets.push({id:`${view}-calendar`,type:'calendar',x:0,y:2,w:12,h:6,settings:{...(preset.calendar||newCalendarPreset().calendar!),title:'Calendar'}});
